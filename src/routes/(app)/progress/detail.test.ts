@@ -15,9 +15,10 @@ import {
 	summaryOfHome,
 	viewOf
 } from './detail.ts';
-import { closerEmpty, detailBack, detailName, detailTitle } from './detail-page.ts';
+import { cameFromBack, closerEmpty, detailBack, detailName, detailTitle } from './detail-page.ts';
 import { PROGRESS_VIEWS, type ProgressView } from './params.ts';
 import type { Closer, HomeData, LiftsPage, ProgressScreen, Twin } from './screen.ts';
+import { row } from './screens/parts.ts';
 
 describe('which pages exist', () => {
 	const WITH_HOW = PROGRESS_VIEWS.filter((view) => view !== 'weight');
@@ -177,11 +178,16 @@ describe('addresses, titles and the way back', () => {
 	});
 
 	it('says an absent Look closer page in the view’s state words, else that there is nothing for the period', () => {
-		const state = { statement: 'Your first week of lifting is under way', lead: 'Here it is.' };
+		const state = {
+			statement: 'Your first week of lifting is under way',
+			lead: 'Here it is.',
+			rows: []
+		};
 		expect(closerEmpty('12w', state)).toBe(state);
 		expect(closerEmpty('12w', null)).toEqual({
 			statement: 'Nothing to show here for the last 12 weeks',
-			lead: 'It shows here once there is something to read.'
+			lead: 'It shows here once there is something to read.',
+			rows: []
 		});
 		expect(closerEmpty('4w', null).statement).toBe('Nothing to show here for the last 4 weeks');
 		expect(closerEmpty('52w', null).statement).toBe('Nothing to show here for the last 12 months');
@@ -251,6 +257,37 @@ const closers = [
 	}),
 	closer({ key: 'all-lifts', title: 'All lifts', statement: 'Lifts' })
 ];
+
+describe('the way back as the browser’s Back', () => {
+	const from = (path: string) => new URL(path, 'https://coach.example.test');
+
+	it('is Back when the entry before is the address the link goes to', () => {
+		const back = detailBack('strength', 'volume', '12w').href;
+		expect(cameFromBack(from('/progress?view=strength'), back)).toBe(true);
+		const four = detailBack('strength', 'volume', '4w').href;
+		expect(cameFromBack(from('/progress?view=strength&period=4w'), four)).toBe(true);
+		// The order of the query and an explicit default period do not make another address.
+		expect(cameFromBack(from('/progress?period=4w&view=strength'), four)).toBe(true);
+		expect(cameFromBack(from('/progress?view=strength&period=12w'), back)).toBe(true);
+	});
+
+	it('is Back from the home to its How, and from the numbers to How', () => {
+		expect(cameFromBack(from('/progress'), detailBack('overview', 'how', '12w').href)).toBe(true);
+		const how = detailBack('running', 'numbers', '26w').href;
+		expect(cameFromBack(from('/progress/running/how?period=26w'), how)).toBe(true);
+	});
+
+	it('is a link for any other entry: another view, period, page or a query with more in it', () => {
+		const back = detailBack('strength', 'volume', '12w').href;
+		expect(cameFromBack(from('/progress?view=running'), back)).toBe(false);
+		expect(cameFromBack(from('/progress?view=strength&period=4w'), back)).toBe(false);
+		expect(cameFromBack(from('/progress/strength/volume'), back)).toBe(false);
+		expect(cameFromBack(from('/progress?view=strength&tool=period'), back)).toBe(false);
+		expect(cameFromBack(from('/today'), back)).toBe(false);
+		// Its own page, another period: a period switch is not a way back.
+		expect(cameFromBack(from('/progress/strength/volume?period=4w'), back)).toBe(false);
+	});
+});
 
 describe('what /progress sends, and what a page draws', () => {
 	it('drops How and the numbers from a screen and keeps everything else, leaving the screen as it was', () => {
@@ -357,7 +394,7 @@ describe('what /progress sends, and what a page draws', () => {
 			kind: 'first_week',
 			statement: 'Your first week of lifting is under way',
 			lead: 'Here is the week so far.',
-			rows: [],
+			rows: [row({ key: 'sessions-so-far', name: 'Sessions so far', value: '2', dataValue: 2 })],
 			longer: null,
 			testid: 'strength-intro'
 		} satisfies NonNullable<ProgressScreen['state']>;
@@ -365,7 +402,8 @@ describe('what /progress sends, and what a page draws', () => {
 		expect(detailOf(inState, 'records')).toEqual({
 			detail: 'records',
 			closer: null,
-			state: { statement: state.statement, lead: state.lead }
+			// The rows the lead points at go with it: the page draws them under it.
+			state: { statement: state.statement, lead: state.lead, rows: state.rows }
 		});
 		expect(detailOf({ ...screen, more: null }, 'muscle-groups')).toEqual({
 			detail: 'muscle-groups',

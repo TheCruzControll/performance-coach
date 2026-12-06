@@ -1,7 +1,7 @@
 /**
- * Managing conversations from the Coach screens (rename, archive, unarchive and the Archived
- * list), shared by ThreadList, its sheets and the archived conversation's banner. Client-safe:
- * the endpoints (api/coach/threads) answer in these shapes.
+ * Managing conversations from the Coach screens (rename, archive and unarchive), shared by the
+ * Manage sheet, History's list and the archived conversation's foot. Client-safe: the endpoints
+ * (api/coach/threads) answer in these shapes.
  *
  * Owner decision (M5 plan, open question 'Should conversations be deletable?'): no. A
  * conversation is archived and found again under Archived conversations, never deleted; the
@@ -16,10 +16,10 @@ export type ThreadAction = (typeof THREAD_ACTIONS)[number];
 /** The longest name the owner may give a conversation (the database's THREAD_TITLE_MAX). */
 export const THREAD_TITLE_CHARS = 120;
 
-/** Archived conversations per page of the Archived list. */
+/** Archived conversations per page of the Archived page (and of the endpoint's GET). */
 export const ARCHIVED_PAGE = 20;
 
-/** A page of the Archived list, newest archived first; `next` continues it, null at its end. */
+/** A page of the endpoint's archived list, newest archived first; `next` continues it, null at its end. */
 export interface ArchivedPage {
 	threads: ThreadRowView[];
 	next: string | null;

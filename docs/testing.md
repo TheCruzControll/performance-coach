@@ -1939,8 +1939,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
   states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
   it, and after a key its line draws the focus ring.
-- `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
-  archived threads, Unarchive.
+- `coach-threads.serial.e2e.ts`: rename, archive with Undo, the Archived page (paged, empty, failed
+  with Try again), read-only archived threads with their foot, Bring it back.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
   was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget
@@ -2063,16 +2063,22 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `progress-weight` (Body weight, v2/18c: the sentence and the line for a steady, empty, first-week,
   stale and behind weight, read against words the spec writes out), `progress-exercise` and
   `exercise-trends-link`. The figures are checked against the SQL oracles
-  in `e2e/oracles/`, and axe is clean in both themes on each view and on each Look closer row's page
-  (v2/15c), on each view's How it's worked out page (v2/15a) and its numbers page (v2/15b), with
-  every table twin open. `progress-strength` also walks All lifts (v2/15e): the search finds a lift
-  as typed and says its count, a word no lift has says so and offers the list over everything
-  (the focus lands on the new page's title), a period switch and Back start it empty, a failed
-  read is clean and retries, desk geometry and the search field's icon are measured, and without
-  JavaScript every row is there; `design-inputs` measures the search field's own geometry. A figure under How is
+  in `e2e/oracles/`, and axe is clean in both themes on each view, on each of its Look closer
+  pages (v2/15c: reached through `gotoCloser`, at 393 and at 320 px) and on each view's How it's
+  worked out page (v2/15a) and its numbers page (v2/15b). `progress-strength` also walks All lifts
+  (v2/15e): the search finds a lift as typed and says its count, a word no lift has says so and
+  offers the list over everything (the focus lands on the new page's title), a period switch and
+  Back start it empty, a failed read is clean and retries, desk geometry and the search field's
+  icon are measured, and without JavaScript every row is there; `design-inputs` measures the search
+  field's own geometry. A figure under How is
   read by following the view's link to `/progress/{view}/how` (`gotoHow`, in each spec), a chart's
-  table twin by following How's 'See the numbers' row on from there (`gotoNumbers`), and by going
-  back after (a client navigation, or a link without JavaScript). `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
+  table twin by following How's 'See the numbers' row on from there (`gotoNumbers`), a Look
+  closer's figures, lines and twins by following its row (`gotoCloser`, test id `closer-{key}`) to
+  its page, and by going back after (a client navigation, or a link without JavaScript).
+  A page's own way back (`progress-back`) is the browser's Back when the page was opened from the
+  view, so the view returns where it was: `progress-running` clicks it, not `page.goBack()`, and
+  expects the Look closer row in view and the history no longer; a deep link follows the link
+  instead. `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
   Progress's reads when test routes are on (`src/routes/(app)/progress/load.ts`): `progress`
   every read, `progress-home` the layout's read of the home alone, `progress-view` the page's read
   of a view alone.

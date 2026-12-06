@@ -1,6 +1,7 @@
 /**
  * Managing conversations (src/routes/(app)/coach/history, where the list is, with ThreadList,
- * ManageSheet, ArchivedSheet and ArchivedBanner in src/routes/(app)/coach/[[thread]]; api/coach/threads):
+ * ManageSheet and ArchivedFoot in src/routes/(app)/coach/[[thread]], the Archived page in
+ * coach/history/archived; api/coach/threads):
  * - the conversation's name is a button in its heading (v2/20d): it opens Manage, titled by the
  *   name, whose Rename hands over to a sheet of its own, one at a time; Start a new chat opens /coach
  * - rename is busy while it saves and until its sheet has closed, then the new name persists after a
@@ -11,15 +12,18 @@
  * - archive from the name goes to History with an Undo toast, and Undo brings it back; archiving
  *   one shown by 'Show older' (through History's per-row options, until v2/20f) takes it out of the
  *   list too
- * - an archived conversation is under Archived conversations; it opens read-only (the banner, the
- *   composer disabled), and Unarchive in place returns it to Recent with the composer enabled
- * - the Archived list pages ('Show older'), still to its end after its last row is unarchived;
- *   a fresh owner sees 'No archived conversations'
- * - loading rows while the list is held; a 500 offers Retry, which lists them; a failed archive
- *   says so in Manage, and the row sends it again; a failed unarchive says so on its row, and
- *   Retry unarchives it
+ * - an archived conversation is under Archived (a page, v2/20e); it opens read-only (‹ Archived, no
+ *   composer, the foot), and Bring it back returns it with the composer enabled and focused
+ * - the Archived page pages ('Show older': busy while it loads, one red line when it fails with
+ *   Show older as the retry, focus on the first new row after the last page), still to its end after
+ *   its last row is brought back; a fresh owner sees 'Nothing archived yet'
+ * - a failed load of the Archived page says so with Try again, which lists them; a failed archive
+ *   says so in Manage, and the row sends it again; a failed unarchive says so on the foot, whose
+ *   button reads Try again and keeps focus; Bring it back stays busy until the page is back, and an
+ *   answer that lands after the owner has left reads nothing again, except on the Archived page,
+ *   which lists again without the row; no composer shows while an archived conversation is left
  * - axe in both themes, on an iPhone and on a desktop window, where the sheets are centred
- *   dialogs with focus rings and hover
+ *   dialogs with focus rings and hover and the Archived page is the readable column
  *
  * Serial: the coach rows are the one owner's (e2e/coach-support.ts).
  */
@@ -42,16 +46,16 @@ test.afterAll(async ({ request }) => {
 /** bench-month's stored conversation, and the newest of archived-threads' three. */
 const BENCH_QUESTION = 'How is my bench press going?';
 const NEWEST_ARCHIVED = 'Can I run the day after heavy squats?';
+/** The first of archived-threads' three to be archived: its `archived1`. */
+const OLDEST_ARCHIVED = 'Should I take a lighter week soon?';
 
-/** The action endpoint (POST /api/coach/threads/<id>) and the Archived list's read. */
+/** The action endpoint (POST /api/coach/threads/<id>). */
 const ACTION = (url: URL) => url.pathname.startsWith('/api/coach/threads/');
-const LIST = (url: URL) => url.pathname === '/api/coach/threads';
 
 const threadRows = (page: Page) => page.getByTestId('thread-row');
 const manageSheet = (page: Page) => page.getByTestId('manage-sheet');
 const renameSheet = (page: Page) => page.getByTestId('rename-sheet');
 const threadName = (page: Page) => page.getByTestId('thread-name');
-const archivedSheet = (page: Page) => page.getByTestId('archived-sheet');
 const archivedRows = (page: Page) => page.getByTestId('archived-row');
 const message = (page: Page) =>
 	page.getByRole('form', { name: 'Message your coach' }).getByRole('textbox', { name: 'Message' });
@@ -76,9 +80,11 @@ async function openRename(page: Page) {
 	await expect(manageSheet(page)).toBeHidden();
 }
 
+/** The Archived page, from History's link. */
 async function openArchived(page: Page) {
 	await page.getByTestId('archived-link').click();
-	await expect(archivedSheet(page)).toBeVisible();
+	await expect(page).toHaveURL('/coach/history/archived');
+	await expect(page.getByTestId('archived-screen')).toBeVisible();
 }
 
 /** `count` archived conversations, an hour apart, all archived before any fixture's. */
@@ -144,16 +150,17 @@ async function auditManaging(page: Page, archivedId: string, openId: string) {
 		await openManageByName(page, openId);
 		await openRename(page);
 	});
-	await audit(page, 'the Archived list', async () => {
+	await audit(page, 'the Archived page', async () => {
 		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
 		await expect(archivedRows(page)).toHaveCount(3);
 	});
 	await audit(page, 'an archived conversation', async () => {
 		await openThread(page, archivedId);
-		await expect(page.getByTestId('archived-banner')).toBeVisible();
-		// An archived conversation is read-only: its name is not a control.
+		await expect(page.getByTestId('archived-foot')).toBeVisible();
+		// An archived conversation is read-only: its name is not a control, and nothing can be typed.
 		await expect(threadName(page)).toHaveCount(0);
+		await expect(page.getByTestId('composer')).toHaveCount(0);
 	});
 }
 
@@ -276,7 +283,7 @@ test('archiving a conversation from Show older takes it out of Recent', async ({
 	await expect(threadRows(page).filter({ hasText: 'Question 21' })).toHaveCount(0);
 });
 
-test('an archived conversation is under Archived, opens read-only, and Unarchive returns it', async ({
+test('an archived conversation is under Archived, opens read-only, and Bring it back returns it', async ({
 	page,
 	request
 }, testInfo) => {
@@ -287,32 +294,50 @@ test('an archived conversation is under Archived, opens read-only, and Unarchive
 	await expect(threadRows(page)).toHaveCount(0);
 
 	await openArchived(page);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Archived');
+	await expect(page.getByTestId('archived-empty')).toHaveCount(0);
 	await expect(archivedRows(page)).toHaveCount(1);
 	await expect(archivedRows(page).first()).toContainText(BENCH_QUESTION);
-	await expect(archivedRows(page).first()).toContainText(/Archived today · \d\d:\d\d/);
+	await expect(archivedRows(page).first()).toContainText('Today');
+	await expect(page.getByTestId('back-to-history')).toHaveAttribute('href', '/coach/history');
 	await captureScreen(page, testInfo, 'coach-archived-list');
-	await archivedRows(page).first().getByRole('link', { name: BENCH_QUESTION }).click();
+	await archivedRows(page).first().click();
 
 	await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
-	const banner = page.getByTestId('archived-banner');
-	await expect(banner).toContainText('Archived · Unarchive to continue');
+	// The top line is the way back; the name is the one heading, visually hidden, and no control.
+	await expect(page.getByTestId('back-to-archived')).toHaveAttribute(
+		'href',
+		'/coach/history/archived'
+	);
+	await expect(page.getByTestId('back-to-archived')).toContainText('Archived');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(BENCH_QUESTION);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+	await expect(threadName(page)).toHaveCount(0);
+	await expect(page.getByTestId('coach-history')).toHaveCount(0);
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
-	await expect(message(page)).toBeDisabled();
-	await expect(message(page)).toHaveAttribute('placeholder', 'Archived');
+	// No composer, and no banner: one line and one quiet button at the foot.
+	await expect(page.getByTestId('composer')).toHaveCount(0);
+	await expect(message(page)).toHaveCount(0);
+	const foot = page.getByTestId('archived-foot');
+	await expect(foot).toContainText('Archived today. Bring it back to carry on.');
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-archived-thread');
 
-	await banner.getByRole('button', { name: 'Unarchive' }).click();
-	await expect(banner).toHaveCount(0);
+	const bring = foot.getByRole('button', { name: 'Bring it back' });
+	await expect(bring).toHaveAttribute('data-variant', 'secondary');
+	await bring.click();
+	await expect(foot).toHaveCount(0);
 	await expect(message(page)).toBeEnabled();
 	await expect(message(page)).toHaveAttribute('placeholder', 'Ask your coach');
+	await expect(message(page)).toBeFocused();
 	await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
+	await expect(threadName(page)).toBeVisible();
 	await page.getByTestId('coach-history').click();
 	await expect(threadRows(page)).toHaveCount(1);
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 });
 
-test('the Archived list pages, and Unarchive from it returns a conversation to Recent', async ({
+test('the Archived page pages, and a conversation brought back leaves it with Show older still reaching the end', async ({
 	page,
 	request
 }) => {
@@ -323,37 +348,34 @@ test('the Archived list pages, and Unarchive from it returns a conversation to R
 	await openArchived(page);
 	await expect(archivedRows(page)).toHaveCount(20);
 	await expect(archivedRows(page).first()).toContainText(NEWEST_ARCHIVED);
-	// The page's last row is its cursor: unarchived, 'Show older' still continues to the end.
-	await archivedRows(page)
-		.last()
-		.getByRole('button', { name: 'Unarchive Archived question 17' })
-		.click();
-	await expect(archivedRows(page)).toHaveCount(19);
-	await archivedSheet(page).getByTestId('archived-older').click();
+	// A row has no action of its own: the page's last row is opened and brought back from its page.
+	await archivedRows(page).last().click();
+	await expect(page.getByTestId('archived-foot')).toBeVisible();
+	await page.getByTestId('unarchive').click();
+	await expect(page.getByTestId('archived-foot')).toHaveCount(0);
+	await page.getByTestId('coach-history').click();
+	await expect(threadRows(page)).toHaveCount(1);
+	await expect(threadRows(page).first()).toContainText('Archived question 17');
+	await openArchived(page);
+	// The brought-back row left the list, so the next conversation joined the page's end.
+	await expect(archivedRows(page)).toHaveCount(20);
+	await expect(archivedRows(page).filter({ hasText: 'Archived question 17' })).toHaveCount(0);
+	await page.getByTestId('archived-older').click();
 	await expect(archivedRows(page)).toHaveCount(22);
 	await expect(archivedRows(page).last()).toContainText('Archived question 20');
-	await expect(archivedSheet(page).getByTestId('archived-older')).toHaveCount(0);
-
-	await archivedRows(page)
-		.first()
-		.getByRole('button', { name: `Unarchive ${NEWEST_ARCHIVED}` })
-		.click();
-	await expect(archivedRows(page)).toHaveCount(21);
-	await archivedSheet(page).getByRole('button', { name: 'Close' }).click();
-	await expect(threadRows(page)).toHaveCount(2);
-	await expect(threadRows(page).filter({ hasText: NEWEST_ARCHIVED })).toHaveCount(1);
+	await expect(page.getByTestId('archived-older')).toHaveCount(0);
 });
 
-test('a fresh owner’s Archived list says there are no archived conversations', async ({
-	page
-}, testInfo) => {
+test('a fresh owner’s Archived page says nothing is archived yet', async ({ page }, testInfo) => {
 	await gotoHydrated(page, '/coach/history');
 	await openArchived(page);
-	await expect(page.getByTestId('archived-empty')).toContainText('No archived conversations');
+	await expect(page.getByTestId('archived-empty')).toHaveText('Nothing archived yet');
+	await expect(archivedRows(page)).toHaveCount(0);
+	await expect(page.getByTestId('archived-older')).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-archived-empty');
 });
 
-test('the conversation sheets and an archived conversation have no WCAG A/AA violations', async ({
+test('the conversation sheets, the Archived page and an archived conversation have no WCAG A/AA violations', async ({
 	page,
 	request
 }) => {
@@ -597,69 +619,254 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(threadName(page)).toHaveCount(0);
 	});
 
-	test('loading rows while the Archived list is held; a 500 offers Retry, which lists them', async ({
+	test('an Archived page whose load failed says so, and Try again lists them', async ({
 		page,
 		request
 	}, testInfo) => {
 		await seedCoach(request, 'archived-threads');
-		let release!: () => void;
-		const held = new Promise<void>((resolve) => (release = resolve));
-		let answered = 0;
-		await page.route(LIST, async (route) => {
-			answered += 1;
-			if (answered === 1) {
-				await held;
-				return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
-			}
-			return route.continue();
-		});
-
 		await gotoHydrated(page, '/coach/history');
-		await openArchived(page);
-		const loading = page.getByTestId('archived-loading');
-		await expect(loading).toHaveAttribute('aria-busy', 'true');
-		await page.evaluate(async () => {
-			while (document.fonts.status !== 'loaded') await new Promise((r) => setTimeout(r, 20));
+		// The load's own soft failure: a 200 whose page data is { failed: true } (devalue's form).
+		let answered = 0;
+		await page.route('**/coach/history/archived/__data.json*', async (route) => {
+			answered += 1;
+			if (answered > 1) return route.continue();
+			const response = await route.fetch();
+			const body = (await response.json()) as { nodes: { data: unknown }[] };
+			body.nodes.at(-1)!.data = [{ failed: 1 }, true];
+			await route.fulfill({ response, json: body });
 		});
-		await captureScreen(page, testInfo, 'coach-archived-loading');
-		release();
-
+		await page.getByTestId('archived-link').click();
 		const failed = page.getByTestId('archived-failed');
-		await expect(failed).toContainText('Couldn’t load your conversations');
+		await expect(failed).toContainText('Your archived conversations didn’t load');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'Your archived conversations didn’t load'
+		);
 		await captureScreen(page, testInfo, 'coach-archived-failed');
 		await failed.getByRole('button', { name: 'Try again' }).click();
 		await expect(archivedRows(page)).toHaveCount(3);
 		await expect(failed).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Archived');
 		expect(answered).toBe(2);
 	});
 
-	test('a failed unarchive says so on its row, and Retry unarchives it', async ({
+	test('a failed unarchive says so on the foot, whose button reads Try again and keeps focus', async ({
 		page,
 		request
 	}, testInfo) => {
-		await seedCoach(request, 'archived-threads');
+		const seeded = await seedCoach(request, 'archived-threads');
 		let answered = 0;
 		await page.route(ACTION, async (route) => {
 			answered += 1;
 			if (answered === 1) return route.fulfill({ status: 500, body: '' });
 			return route.continue();
 		});
+		await openThread(page, seeded.threads.archived1!);
+		const foot = page.getByTestId('archived-foot');
+		await foot.getByRole('button', { name: 'Bring it back' }).click();
+		const failed = foot.getByTestId('unarchive-failed');
+		await expect(failed).toHaveText('That didn’t go through. Nothing has changed.');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		const retry = foot.getByRole('button', { name: 'Try again' });
+		await expect(retry).toBeFocused();
+		await captureScreen(page, testInfo, 'coach-unarchive-failed');
+		await retry.click();
+		await expect(foot).toHaveCount(0);
+		await expect(message(page)).toBeEnabled();
+		await expect(message(page)).toBeFocused();
+		expect(answered).toBe(2);
+	});
+
+	test('a Bring it back answered after the owner has gone to another conversation page acts on nothing', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openThread(page, seeded.threads.archived1!);
+		const bring = page.getByTestId('archived-foot').getByRole('button', { name: 'Bring it back' });
+		await bring.click();
+		await expect(bring).toHaveAttribute('aria-busy', 'true');
+		// To /coach, which has a composer: a late answer that acted would reload this page and put
+		// focus in its field.
+		await page
+			.getByRole('navigation', { name: 'Primary' })
+			.getByRole('link', { name: 'Coach', exact: true })
+			.click();
+		await expect(page).toHaveURL('/coach');
+		await expect(message(page)).toBeEnabled();
+		await message(page).blur();
+		const loads: string[] = [];
+		page.on('request', (r) => {
+			if (r.url().includes('__data.json')) loads.push(r.url());
+		});
+		const answered = page.waitForResponse(
+			(r) => ACTION(new URL(r.url())) && r.request().method() === 'POST'
+		);
+		release();
+		await answered;
+		// It was brought back all the same, and the page the owner is on is not touched.
+		await expect
+			.poll(async () => {
+				const [row] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads where id = $1`,
+					[seeded.threads.archived1!]
+				);
+				return row!.archived;
+			})
+			.toBe(false);
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+		expect(loads, 'no page data is read again').toEqual([]);
+		await expect(page).toHaveURL('/coach');
+		await expect(message(page)).not.toBeFocused();
+	});
+
+	test('a Bring it back answered after the owner has gone to the Archived page lists it again, without the row', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openThread(page, seeded.threads.archived1!);
+		const bring = page.getByTestId('archived-foot').getByRole('button', { name: 'Bring it back' });
+		await bring.click();
+		await expect(bring).toHaveAttribute('aria-busy', 'true');
+		await page.getByTestId('back-to-archived').click();
+		await expect(page).toHaveURL('/coach/history/archived');
+		// The page was read while the write was still waiting: it lists all three.
+		await expect(archivedRows(page)).toHaveCount(3);
+		release();
+		await expect(archivedRows(page)).toHaveCount(2);
+		await expect(archivedRows(page).filter({ hasText: OLDEST_ARCHIVED })).toHaveCount(0);
+		await expect(page).toHaveURL('/coach/history/archived');
+		await expect(page.getByTestId('composer')).toHaveCount(0);
+	});
+
+	test('Bring it back stays busy while the page loads again: a second press sends nothing', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		let posts = 0;
+		await page.route(ACTION, (route) => {
+			posts += 1;
+			return route.continue();
+		});
+		await openThread(page, seeded.threads.archived1!);
+		// The page's read after the write is held, so the foot is still there while it loads.
+		let reading!: () => void;
+		const asked = new Promise<void>((resolve) => (reading = resolve));
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(`**/coach/${seeded.threads.archived1}/__data.json*`, async (route) => {
+			reading();
+			await held;
+			await route.continue();
+		});
+		const bring = page.getByTestId('archived-foot').getByRole('button', { name: 'Bring it back' });
+		await bring.click();
+		await asked;
+		await expect(bring).toHaveAttribute('aria-busy', 'true');
+		await bring.click();
+		await bring.press('Enter');
+		expect(posts, 'a second press sends nothing').toBe(1);
+		release();
+		await expect(page.getByTestId('archived-foot')).toHaveCount(0);
+		await expect(message(page)).toBeEnabled();
+		await expect(message(page)).toBeFocused();
+		expect(posts).toBe(1);
+	});
+
+	test('leaving an archived conversation for the greeting shows no composer until the greeting’s data lands', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		await openThread(page, seeded.threads.archived1!);
+		await expect(page.getByTestId('archived-foot')).toBeVisible();
+		await expect(page.getByTestId('composer')).toHaveCount(0);
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route('**/coach/__data.json*', async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page
+			.getByRole('navigation', { name: 'Primary' })
+			.getByRole('link', { name: 'Coach', exact: true })
+			.click();
+		await expect(page.getByTestId('coach-screen')).toHaveAttribute('aria-busy', 'true');
+		await expect(page.getByTestId('composer')).toHaveCount(0);
+		release();
+		await expect(page).toHaveURL('/coach');
+		await expect(message(page)).toBeEnabled();
+		await expect(message(page)).toHaveAttribute('placeholder', 'Ask your coach');
+	});
+
+	test('Show older is busy while it loads, says so when it fails, and its retry adds the rest and moves focus to the first new row', async ({
+		page,
+		request
+	}, testInfo) => {
+		await seedCoach(request, 'archived-threads');
+		await manyArchived(20);
 		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
-		const row = archivedRows(page).first();
-		await row.getByRole('button', { name: `Unarchive ${NEWEST_ARCHIVED}` }).click();
-		await expect(row.getByTestId('unarchive-failed')).toContainText('That didn’t go through');
-		await captureScreen(page, testInfo, 'coach-unarchive-failed');
-		await row.getByRole('button', { name: `Try again ${NEWEST_ARCHIVED}` }).click();
-		await expect(archivedRows(page)).toHaveCount(2);
-		expect(answered).toBe(2);
+		await expect(archivedRows(page)).toHaveCount(20);
+		// The first older page is held, then fails as the load's own soft failure ({ failed: true }).
+		let reads = 0;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route('**/coach/history/archived/__data.json*', async (route) => {
+			if (!new URL(route.request().url()).searchParams.has('before')) return route.continue();
+			reads += 1;
+			if (reads > 1) return route.continue();
+			await held;
+			const response = await route.fetch();
+			const body = (await response.json()) as { nodes: { data: unknown }[] };
+			body.nodes.at(-1)!.data = [{ failed: 1 }, true];
+			await route.fulfill({ response, json: body });
+		});
+		const older = page.getByTestId('archived-older');
+		const failed = page.getByTestId('archived-older-failed');
+		await older.click();
+		await expect(older).toHaveAttribute('aria-busy', 'true');
+		await expect(page.getByRole('status').filter({ hasText: 'Loading older' })).toHaveCount(1);
+		release();
+		await expect(failed).toHaveText('Couldn’t load your archived conversations.');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(older).not.toHaveAttribute('aria-busy');
+		await expect(archivedRows(page)).toHaveCount(20);
+		await captureScreen(page, testInfo, 'coach-archived-older-failed');
+		// Show older is the retry: it adds the last three, which take the button and focus with it.
+		await older.click();
+		await expect(archivedRows(page)).toHaveCount(23);
+		await expect(failed).toHaveCount(0);
+		await expect(older).toHaveCount(0);
+		await expect(
+			page.getByRole('status').filter({ hasText: '3 older conversations shown' })
+		).toHaveCount(1);
+		await expect(archivedRows(page).nth(20)).toContainText('Archived question 18');
+		await expect(archivedRows(page).nth(20)).toBeFocused();
+		expect(reads).toBe(2);
 	});
 });
 
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('the Archived list is a centred dialog, with focus rings and hover on its links', async ({
+	test('the Archived page is the readable column at x = 288, with focus rings and hover on its rows', async ({
 		page,
 		request
 	}, testInfo) => {
@@ -668,28 +875,55 @@ test.describe('on a desktop window', () => {
 		await openArchived(page);
 		await expect(archivedRows(page)).toHaveCount(3);
 
-		const box = (await archivedSheet(page).locator('.sheet').boundingBox())!;
-		const window = (await archivedSheet(page).boundingBox())!;
-		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(1);
-		expect(box.y).toBeGreaterThan(0);
+		// The shell's readable column: 560 px of text, 200 px right of the rail; no dialog.
+		const box = (await page.getByTestId('archived-screen').boundingBox())!;
+		const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+		expect(Math.abs(title.x - 288), `the title starts at ${title.x}px`).toBeLessThanOrEqual(1);
+		expect(Math.abs(box.x - 288), `the page starts at ${box.x}px`).toBeLessThanOrEqual(1);
+		expect(Math.abs(box.width - 560), `the page is ${box.width}px wide`).toBeLessThanOrEqual(1);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.getByTestId('back-to-history')).toBeVisible();
+		for (const row of await archivedRows(page).all())
+			expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(59);
 
-		// Tab from Close reaches the first conversation's link, which is what shows the ring.
-		const link = archivedRows(page).first().getByRole('link');
-		await archivedSheet(page).getByRole('button', { name: 'Close' }).focus();
+		// Tab from the back link reaches the first conversation's row, which shows the ring.
+		const link = archivedRows(page).first();
+		await page.getByTestId('back-to-history').focus();
 		for (let i = 0; i < 10 && !(await link.evaluate((el) => el === document.activeElement)); i++)
 			await page.keyboard.press('Tab');
 		await expect(link).toBeFocused();
 		await expect
 			.poll(() => link.evaluate((el) => getComputedStyle(el).outlineStyle))
 			.not.toBe('none');
+		// Hover tints the row (ListRow's surface-2); the title is not underlined.
 		await page.mouse.move(0, 0);
-		const title = link.locator('.title');
+		const resting = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
 		await link.hover();
 		await expect
-			.poll(() => title.evaluate((el) => getComputedStyle(el).textDecorationLine))
-			.toContain('underline');
+			.poll(() => link.evaluate((el) => getComputedStyle(el).backgroundColor))
+			.not.toBe(resting);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-archived-desktop');
+	});
+
+	test('an archived conversation’s foot is in the column, its button the column’s width', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		await openThread(page, seeded.threads.archived1!);
+		const foot = page.getByTestId('archived-foot');
+		await expect(foot).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		const [column, button] = [
+			(await foot.boundingBox())!,
+			(await foot.getByTestId('unarchive').boundingBox())!
+		];
+		expect(Math.abs(button.width - column.width), 'the button fills the foot').toBeLessThanOrEqual(
+			1
+		);
+		expect(Math.abs(button.height - 60), 'a 60 px button').toBeLessThanOrEqual(2);
+		await expectNoSideScroll(page);
 	});
 
 	test('the name opens Manage and Rename as centred 480 px dialogs, with a focus ring and hover', async ({

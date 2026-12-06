@@ -125,12 +125,11 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		}
 	},
 	{
-		name: '/coach/history, Archived conversations open and loaded',
+		name: '/coach/history/archived, Archived conversations: nothing archived yet (the rows and an archived conversation are audited in coach-threads)',
 		open: async (page) => {
-			await gotoHydrated(page, '/coach/history');
-			await page.getByTestId('archived-link').click();
-			await expect(page.getByTestId('archived-sheet')).toBeVisible();
-			await expect(page.getByTestId('archived-loading')).toHaveCount(0);
+			await gotoHydrated(page, '/coach/history/archived');
+			await expect(page.getByRole('heading', { level: 1, name: 'Archived' })).toBeVisible();
+			await expect(page.getByTestId('archived-empty')).toBeVisible();
 		}
 	},
 	{

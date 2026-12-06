@@ -8,7 +8,11 @@
   another period loads the page holds, dimmed and busy; offline the line says what is still shown
   and a period switch is cancelled; a failed read is "Your progress didn’t load" with Try again, as
   Progress's own. The page is one readable column at every width: no list beside it. Each page has
-  its own title, which SvelteKit announces.
+  its own title, which SvelteKit announces. The way back is the browser's Back when the page was
+  reached from the address it goes to (a client navigation from the view), so the view comes back
+  where the owner left it, the Look closer row in view; the installed app has no Back button. A
+  deep link, a new tab, a modified click and no JavaScript follow the link's address as a link does.
+  A second tap while Back is on its way is ignored, and an empty page's row back is the same way.
 -->
 <script lang="ts">
 	import { onMount, tick, type ComponentProps } from 'svelte';
@@ -20,7 +24,7 @@
 	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	import { detailHref, periodQuery } from '../../detail';
-	import { detailBack, detailName, detailTitle } from '../../detail-page';
+	import { cameFromBack, detailBack, detailName, detailTitle } from '../../detail-page';
 	import CloserPage from '../../CloserPage.svelte';
 	import HowPage from '../../HowPage.svelte';
 	import LiftsPage from '../../LiftsPage.svelte';
@@ -34,6 +38,12 @@
 	let retrying = $state(false);
 	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
 	let line: ReturnType<typeof PeriodLine> | undefined;
+	/** The page's box, which holds both ways back (the top line's and an empty page's row): read here, not in PeriodLine. */
+	let root: HTMLElement | undefined = $state();
+	/** The entry before this one is the way back's address (the view this page was opened from). */
+	let fromBack = false;
+	/** The browser's Back is on its way: a second tap (or a held Enter) must not step back again. */
+	let leaving = false;
 
 	const back = $derived(detailBack(data.view, data.detail, data.period));
 	/** The numbers page is named by its rows ('Week by week'); a failed read has no part to name it. */
@@ -61,6 +71,44 @@
 				: import('../../PeriodSheet.svelte'),
 		'period'
 	);
+
+	afterNavigate((navigation) => {
+		leaving = false;
+		const { from, type } = navigation;
+		// A link or a goto pushed this entry on top of `from`, and a Forward one step (delta 1) came
+		// from the entry just before it. A Back (or a longer jump) says nothing of the entry before.
+		const before =
+			type === 'link' ||
+			type === 'goto' ||
+			(navigation.type === 'popstate' && navigation.delta === 1);
+		fromBack = !!from && before && cameFromBack(from.url, back.href);
+	});
+
+	/**
+	 * The way back, when this page was opened from it: the browser's Back, which keeps the view's
+	 * scroll. The top line's link and an empty page's row go the same way.
+	 */
+	function goBack(event: MouseEvent) {
+		if (!(event.target instanceof Element)) return;
+		if (!event.target.closest('a.back-link, a[data-testid="detail-empty"]')) return;
+		const plain =
+			event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+		// A second tap while Back is on its way would step back past the view.
+		if (leaving && plain) {
+			event.preventDefault();
+			return;
+		}
+		if (!fromBack || !plain || event.defaultPrevented) return;
+		event.preventDefault();
+		leaving = true;
+		history.back();
+	}
+
+	$effect(() => {
+		const box = root;
+		box?.addEventListener('click', goBack);
+		return () => box?.removeEventListener('click', goBack);
+	});
 
 	onMount(() => {
 		if (!navigator.onLine) offline = true;
@@ -122,7 +170,13 @@
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<div class="detail" data-testid="progress-detail" data-view={data.view} data-detail={data.detail}>
+<div
+	class="detail"
+	bind:this={root}
+	data-testid="progress-detail"
+	data-view={data.view}
+	data-detail={data.detail}
+>
 	<sheet.component
 		bind:open={sheet.open}
 		period={data.period}

@@ -71,6 +71,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/coach/[[thread]]': 'owner',
 	'/(app)/coach/proposals/[[id]]': 'owner',
 	'/(app)/coach/history': 'owner',
+	'/(app)/coach/history/archived': 'owner',
 	'/(app)/coach/usage': 'owner',
 	'/(app)/coach/usage/answers': 'owner',
 	'/(app)/profile': 'owner',

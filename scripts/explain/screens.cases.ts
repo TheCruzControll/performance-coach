@@ -36,6 +36,7 @@ import { getTodayPlan } from '../../src/lib/server/services/programs/index';
 import { kitForLineage } from '../../src/lib/server/services/workouts/kit';
 import { applySyncBatch } from '../../src/lib/server/services/workouts/sync';
 import { loadCoachScreen } from '../../src/routes/(app)/coach/[[thread]]/coach.server';
+import { loadArchived } from '../../src/routes/(app)/coach/history/archived/archived.server';
 import { loadHistory } from '../../src/routes/(app)/coach/history/history.server';
 import { loadAnswers, loadUsage } from '../../src/routes/(app)/coach/usage/usage.server';
 import { loadKnows } from '../../src/routes/(app)/profile/coach/knows.server';
@@ -204,6 +205,20 @@ export function screensExplain({ url, owner }: { url: string; owner: string }) {
 					await loadHistory(
 						owner,
 						{ search: new URLSearchParams(), origin: origin('/coach/history') },
+						{ db, now: () => NOW }
+					),
+					(d) => !d.failed && d.threads.length > 0
+				),
+			false
+		],
+		[
+			'/coach/history/archived',
+			async (db) =>
+				ready(
+					'/coach/history/archived',
+					await loadArchived(
+						owner,
+						{ search: new URLSearchParams(), origin: origin('/coach/history/archived') },
 						{ db, now: () => NOW }
 					),
 					(d) => !d.failed && d.threads.length > 0

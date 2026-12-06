@@ -271,9 +271,17 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				title: 'Weekly volume',
 				answer: words.hardSetsAnswer(s.hardSets.tile.value),
 				testid: 'strength-volume',
+				// Decided on the numbers: the mean (null before a complete week) and this week's sets.
 				statement: words.volumeStatement(
 					d.hardSets.trend.result,
-					s.hardSets.tile.value,
+					{
+						value: s.hardSets.tile.value,
+						canonical: s.hardSets.tile.canonical,
+						soFar: {
+							value: s.hardSets.tile.soFar?.value ?? null,
+							canonical: d.hardSets.soFar.value
+						}
+					},
 					verdictWindow
 				),
 				rows: [

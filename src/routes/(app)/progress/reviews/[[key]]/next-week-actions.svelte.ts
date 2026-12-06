@@ -36,6 +36,21 @@ import { choiceOptions, type Choice } from './next-week-words.ts';
 type Mode = 'decide' | 'keep' | 'startCycle' | 'proposeAgain';
 
 /** The card's state, which these change. */
+
+/**
+ * Focuses the review's title once nothing holds the focus. A closing sheet is still a modal for its
+ * slide-out, and the page behind it is inert until then, so this waits for it to close: it hands
+ * the focus back to an opener only if that is still on the page, and the decision removed it.
+ */
+async function titleWhenFree() {
+	await tick();
+	const open = document.querySelector<HTMLDialogElement>('dialog[open]');
+	if (open) await new Promise((done) => open.addEventListener('close', done, { once: true }));
+	await tick();
+	const at = document.activeElement;
+	if (at && at !== document.body) return;
+	document.getElementById('review-title')?.focus();
+}
 export interface NextWeekUi {
 	pending: Mode | null;
 	/** What went wrong; null when nothing did. */
@@ -213,15 +228,13 @@ export async function send(
 			fail(String(result.data?.message ?? FAILED));
 		} else if (result.type === 'success' || result.type === 'failure') {
 			closeSheet();
+			const message = result.type === 'failure' && result.data?.message;
 			if (here()) {
 				await invalidateAll();
-				// The opener (Keep, the amber) is gone with the decision: the review's title is where it reads on.
-				if (result.type === 'success') {
-					await tick();
-					document.getElementById('review-title')?.focus();
-				}
+				// The opener (Keep, the amber) goes with the decision, kept here or elsewhere meanwhile:
+				// the review's title is where it reads on.
+				if (!message) void titleWhenFree();
 			}
-			const message = result.type === 'failure' && result.data?.message;
 			if (message) fail(String(message));
 		} else fail(FAILED);
 	} catch {

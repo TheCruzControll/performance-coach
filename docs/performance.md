@@ -1482,8 +1482,8 @@ main's run 47673216834):
 
 - **`/(app)/progress` initial JS** 61.9 KB of its 62 KB (main 62.0 KB, so 0.1 KB lower), CSS 11.2 KB
   of 14.5. **It is 0.1 KB under its limit**: a later sub-row that touches the Progress leaf has no
-  room to add, only to move out. `ProgressScreen` still draws the Look closer rows' twins (they
-  move with `v2/15c`), so it keeps `ChartTable`; the row adds `'numbers'` to `DETAILS` in
+  room to add, only to move out. `ProgressScreen` still drew the Look closer rows' twins then (they
+  moved with `v2/15c`, below), so it kept `ChartTable`; the row adds `'numbers'` to `DETAILS` in
   `detail.ts`, which the leaf shares, and takes `detailName`, `detailTitle` and `detailBack` out of
   it into `detail-page.ts`, which only the detail route imports. The fix round's words (the
   numbers' rows) are in `screens/` and `progress-words.ts`, server-side, and add nothing to it.
@@ -1513,6 +1513,39 @@ the sprite. CI's `pnpm budgets` and `pnpm db:explain` on the fixed head (run 476
   3.9 KB gzip (15.1 KB), within the 300 ms and 32 KB gates. Only this page asks the strength
   service for `allLifts` (`progress-load.test.ts`), so no other Progress read changed.
 
+## Look closer pages (v2/15c)
+
+The row turns each Look closer row into a link and adds `CloserPage.svelte` to the detail route,
+with the closers' bodies and table twins. CI's `pnpm budgets` on the pull request's head (run
+47686688227), against its base (run 47683484391):
+
+- **`/(app)/progress` initial JS** 61.7 KB of its 62 KB (base 61.9 KB), CSS 11.0 KB of 14.5 (base
+  11.2 KB): the closers' markup and `ChartTable` for their twins left the leaf. It has **0.3 KB**
+  of JS left, so `v2/15d` and `v2/15e` move code out of it or add nothing.
+- **`/(app)/progress/[view]/[detail]`** 59.1 KB JS (base 58.2 KB, **2.9 KB** under 62) and 9.5 KB CSS
+  (base 9.3 KB): `CloserPage` and the closers' rules come to the route, which draws no chart body.
+- **Precache** 292 files and 1,088.9 KB of 300 and 1,100 (base 292 and 1,090.7 KB, 1.8 KB lower), on
+  base 582cf835, before main's #838 was merged in.
+- **`ChartTable`** is still in the leaf for Body weight's inline How (v2/18), the one screen that
+  draws its twins itself; every other view's twins are on a page.
+
+## Running's and Recovery's pages (v2/15d)
+
+The row words the two views' Look closer pages (`screens/running.ts`, `progress-words.ts`, server
+side) and makes the page's way back the browser's Back when it was opened from the view
+(`afterNavigate`, `cameFromBack` and the page's click handler, in the detail route). CI's `pnpm
+budgets` on the pull request's first head (run 47693583083):
+
+- **`/(app)/progress` initial JS** 61.7 KB of its 62 KB (main 61.8 KB, no growth), CSS 11.1 KB of
+  14.5: **0.3 KB** of JS left, as `v2/15c` left it.
+- **`/(app)/progress/[view]/[detail]`** 59.7 KB JS (`v2/15c`: 59.1 KB, so **2.3 KB** under 62, not
+  2.9) and 9.5 KB CSS (unchanged): the way back's handler and `cameFromBack`, `parseView` and
+  `parsePeriod` come to the route. `v2/15e` and `v2/15g` read their headroom from here.
+- **Precache** 286 files and 1,036.8 KB decoded (442.2 KB gzip) of 300 and 1,100, with no new file;
+  the root layout's inlined CSS is 16,098 and AppShell's 3,347 of 16,384 characters.
+
+The fix round (a `leaving` flag, one more selector and the words' order) was not measured again.
+
 ## History as rows (v2/16b, v2/16c)
 
 v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial
@@ -1539,6 +1572,26 @@ measured the history route at **57.3 KB** of initial JavaScript (main 57.4 KB) a
 route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread at 59.9 KB and 11.5
 KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
 main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
+
+## Archived as a page (v2/20e) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), against main's run
+47689552316:
+
+| Measure                                 |                  Main |                  Head | Limit or spec target |
+| --------------------------------------- | --------------------: | --------------------: | -------------------: |
+| Initial JS of `/(app)/coach/[[thread]]` |               60.9 KB |               61.1 KB |  62 KB (target 60.6) |
+| Route CSS of the same                   |               11.6 KB |               11.4 KB |              14.5 KB |
+| Initial JS of `/coach/history/archived` |                   new |               54.3 KB |                62 KB |
+| Route CSS of the same                   |                   new |                7.3 KB |              14.5 KB |
+| Precache                                | 286 files, 1,038.6 KB | 286 files, 1,039.6 KB |  300 files, 1,100 KB |
+
+- **Limits.** All hold. The Coach route gains **+0.2 KB** (the top line's archived branch and the
+  composer's switch), which replaces the compile estimate of +0.4 KB, and leaves **0.9 KB** under
+  62 KB. The spec's target of 60.6 KB is **missed by 0.5 KB** (known-issues). The foot is in
+  `Thread`'s lazy chunk, which is why the route does not carry it.
+- **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
+  +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 
@@ -2059,10 +2112,11 @@ it is re-queued, inside a `try` that already lets a failed load through, since t
 change anyway. Nothing else on the client reaches them (the profile schemas were never precached).
 Both keys join `CACHED_ON_FIRST_USE`.
 
-- **Expected saving (an estimate):** about 55 KB decoded and 5 or 6 files: zod's core 24.6 KB, the
-  training schemas 15.3 KB and zod's util 9.5 KB (measured in that run's top 25), the workout
-  schemas about 5.3 KB and `validation.ts` about 0.3 KB (an older build's chunks). The budgets job
-  on this PR measures it; the top 25 should no longer list zod's chunks.
+- **Measured saving:** CI (run 47682057830, head `185d75ce`) measured **286 files, 1,036.0 KB**
+  decoded against main's 292 files and 1,090.9 KB (run 47679998955): six files and **54.9 KB**
+  less. The audit's byte counts were zod's core 24.6 KB, the training schemas 15.3 KB and zod's
+  util 9.5 KB (measured in that run's top 25), the workout schemas about 5.3 KB and
+  `validation.ts` about 0.3 KB (an older build's chunks).
 - **Cost:** offline with the chunks never loaded, a fix is re-queued without the local check and,
   if still wrong, comes back under 'Needs attention' with the server's reason after the next sync,
   not at once. After one online Fix the chunks are cached and nothing differs.
