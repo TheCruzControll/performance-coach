@@ -253,7 +253,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'rename-failed',
 		FAIL,
-		'A rename that failed, with Retry',
+		'A rename that failed: Save sends it again',
 		'coach-threads.serial.e2e.ts',
 		'coach-rename-failed'
 	),

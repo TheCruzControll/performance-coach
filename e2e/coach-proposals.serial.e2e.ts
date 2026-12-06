@@ -368,6 +368,29 @@ test('a next-cycle proposal keeps its pitch, which says the current program does
 	await expect(pitch).toContainText('your current program doesn’t change');
 });
 
+test('a name the owner gives the conversation shows over its proposal’s title, and a reload keeps it', async ({
+	page,
+	request
+}) => {
+	await proposed(page, request);
+	const [stored] = await proposals();
+	// Named for its outcome until the owner names it (v2/20d).
+	await expect(card(page)).toBeVisible({ timeout: 20_000 });
+	await expect(conversationName(page)).toHaveText(stored!.title);
+	await page.getByTestId('thread-name').click();
+	await page.getByTestId('manage-sheet').getByTestId('rename-thread').click();
+	const sheet = page.getByTestId('rename-sheet');
+	await expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue(stored!.title);
+	await sheet.getByRole('textbox', { name: 'Name' }).fill('Split squat swap');
+	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(sheet).toBeHidden();
+	await expect(conversationName(page)).toHaveText('Split squat swap');
+	await expect(card(page)).toBeVisible();
+	await page.reload();
+	await expect(conversationName(page)).toHaveText('Split squat swap');
+	await expect(card(page)).toBeVisible();
+});
+
 test('with two open proposals, only the newest’s Accept is amber; decided, the older one’s is', async ({
 	page,
 	request
