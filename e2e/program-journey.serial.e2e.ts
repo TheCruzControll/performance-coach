@@ -219,14 +219,15 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	// with nothing told, skips the step (below), as its one Skip did.
 	await page.getByTestId('step-skip').click();
 	await expect(page.locator('.step[data-question="muay-thai"]')).toBeVisible();
-	for (const [step, to] of [
-		['specifics', 'equipment'],
-		['equipment', 'injuries'],
-		['injuries', 'exercises'],
-		['exercises', 'schedule']
+	// Injuries has no skip link: with none told, its Continue stores none.
+	for (const [step, to, button] of [
+		['specifics', 'equipment', 'skip'],
+		['equipment', 'injuries', 'skip'],
+		['injuries', 'exercises', 'continue'],
+		['exercises', 'schedule', 'skip']
 	] as const) {
 		await expect(page.locator(`.step[data-step="${step}"]`)).toBeVisible();
-		await moveOn(page, 'skip', to);
+		await moveOn(page, button, to);
 	}
 
 	// Monday to Saturday (onboarding's days a week are the days ticked: six), mornings or evenings,

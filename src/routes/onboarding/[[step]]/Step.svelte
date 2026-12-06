@@ -12,7 +12,8 @@
   one (Running then Muay Thai, Where then Kit, the week's Days to Classes); the answers it sent for
   that question and the ones before it are then what the step holds as stored. On the last it
   saves as before, marks the step done and goes on (or back to the review). Every save sets what
-  the body says follows from the answers first (the week's days a week, the days ticked). Back on
+  the body says follows from the answers first (the week's days a week, the days ticked), and a
+  save that does not go through takes that back, so the draft is as the owner left it. Back on
   a question that is not the first shows the one before, with no request; the second tap of a
   double tap does not go back a question more. A refused save opens the question that holds the
   field, and closes a sub-screen that hides it. On goals Continue is disabled until a goal is
@@ -28,7 +29,8 @@
   shown (`question`), and lays itself out as Paper's first run draws it.
   Back and Finish later save a step that differs from what the server holds first, without marking
   it done (Days with no day ticked as stored), and leave even when it cannot save yet; whether they
-  save is decided before the days a week are set, so a week left as it was keeps them. Opened from
+  save is decided before the days a week are set, so a week left as it was keeps them; what they
+  save is posted as a copy, the screen left as it was until the page goes. Opened from
   the review's Edit, Back, Continue and Skip return to the review. A return visit's resume line and
   its "Pick up there" link sit under the welcome's question. An editor may open sub-screens of its
   own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's back words and closes
@@ -62,6 +64,7 @@
 		restoreFields,
 		resumeLine,
 		savedOnLeaving,
+		settleDraft,
 		storeAfter,
 		storeOf,
 		ticksUsualKit,
@@ -264,7 +267,8 @@
 	async function go(action: '?/save' | '?/skip' | '?/complete', leaves = false): Promise<boolean> {
 		if (!form) return false;
 		// The answers a save stores as the step says them: the week's days a week, the days ticked.
-		if (action === '?/save') settle?.(form.value);
+		// Taken back if the save does not go through, so the draft is as the owner left it.
+		const unsettle = action === '?/save' ? settleDraft(form.value, settle) : () => {};
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		// A question that is not the step's last is saved as it stands; the step is not done yet.
 		const stay = action === '?/save' && !questions.last && !leaves;
@@ -272,6 +276,7 @@
 		const outcome = await form.submit(target(action), stay ? { then: 'stay' } : undefined, {
 			validate: action === '?/save' && savesSection
 		});
+		if (!outcome.ok) unsettle();
 		// The redirect to the next step has been followed: the device's units follow a welcome.
 		if (outcome.ok && action === '?/save') afterSave?.(sent);
 		if (outcome.ok && stay) {
@@ -367,8 +372,9 @@
 	 * simply goes. Whether it saves is decided on the draft as the owner left it, and only then
 	 * does the step settle what it sends, as every save does: a week left as it was keeps a days a
 	 * week Profile set below the days ticked, where a Continue, which always saves, stores the days
-	 * ticked (spec Q2). Opened from the review, Back's save redirects to the review (its link's
-	 * href), not the step before.
+	 * ticked (spec Q2). What it saves is a copy, posted as it is: the screen keeps the draft as the
+	 * owner left it until the page goes. Opened from the review, Back's save redirects to the review
+	 * (its link's href), not the step before.
 	 */
 	async function leave(event: MouseEvent, then: 'back' | 'later', href: string) {
 		// The second tap of a double tap (or a double click): the first one went, or was Back on a
@@ -384,10 +390,11 @@
 		if (saving === null) return;
 		event.preventDefault();
 		if (form.busy) return;
-		form.value = saving;
-		settle?.(form.value);
-		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
-		const outcome = await form.submit(target('?/save'), { then }, { quiet: true });
+		// The copy is posted, not put on screen: the draft shown stays as the owner left it while
+		// the save is on its way (Days with no day ticked does not show the stored days again).
+		settle?.(saving);
+		const sent = JSON.parse(JSON.stringify(saving)) as unknown;
+		const outcome = await form.submit(target('?/save'), { then }, { quiet: true, value: saving });
 		if (outcome.ok) afterSave?.(sent);
 		// Saved on the way back: the redirect to the step before (or the review) has been followed.
 		if (outcome.ok && then === 'back') return;

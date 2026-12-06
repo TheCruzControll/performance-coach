@@ -7,7 +7,8 @@
  * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
  * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), as
  * is the goal form, its lines' sheets over it, and Running's number sheet, its stepper stepped by
- * the arrow keys; the week's four questions in the same column, the days ticked with Space and the
+ * the arrow keys; injuries, which has no skip link, by its Continue; the week's four questions in
+ * the same column, the days ticked with Space and the
  * session length (the xl stepper, 112 px) with the arrow keys; a sub-screen opened from a scrolled
  * body opens at its top. The designed states keep that layout: no connection says so in the column above the
  * button, and with no goal yet Continue is disabled under the two ways in. Serial, like
@@ -344,14 +345,15 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'equipment');
 
-	// Moving on keeps the column where it was.
-	for (const [step, to] of [
-		['equipment', 'injuries'],
-		['injuries', 'exercises'],
-		['exercises', 'schedule']
+	// Moving on keeps the column where it was. Injuries has no skip link (spec Q9): its Continue,
+	// with none told, stores none.
+	for (const [step, to, control] of [
+		['equipment', 'injuries', skip],
+		['injuries', 'exercises', next],
+		['exercises', 'schedule', skip]
 	] as const) {
 		await checkStep(page, testInfo, step);
-		await tabTo(page, skip(page));
+		await tabTo(page, control(page));
 		await expectNoShift(page, {
 			action: () => pressOn(page, 'Space', to),
 			boxes: [column(page)]

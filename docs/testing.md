@@ -610,7 +610,14 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Days unticked below the days a week stored, Back and Finish later storing the days ticked as the
   number; a session length an earlier Continue stored, stepped back and saved by Finish later; a
   week left as it was, or with no day ticked, keeping Profile's five of six days, and Continue on
-  Days storing six.
+  Days storing six. With no connection, a Continue on Days that fails and then Back keep the five;
+  Finish later from Days with no day ticked stores the days as stored, none shown ticked while it
+  saves.
+  Injuries and exercises (v2/05f): injuries with no skip link and the add line last ('Add an
+  injury', then 'Add another'), an injury told on Profile's injury screen, stored by Continue and
+  read by Profile, axe in both themes; the exercises as More and Less lines, each added through
+  Profile's search and taken out by its ×, stored as Profile stores them and read by Profile, axe
+  in both themes. The desk walk goes on from injuries by its Continue.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as

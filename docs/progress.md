@@ -431,6 +431,16 @@ and updates milestones.md.
   is stored, an answer an earlier Continue carried along included, Days with no day ticked is
   left as stored, and the deployed journey answers four days, so its week 1 is the one it was.
   The xl stepper is on `/design`. Next: `v2/05f` and `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, injuries, exercises and body (`v2/05f`).** Injuries is a line per
+  injury, each opening Profile's injury screen, then 'Add an injury' ('Add another' once there is
+  one); it has no skip link, so with none told Continue stores none. The exercises are one list:
+  each liked a line led by 'More', each to swap out one led by 'Less', each with its ×, and the
+  two add lines open Profile's exercise search ('Which do you like?', 'Which would you swap
+  out?'). Body is Profile's editor as it is. Their skip links say what happens instead ('Skip, no
+  strong feelings', 'Skip, plan without it'). Every answer is saved as Profile saves it, and
+  Profile edits it. From the review of `v2/05e`: a Continue on Days that cannot save leaves the
+  days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
+  the stored days again while they save. Next: `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

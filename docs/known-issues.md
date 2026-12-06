@@ -8,13 +8,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Injuries, exercises and body are still their Profile editors under the v2 frame (v2/05a).**
-  Specifics, equipment and the week ask their own questions since v2/05d and v2/05e. The skip
-  links of injuries, exercises and body read "Skip" for the whole step until v2/05f, and the
-  review is still one block per step, its gap states ("Pick your days", "Add a goal") and its
-  "Six days, about an hour" line waiting for v2/05g: until then it says "6 days a week". Found
-  while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
-  steps. Closed by: the v2/05 sub-rows.
+- **Onboarding's review is still one block per step under the v2 frame (v2/05a).** Every other
+  step asks its own questions since v2/05f. The review's gap states ("Pick your days", "Add a
+  goal") and its "Six days, about an hour" line wait for v2/05g: until then it says "6 days a
+  week". Found while building the frame: `src/routes/onboarding/[[step]]/Step.svelte` renders
+  `ProfileSummary` on the review. Closed by: v2/05g.
+- **v2/05f defaults the owner has not confirmed change what injuries and the exercises offer
+  (spec Q6, Q9, Q21).** Injuries has no skip link: with none told, Continue stores none and marks
+  the step completed, where the old Skip marked it skipped (a crafted skip is still taken); the
+  review's Not told (v2/05g) lists injuries while none is stored. Its add line reads "Add
+  another" under one or more current injuries, and "Add an injury" when only injuries better now
+  are listed (derived). Each injury, and each exercise's search, is Profile's (Q6). Each exercise
+  is a line led by More or Less with a remove × (Q21: Paper draws no way to remove one); the
+  search asks "Which do you like?" or "Which would you swap out?" (derived; Paper draws the first),
+  its back link "Favourites". Rows in `docs/decisions.md`. Closed by: the owner's answer, or a
+  change to the rows.
 - **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
   Onboarding's days a week are the days ticked: every save of the step stores their number, so
   ticking all seven means seven sessions. Where Profile saved fewer than the days ticked (five of

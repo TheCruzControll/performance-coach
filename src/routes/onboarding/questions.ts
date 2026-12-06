@@ -11,6 +11,8 @@
  * several questions shares one segment.
  * v2/05e: the schedule asks Days, Session length, Time of day and Classes (§4.9); Days' button says
  * how many days are ticked, and waits for one.
+ * v2/05f: injuries has no skip link (Q9: Continue with none stores none); exercises' and body's
+ * skip links say what happens instead (§3.10).
  */
 import { RUNNING_DISCIPLINES, type Discipline } from '#lib/domain/profile/catalog.ts';
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
@@ -228,6 +230,25 @@ export function savedOnLeaving(
 }
 
 /**
+ * Set in the draft what a save of the step sets first (`settle`, bodies.ts: the week's days a week,
+ * the days ticked), and return what takes it back: the fields it changed, as they were before. For
+ * a save that does not go through, so the draft is again as the owner left it: a later Back or
+ * Finish later then compares that with what the server holds (savedOnLeaving), and a week left as
+ * it was after a failed "Six days, continue" keeps the days a week stored. Nothing else in the
+ * draft is touched, so an answer changed while the save was on its way stays.
+ */
+export function settleDraft(draft: unknown, settle?: (draft: unknown) => void): () => void {
+	if (!settle) return () => {};
+	const was = JSON.parse(JSON.stringify(draft)) as Fields;
+	settle(draft);
+	const now = draft as Fields;
+	const changed = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(
+		(key) => JSON.stringify(was[key]) !== JSON.stringify(now[key])
+	);
+	return () => restoreFields(draft, was, changed);
+}
+
+/**
  * Whether Kit opens with a gym type's usual kit ticked (kit.ts, `kitOnOpen`), which its lede says:
  * a gym type is picked, and it is not "No gym", whose usual kit is nothing. Read here, not from
  * GYM_PRESETS, which reaches a browser only with the step that ticks it; kit.test.ts holds the
@@ -237,9 +258,6 @@ export function ticksUsualKit(section: unknown): boolean {
 	const gym = (section as { gymType?: unknown } | null)?.gymType;
 	return typeof gym === 'string' && gym !== 'none';
 }
-
-/** Optional steps' skip link, until the step's own sub-row words it (v2/05f). */
-const SKIP = { label: 'Skip', does: 'step' } as const;
 
 /** Strength's section, as saved and as drafted: "I don't know my numbers", and the lifts. */
 interface Baselines {
@@ -343,13 +361,16 @@ const KIT: Question = {
 	fields: ['equipment', 'homeEquipment', 'notes']
 };
 
+/**
+ * No skip link (Paper, "Injuries"; spec Q9): with none, Continue stores none, and the step is done.
+ * The step stays optional on the server.
+ */
 const INJURIES: Question = {
 	id: 'injuries',
 	step: 'injuries',
 	title: 'Anything to work around?',
 	lede: 'I’ll plan around it, not through it.',
 	layout: 'top',
-	skip: SKIP,
 	fields: ['injuries']
 };
 
@@ -359,8 +380,10 @@ const FAVOURITES: Question = {
 	title: 'Any favourites?',
 	lede: 'More of some, less of others.',
 	layout: 'top',
-	skip: SKIP,
-	fields: ['likes', 'dislikes']
+	skip: { label: 'Skip, no strong feelings', does: 'step' },
+	// The draft's two lists, and the payload's one (`items`), which a save's errors name: a refused
+	// save closes the search over the list, so its red line shows.
+	fields: ['likes', 'dislikes', 'items']
 };
 
 /**
@@ -424,7 +447,7 @@ const BODY: Question = {
 	title: 'Body and food',
 	lede: 'Only for fuelling and weight targets. It never overrides your training.',
 	layout: 'top',
-	skip: SKIP,
+	skip: { label: 'Skip, plan without it', does: 'step' },
 	fields: ['birthYear', 'nutritionPhase', 'targetWeight', 'targetDate']
 };
 
