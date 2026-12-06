@@ -8,14 +8,32 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Onboarding asks one question per step, and only the first of a multi-question step's (v2/05a).**
-  Specifics asks running when running is in play and Muay Thai otherwise; equipment asks where you
-  train; the schedule asks which days, above the whole schedule editor (days, session length, times,
-  classes). Every optional step's skip link but strength's (v2/05c) reads "Skip" for the whole
-  step. The owner's words for the other questions, the review's gap states ("Pick your days", "Add
-  a goal") and the question skips wait for v2/05d to v2/05g, each of which replaces one group of
-  bodies. Found while building the frame: `src/routes/onboarding/questions.ts` lists one question
-  per step. Closed by: the v2/05 sub-rows.
+- **The schedule asks one question, which days, above the whole schedule editor (v2/05a).**
+  Specifics (Running, Muay Thai) and equipment (Where, Kit) ask theirs since v2/05d; the schedule's
+  four (days, session length, times, classes) wait for v2/05e. The skip links of injuries,
+  exercises and body read "Skip" for the whole step until v2/05f, and the review's gap states
+  ("Pick your days", "Add a goal") wait for v2/05g. Found while building the frame:
+  `src/routes/onboarding/questions.ts` lists one question for those steps. Closed by: the v2/05
+  sub-rows.
+- **v2/05d defaults the owner has not confirmed change what running, Muay Thai and equipment store
+  (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
+  Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
+  the generator adds a gym type's usual kit to what is ticked anyway (`buildProgrammingInput`), so
+  unticking one of them changes no plan, in onboarding or in Profile. The list stays when the gym
+  type changes later in Profile, which ticks nothing over it: the old gym's kit is still assumed
+  with the new one's (a commercial gym's machines after a switch to minimal, say). With no gym type
+  picked, or No gym, nothing is ticked and Kit's lede is "Tick what you can use." (derived). An
+  empty number row's stepper starts at a suggestion, stored only by Use: In a week 20 km (12 mi),
+  Runs a week 3, Longest run 10 km (6 mi), Easy pace 6:00 a km (9:40 a mile), max, resting and
+  threshold heart rate 185, 60 and 165 bpm, Muay Thai sessions 2 and sparring 1 a week, fights 0.
+  Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
+  decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
+  the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
+  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
+  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
+  it keeps what is stored and drops what changed since. Where's skip after its own Continue
+  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
+  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
@@ -30,9 +48,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Onboarding's strength skip link, "Skip, week one will find them", is the answer "I don't know my
   numbers": it stores `baselines_unknown` and completes the step, where the old Skip stored nothing
   and marked the step skipped. It shows only while no lift is in the step, and the "I don't know"
-  row is not shown in onboarding (Profile keeps it). A main lift opened and left without an answer
-  leaves the step, and one half-entered is dropped with it (§4.4: nothing half-filled is posted). A
-  row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
+  row is not shown in onboarding (Profile keeps it). A main lift the step added, opened and left
+  without an answer, leaves the step, and one half-entered is dropped with it (§4.4: nothing
+  half-filled is posted); a saved lift stays, and a save refuses blank numbers on its row (v2/05d).
+  A row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the

@@ -18,10 +18,12 @@ import {
 	runningPayload,
 	specificsDraft,
 	specificsPayload,
+	specificsStored,
 	timeError,
 	timeSeconds,
 	type RaceDraft,
-	type RunningDraft
+	type RunningDraft,
+	type SpecificsDraft
 } from './specifics';
 
 const running: RunningProfile = {
@@ -338,6 +340,44 @@ describe('heart rate', () => {
 		expect(runningPayload(editing).heartRate).toBeNull();
 		const result = posted({ running: runningPayload(editing), muayThai: null });
 		expect(result.ok && result.data.running?.heartRate).toBeNull();
+	});
+
+	it('clears a heart rate stored after editing began once all three are blanked', () => {
+		// Onboarding's Running: no rate saved when the step loaded, then a max told and stored by
+		// Continue, which stays on the same draft; "I don't know" then blanks it.
+		const editing = specificsDraft(nothing, inPlay('distance_running'));
+		editing.running!.heartRate.max = 188;
+		const sent = JSON.parse(JSON.stringify(editing)) as SpecificsDraft;
+		expect(specificsPayload(sent).running!.heartRate).toEqual({
+			max: 188,
+			resting: null,
+			threshold: null
+		});
+		specificsStored(editing, sent);
+		editing.running!.heartRate.max = null;
+		expect(specificsPayload(editing).running!.heartRate).toBeNull();
+		expect(posted(specificsPayload(editing))).toMatchObject({
+			ok: true,
+			data: { running: { heartRate: null } }
+		});
+		// That clear stored: none is stored now, so blank again keeps it so and posts nothing.
+		specificsStored(editing, JSON.parse(JSON.stringify(editing)) as SpecificsDraft);
+		expect(editing.running!.heartRateSaved).toBe(false);
+		expect(specificsPayload(editing).running!.heartRate).toBeUndefined();
+	});
+
+	it('knows a heart rate is stored by what was sent, not by what was typed while it went', () => {
+		const editing = specificsDraft(nothing, inPlay('distance_running'));
+		editing.running!.heartRate.threshold = 170;
+		const sent = JSON.parse(JSON.stringify(editing)) as SpecificsDraft;
+		editing.running!.heartRate.threshold = null;
+		specificsStored(editing, sent);
+		expect(editing.running!.heartRateSaved).toBe(true);
+		expect(specificsPayload(editing).running!.heartRate).toBeNull();
+		// No running part, sent or drafted: nothing to know.
+		const none: SpecificsDraft = { running: null, muayThai: muayThaiDraft(null) };
+		specificsStored(none, sent);
+		expect(none.running).toBeNull();
 	});
 
 	it('reports rates out of range or out of order at their own fields', () => {

@@ -1,7 +1,8 @@
 /**
  * The input primitives on /design → Inputs. NumberField, TextArea and the date TextField: phone
  * keypads, sanitising, blank-stays-blank, labels, descriptions and errors. NumberStepper: its
- * error, and a value off its step kept through a focus that types nothing. ChoiceGroup and
+ * error, and a value off its step kept through a focus that types nothing. StepperRow: its
+ * stepper's suggestion stored only by Use, I don't know. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
  * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
@@ -208,6 +209,49 @@ test.describe('/design → Inputs: text and numbers', () => {
 		await expect(page.getByRole('spinbutton', { name: 'Reps' })).not.toHaveAttribute(
 			'aria-describedby'
 		);
+	});
+
+	test('a number as a row opens its stepper at the answer or a suggestion; only Use stores it, and I don’t know clears it', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const readout = page.getByTestId('stepper-row-value');
+		await expect(readout).toHaveText('value: {"weekDistance":24,"easyPace":null}');
+		const pace = page.getByTestId('stepper-row-pace');
+		await expect(pace).toHaveAccessibleName('Easy pace Add');
+		await expect(pace).toHaveAttribute('aria-haspopup', 'dialog');
+
+		// Untold: the stepper starts at a suggestion, which Escape leaves untold.
+		await pace.click();
+		const sheet = page.getByRole('dialog', { name: 'Your easy pace?' });
+		const stepper = sheet.getByRole('spinbutton', { name: 'Easy pace' });
+		await expect(stepper).toHaveValue('6:00');
+		await expect(sheet.getByRole('button', { name: 'Use 6:00 a km', exact: true })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await expect(pace).toHaveAccessibleName('Easy pace Add');
+		await expect(readout).toHaveText('value: {"weekDistance":24,"easyPace":null}');
+
+		// Typed as the stepper shows it: Use says it before the field lets go, and stores it.
+		await pace.click();
+		await stepper.fill('5.45');
+		await sheet.getByRole('button', { name: 'Use 5:45 a km', exact: true }).click();
+		await expect(sheet).toBeHidden();
+		await expect(pace).toHaveAccessibleName('Easy pace 5:45 a km');
+		await expect(readout).toHaveText('value: {"weekDistance":24,"easyPace":345}');
+
+		// An answer opens at itself; I don't know clears it.
+		const distance = page.getByTestId('stepper-row-distance');
+		await expect(distance).toHaveAccessibleName('In a week 24 km');
+		await distance.click();
+		const distanceSheet = page.getByRole('dialog', { name: 'How far in a week?' });
+		await expect(distanceSheet.getByRole('spinbutton')).toHaveValue('24');
+		await distanceSheet.getByRole('button', { name: 'I don’t know' }).click();
+		await expect(distanceSheet).toBeHidden();
+		await expect(distance).toHaveAccessibleName('In a week Add');
+		await expect(readout).toHaveText('value: {"weekDistance":null,"easyPace":345}');
+		expect(errors).toEqual([]);
 	});
 
 	test('NumberStepper keeps a value off its step through a focus that types nothing, and steps and stores a typed one as before', async ({

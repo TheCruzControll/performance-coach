@@ -9,12 +9,14 @@
  * Profile's GoalsEditor, whose onboarding branch is onboarding's own (v2/05b). Experience's and
  * strength's are Profile's ExperienceEditor and BaselinesEditor in their setup layout (v2/05c),
  * which the frame asks every body for (`setup`): the same editors, drafts and saves as Profile's.
+ * Running and Muay Thai, and equipment, are presentations of their own (v2/05d), a part per
+ * question, on Profile's specifics and equipment drafts.
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';
 import type { SectionKey } from '#lib/ui/profile/sections.ts';
 
-/** The steps with a presentation of their own (v2/05a: the Name step). */
+/** The steps with a presentation of their own. */
 const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 	// Profile's basics, asked as a name and a line of units: the same draft and schema, and the
 	// device follows the units saved.
@@ -26,7 +28,31 @@ const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 				schema: 'basics',
 				afterSave: deviceFollows as (saved: unknown) => void
 			})
-		)
+		),
+	// Profile's specifics, asked as Running's and Muay Thai's numbers: the same draft, schema and
+	// payload. Running's Continue stores the step and stays on its draft, which then knows whether
+	// a heart rate is stored, so "I don't know" on all three afterwards clears them.
+	specifics: () =>
+		Promise.all([
+			import('./steps/SpecificsStep.svelte'),
+			import('#lib/ui/profile/specifics.ts')
+		]).then(([step, { specificsDraft, specificsPayload, specificsStored }]) => ({
+			Editor: step.default as unknown as SectionEditor['Editor'],
+			draft: specificsDraft as SectionEditor['draft'],
+			schema: 'specifics',
+			payload: specificsPayload as SectionEditor['payload'],
+			stored: specificsStored as SectionEditor['stored']
+		})),
+	// Profile's equipment, asked as Where and Kit: the same draft and schema.
+	equipment: () =>
+		Promise.all([
+			import('./steps/EquipmentStep.svelte'),
+			import('#lib/ui/profile/equipment.ts')
+		]).then(([step, { equipmentDraft }]) => ({
+			Editor: step.default as unknown as SectionEditor['Editor'],
+			draft: equipmentDraft as SectionEditor['draft'],
+			schema: 'equipment'
+		}))
 };
 
 /** The body of `step`, which edits Profile's section `key`. */

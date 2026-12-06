@@ -4,10 +4,13 @@
  * The frame (`[[step]]/Step.svelte`) shows one question at a time, and a step's body is the
  * editor for the step, until its own sub-row turns the question into its own presentation.
  *
- * v2/05a: each step asks one question, so a step has one segment and one question to show. The
- * specifics step asks its running question when running is in play, else its Muay Thai one.
+ * v2/05a: each step asks one question, so a step has one segment and one question to show.
  * v2/05c: strength's skip link is an answer of its own, "I don't know my numbers" (§4.4, Q8).
+ * v2/05d: the specifics step asks Running and Muay Thai, each only while in play or saved, each with
+ * a skip of its own (`does: 'question'`); equipment asks Where, then Kit (§4.5, §4.6). A step with
+ * several questions shares one segment.
  */
+import { RUNNING_DISCIPLINES, type Discipline } from '#lib/domain/profile/catalog.ts';
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 
 export type QuestionId =
@@ -40,13 +43,21 @@ export interface SkipAnswer {
 	offered(section: unknown): boolean;
 	/** Whether the section holds the answer already: the question's `ledeAnswered` then shows. */
 	given(section: unknown): boolean;
-	/** Set the answer in the draft; the step's own save then stores it. */
-	give(draft: unknown): void;
+	/**
+	 * Set the answer in the draft; the step's own save then stores it. Returns what takes it back,
+	 * for a save that did not go through: the draft is then as it was, so nothing unsaved is shown
+	 * as an answer, or saved by a later Back.
+	 */
+	give(draft: unknown): () => void;
 }
 
 /**
- * What the skip link says and does: skip the whole step (`?/skip`), skip this question, or give an
- * answer of the step's own and save the step.
+ * What the skip link says and does: skip the whole step (`?/skip`, or once a Continue on this visit
+ * stored part of it, the step put back as it loaded and `?/save`, so it keeps nothing of the
+ * visit); skip this question (its own fields put back as stored, as they loaded or as a Continue on
+ * this visit stored them, and on to the next, or, on the step's last, `?/skip` when nothing in the
+ * step was changed or stored, else `?/save`); or give an answer of the step's own and save the
+ * step.
  */
 export type Skip =
 	| { label: string; does: 'step' | 'question' }
@@ -62,6 +73,11 @@ export interface Question {
 	ledeWithGoal?: string;
 	/** The lede once the skip link's answer is the step's (strength: derived, §4.4). */
 	ledeAnswered?: string;
+	/**
+	 * The lede while the step has no usual kit to tick (Kit with no gym type picked, or none:
+	 * derived), where the lede would say it ticked some (`ticksUsualKit`).
+	 */
+	ledeUnticked?: string;
 	layout: QuestionLayout;
 	/** The Continue label, when it is not "Continue". */
 	button?: string;
@@ -76,7 +92,69 @@ export interface InPlay {
 	muayThai: boolean;
 }
 
-/** Optional steps' skip link, until the step's own sub-row words it (v2/05d to v2/05f). */
+/**
+ * Which of the specifics step's parts it asks: each while its discipline is in play or something
+ * about it is saved (`saved`, the section as it loaded), as Profile's draft has it (specificsDraft).
+ */
+export function inPlayFor(disciplines: readonly Discipline[], saved: unknown): InPlay {
+	const has = (part: 'running' | 'muayThai') =>
+		typeof saved === 'object' && saved !== null && (saved as Record<string, unknown>)[part] != null;
+	return {
+		running: disciplines.some((d) => RUNNING_DISCIPLINES.includes(d)) || has('running'),
+		muayThai: disciplines.includes('muay_thai') || has('muayThai')
+	};
+}
+
+/** Whether a dotted field path (a save's error key) is `prefix` or under it. */
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}.`);
+
+/**
+ * The question that holds the first of `paths` (a save's error keys, in order) any question holds:
+ * a refused save opens it, with its field's error (§3.8). Null when none does.
+ */
+export function questionOf(
+	questions: readonly Question[],
+	paths: readonly string[]
+): Question | null {
+	for (const path of paths) {
+		const found = questions.find((q) => q.fields.some((field) => under(path, field)));
+		if (found) return found;
+	}
+	return null;
+}
+
+type Fields = Record<string, unknown>;
+
+/**
+ * A skipped question's own fields put back as they were (`was`: a copy of the draft as stored, or
+ * as it loaded, which the draft may keep parts of), leaving the rest of the step as it stands.
+ */
+export function restoreFields(draft: unknown, was: unknown, fields: readonly string[]): void {
+	for (const field of fields) {
+		const path = field.split('.');
+		const last = path.pop()!;
+		const at = (root: unknown) =>
+			path.reduce<Fields | undefined>(
+				(into, key) => into?.[key] as Fields | undefined,
+				root as Fields
+			);
+		const into = at(draft);
+		if (into) into[last] = at(was)?.[last];
+	}
+}
+
+/**
+ * Whether Kit opens with a gym type's usual kit ticked (kit.ts, `kitOnOpen`), which its lede says:
+ * a gym type is picked, and it is not "No gym", whose usual kit is nothing. Read here, not from
+ * GYM_PRESETS, which reaches a browser only with the step that ticks it; kit.test.ts holds the
+ * two to each other.
+ */
+export function ticksUsualKit(section: unknown): boolean {
+	const gym = (section as { gymType?: unknown } | null)?.gymType;
+	return typeof gym === 'string' && gym !== 'none';
+}
+
+/** Optional steps' skip link, until the step's own sub-row words it (v2/05f). */
 const SKIP = { label: 'Skip', does: 'step' } as const;
 
 /** Strength's section, as saved and as drafted: "I don't know my numbers", and the lifts. */
@@ -94,7 +172,12 @@ export const DONT_KNOW: SkipAnswer = {
 	offered: (section) => (section as Baselines).lifts.length === 0,
 	given: (section) => (section as Baselines).unknown,
 	give: (draft) => {
-		(draft as Baselines).unknown = true;
+		const baselines = draft as Baselines;
+		const was = baselines.unknown;
+		baselines.unknown = true;
+		return () => {
+			baselines.unknown = was;
+		};
 	}
 };
 
@@ -142,7 +225,7 @@ const RUNNING: Question = {
 	title: 'How much do you run?',
 	lede: 'Roughly is fine.',
 	layout: 'top',
-	skip: SKIP,
+	skip: { label: 'Skip, your first runs will tell me', does: 'question' },
 	fields: ['running']
 };
 
@@ -152,7 +235,7 @@ const MUAY_THAI: Question = {
 	title: 'How much Muay Thai?',
 	lede: 'I plan the lifting and runs around it.',
 	layout: 'top',
-	skip: SKIP,
+	skip: { label: 'Skip this one', does: 'question' },
 	fields: ['muayThai']
 };
 
@@ -161,8 +244,19 @@ const WHERE: Question = {
 	step: 'equipment',
 	title: 'Where do you train?',
 	layout: 'top',
-	skip: SKIP,
+	// The generator assumes a full gym for an equipment profile with nothing in it.
+	skip: { label: 'Skip, I’ll assume a full gym', does: 'step' },
 	fields: ['gymType']
+};
+
+const KIT: Question = {
+	id: 'kit',
+	step: 'equipment',
+	title: 'What’s there?',
+	lede: 'I’ve ticked what most gyms have.',
+	ledeUnticked: 'Tick what you can use.',
+	layout: 'top',
+	fields: ['equipment', 'homeEquipment', 'notes']
 };
 
 const INJURIES: Question = {
@@ -213,7 +307,11 @@ const REVIEW: Question = {
 	fields: ['goals', 'schedule']
 };
 
-/** The questions a step asks, in order (v2/05a: one each, the specifics step's by what is in play). */
+/**
+ * The questions a step asks, in order. The specifics step asks Running and Muay Thai, each only
+ * while in play or saved (Paper: "shown only if you train it"); a step that applies has one of
+ * them at least, and Running stands in otherwise, so every step has a question to show.
+ */
 export function questionsFor(step: OnboardingStep, inPlay: InPlay): Question[] {
 	switch (step) {
 		case 'welcome':
@@ -224,10 +322,14 @@ export function questionsFor(step: OnboardingStep, inPlay: InPlay): Question[] {
 			return [EXPERIENCE];
 		case 'strength':
 			return [LIFTS];
-		case 'specifics':
-			return [inPlay.running || !inPlay.muayThai ? RUNNING : MUAY_THAI];
+		case 'specifics': {
+			const asked = [inPlay.running && RUNNING, inPlay.muayThai && MUAY_THAI].filter(
+				(q): q is Question => Boolean(q)
+			);
+			return asked.length ? asked : [RUNNING];
+		}
 		case 'equipment':
-			return [WHERE];
+			return [WHERE, KIT];
 		case 'injuries':
 			return [INJURIES];
 		case 'exercises':
