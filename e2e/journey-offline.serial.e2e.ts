@@ -33,6 +33,7 @@ import {
 	closeSheet,
 	enterNumbers,
 	exerciseName,
+	finishFromLeaving,
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
@@ -279,8 +280,7 @@ async function wholeWorkoutOffline(
 
 	// 3. Finished offline: no planned set is open, so Done (v2/10g, F1) says none is; Finish keeps
 	// the workout on this device, with the sets' average effort as its session RPE.
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	await finishFromLeaving(page);
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
 	await expect(sheet, 'every planned set is logged').not.toContainText('still open');

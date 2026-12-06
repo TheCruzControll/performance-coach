@@ -202,6 +202,23 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		if (browserName === 'chromium') await expect(toggle(page, 'vibration')).toBeVisible();
 	});
 
+	test('the run page’s More menu still holds Settings: they open over the menu, and Close returns to its row', async ({
+		page
+	}) => {
+		const { run } = await workoutDay();
+		await seedWorkout(page, run);
+		await gotoWorkout(page, 'run');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await page.getByTestId('workout-menu-button').click();
+		const more = page.getByTestId('workout-menu');
+		await expect(more).toBeVisible();
+		await more.getByTestId('menu-settings').click();
+		await expect(settings(page)).toBeVisible();
+		await settings(page).getByRole('button', { name: 'Close' }).click();
+		await expect(settings(page)).toBeHidden();
+		await expect(more.getByTestId('menu-settings')).toBeFocused();
+	});
+
 	for (const theme of THEMES) {
 		test(`no WCAG A/AA violations in the settings (${theme} theme)`, async ({ page }, testInfo) => {
 			await page.addInitScript(

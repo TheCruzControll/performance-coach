@@ -20,6 +20,7 @@ import {
 	HOLD_REACHED,
 	holdHint,
 	holdReading,
+	inSentence,
 	lastSetWords,
 	lastTimeWord,
 	minutesLabel,
@@ -39,6 +40,7 @@ import {
 	setLabel,
 	slotStateLine,
 	targetWords,
+	upperFirst,
 	useLabel,
 	weightText,
 	type NumeralInput,
@@ -983,5 +985,23 @@ describe('overviewWords (10, Before you start)', () => {
 			]
 		}).rows;
 		expect(rows.map((r) => r.label)).toEqual(['A1', 'A2', null, 'B1', 'B2']);
+	});
+});
+
+describe('a name inside a sentence (v2/11b: moved from finish.ts)', () => {
+	it('lowers a capital before a lower-case letter, and keeps initialisms and proper names', () => {
+		expect(inSentence('Back squat')).toBe('back squat');
+		expect(inSentence('Lower body & pull')).toBe('lower body & pull');
+		expect(inSentence('Full body')).toBe('full body');
+		expect(inSentence('RDL')).toBe('RDL');
+		expect(inSentence('Romanian deadlift')).toBe('Romanian deadlift');
+		expect(inSentence('Bulgarian split squat')).toBe('Bulgarian split squat');
+		expect(inSentence('SkiErg')).toBe('SkiErg');
+		expect(inSentence('')).toBe('');
+	});
+
+	it('capitalises the first letter of a sentence', () => {
+		expect(upperFirst('sixteen sets')).toBe('Sixteen sets');
+		expect(upperFirst('')).toBe('');
 	});
 });
