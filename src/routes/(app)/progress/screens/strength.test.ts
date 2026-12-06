@@ -523,7 +523,7 @@ describe('strengthScreen, the states', () => {
 			['Tonnage so far', `400${N}kg`, 400],
 			['Hard sets so far', `0${N}sets`, 0]
 		]);
-		const { body } = render(ProgressScreenView, { props: { screen } });
+		const { body } = render(ProgressScreenView, { props: { period: '12w', screen } });
 		const hard = /<div[^>]*data-testid="row-hard-sets-so-far"[\s\S]*?<\/li>/.exec(body)![0];
 		expect(hard).toContain('data-value="0"');
 		expect(hard).not.toContain('No data yet');
@@ -541,7 +541,7 @@ describe('strengthScreen, the states', () => {
 			['Tonnage so far', null, null],
 			['Hard sets so far', `3${N}sets`, 3]
 		]);
-		const { body } = render(ProgressScreenView, { props: { screen } });
+		const { body } = render(ProgressScreenView, { props: { period: '12w', screen } });
 		const tonnage = /<div[^>]*data-testid="row-tonnage-so-far"[\s\S]*?<\/li>/.exec(body)![0];
 		expect(tonnage).not.toContain('data-value');
 		expect(tonnage).toContain('No data yet');
@@ -662,7 +662,7 @@ describe('the Strength screen as the server renders it', () => {
 			name
 		}));
 		const { body } = render(ProgressScreenView, {
-			props: { screen: strengthScreen(dashboard({}, '12w', lifts)) }
+			props: { period: '12w', screen: strengthScreen(dashboard({}, '12w', lifts)) }
 		});
 		expect(body).toContain('<span class="visually-hidden">Strength: </span>');
 		expect(body).toContain('data-testid="progress-rows"');
@@ -698,7 +698,7 @@ describe('the Strength screen as the server renders it', () => {
 				soFar: { ...d.hardSets.soFar, value: 0 }
 			}
 		});
-		const { body } = render(ProgressScreenView, { props: { screen: empty } });
+		const { body } = render(ProgressScreenView, { props: { period: '12w', screen: empty } });
 		const block = /<section[^>]*data-testid="strength-intro"[\s\S]*?<\/section>/.exec(body)![0];
 		expect(block).toContain('Your earlier training is still here.');
 		expect(block).toMatch(

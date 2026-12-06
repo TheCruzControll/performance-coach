@@ -1,7 +1,7 @@
 /**
  * The Progress home as the server renders it (ProgressScreen, ProgressList, FigureRows): the
  * sentence, the trends' caption, the plain chart with its ends in words, the list of views and
- * Look back, the states, and How it's worked out with its figures and table twins; one DOM at
+ * Look back, the states, and the link to How it's worked out (its page is how-page.test.ts); one DOM at
  * every width, the home's lead, list and How three boxes and a view one, and the list beside a
  * view with that view's row the page (v2/14g). The object is
  * built by hand here, so a render that throws (a duplicate key, a prop the component does not get)
@@ -10,6 +10,7 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import FigureRows from './FigureRows.svelte';
 import ProgressList from './ProgressList.svelte';
@@ -69,7 +70,7 @@ const screen = (over: Partial<ScreenData> = {}): ScreenData => ({
 	recent: [],
 	more: null,
 	how: {
-		method: [{ term: 'Estimated max', text: 'Worked out from your best set each week.' }],
+		method: [{ term: 'Estimated max', text: 'Your best set each week, put through one formula.' }],
 		figures: [
 			row({
 				key: 'tonnage',
@@ -118,7 +119,7 @@ const screen = (over: Partial<ScreenData> = {}): ScreenData => ({
 
 describe('ProgressScreen as the server renders it', () => {
 	it('says the finding, the trends’ window and the chart’s ends in words', () => {
-		const { body } = render(ProgressScreen, { props: { screen: screen() } });
+		const { body } = render(ProgressScreen, { props: { period: '12w', screen: screen() } });
 		expect(body).toContain('data-testid="progress-statement"');
 		expect(body).toContain('Your back squat is up 7.5 kg, and you haven’t missed a session');
 		expect(body).toContain('data-testid="progress-window"');
@@ -128,26 +129,35 @@ describe('ProgressScreen as the server renders it', () => {
 		expect(body).toContain('102.5 kg now');
 	});
 
-	it('draws How it’s worked out closed, with its method, figures, notes and twins under their test ids', () => {
-		const { body } = render(ProgressScreen, { props: { screen: screen() } });
-		expect(body).toContain('data-testid="how-worked-out"');
-		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
-		expect(body).toContain('Worked out from your best set each week.');
-		expect(body).toContain('data-testid="how-figures"');
-		expect(body).toContain('data-testid="kpi-tonnage"');
-		expect(body).toContain('data-testid="verdict"');
-		expect(body).toContain('Real improvement over the last 12 weeks');
-		expect(body).toContain('data-testid="so-far"');
-		expect(body).toContain('This week so far: 3,450 kg');
-		expect(body).toContain('data-testid="evidence"');
-		expect(body).toContain('data-testid="chart-lift"');
-		expect(body).toContain('See the numbers');
-		expect(body).toContain('data-testid="overview-context"');
+	it('draws How it’s worked out as one link to its page, with the period, and none of its content', () => {
+		const link = (props: { view: ScreenData['view']; period: Period }) => {
+			const { body } = render(ProgressScreen, {
+				props: { period: props.period, screen: screen({ view: props.view }) }
+			});
+			return /<a\b[^>]*data-testid="how-worked-out"[^>]*>([^<]*)<\/a>/.exec(body);
+		};
+		expect(link({ view: 'overview', period: '12w' })![0]).toContain(
+			'href="/progress/overview/how"'
+		);
+		expect(link({ view: 'strength', period: '4w' })![0]).toContain(
+			'href="/progress/strength/how?period=4w"'
+		);
+		expect(link({ view: 'muay-thai', period: 'all' })![0]).toContain(
+			'href="/progress/muay-thai/how?period=all"'
+		);
+		expect(link({ view: 'load', period: '12w' })![1]).toBe('How it’s worked out');
+		// Its method, figures, lines and twins are the page's: the screen is the summary.
+		const { body } = render(ProgressScreen, { props: { period: '12w', screen: screen() } });
+		expect(body).not.toContain('<details');
+		for (const id of ['how-figures', 'kpi-tonnage', 'verdict', 'chart-lift', 'overview-context'])
+			expect(body, id).not.toContain(`data-testid="${id}"`);
+		expect(body).not.toContain('put through one formula');
 	});
 
 	it('draws no chart when there is none, and the state block when there is one', () => {
 		const { body } = render(ProgressScreen, {
 			props: {
+				period: '12w',
 				screen: screen({
 					stage: 'new',
 					statement: 'Nothing to read yet',
@@ -286,6 +296,7 @@ describe('one DOM at every width (8.1)', () => {
 		];
 		const { body } = render(ProgressScreen, {
 			props: {
+				period: '12w',
 				screen: screen({ recent }),
 				list: createRawSnippet(() => ({ render: () => '<div data-testid="progress-list"></div>' }))
 			}
@@ -311,6 +322,7 @@ describe('one DOM at every width (8.1)', () => {
 	it('draws a view as one box, its name said once, inside the sentence', () => {
 		const { body } = render(ProgressScreen, {
 			props: {
+				period: '12w',
 				screen: screen({
 					view: 'strength',
 					label: 'Strength',
@@ -336,6 +348,7 @@ describe('one DOM at every width (8.1)', () => {
 	it('names the home’s state, not its subject, with no line over the sentence', () => {
 		const { body } = render(ProgressScreen, {
 			props: {
+				period: '12w',
 				screen: screen({
 					stage: 'new',
 					statement: 'Nothing to read yet',

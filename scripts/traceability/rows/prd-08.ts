@@ -60,9 +60,9 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: REST, title: STOPWATCH }
 		],
 		gap: {
-			why: "Pause, Resume and Start the rest again are the × menu's rows and Start next set skips (the leg press journey drives each), but a rest starts only by itself, when a set is completed with auto-start on. With auto-start off nothing in the workout starts one: v2/10b's resting screen has no Start rest, and the Start rest button that sat above the card went with the v1 timer (docs/known-issues.md, Q5). Train's own rest timer starts one outside the workout.",
+			why: "Pause, Resume and Start the rest again are the clock sheet's rows (v2/11a) and Start next set skips (the leg press journey drives each), but a rest starts only by itself, when a set is completed with auto-start on. With auto-start off nothing in the workout starts one: v2/10b's resting screen has no Start rest, and the Start rest button that sat above the card went with the v1 timer (docs/known-issues.md, Q5). Train's own rest timer starts one outside the workout.",
 			closes:
-				'The owner answers Q5: accepts that a rest starts by itself or from Train (this row then cites those), or a Start rest returns to the workout (the × menu, or v2/11’s clock sheet) with an e2e test in e2e/workout-rest.e2e.ts that starts one with auto-start off.',
+				'The owner answers Q5: accepts that a rest starts by itself or from Train (this row then cites those), or a Start rest returns to the workout (the clock sheet) with an e2e test in e2e/workout-rest.e2e.ts that starts one with auto-start off.',
 			who: 'decision'
 		}
 	},

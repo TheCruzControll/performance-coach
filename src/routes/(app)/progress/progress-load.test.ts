@@ -101,6 +101,22 @@ describe('loadProgress', () => {
 		});
 	});
 
+	it('does not read the review prompt for the home’s How page, which draws no Reviews row (v2/15a)', async () => {
+		homeData.mockClear();
+		const prompt = vi.fn(async () => review);
+		const record = vi.fn(async () => null);
+		const data = await loadProgress(
+			'owner-1',
+			{ ...request, load: 'progressDetail', detail: 'how' },
+			NOW,
+			{ db, overview: async () => overview('4w'), today, prompt, record }
+		);
+		expect(prompt).not.toHaveBeenCalled();
+		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review: null });
+		expect(data).toMatchObject({ failed: false, view: 'overview', home: HOME });
+		expect(record).not.toHaveBeenCalled();
+	});
+
 	it('records a failed prompt read and composes the home without the review', async () => {
 		homeData.mockClear();
 		const error = new Error('lock timeout');
@@ -145,6 +161,30 @@ describe('loadProgress', () => {
 				status: 500,
 				requestId: 'req-1',
 				context: { load: 'progress', view: 'overview', period: '4w' }
+			}),
+			{ db: undefined }
+		);
+	});
+
+	it('names a failed detail page’s read, its view, its detail and its period (v2/15)', async () => {
+		const record = vi.fn(async () => null);
+		const data = await loadProgress(
+			'owner-1',
+			{ ...request, view: 'strength', load: 'progressDetail', detail: 'how' },
+			NOW,
+			{
+				db,
+				strength: async () => {
+					throw new Error('connection reset');
+				},
+				record,
+				today
+			}
+		);
+		expect(data).toEqual({ failed: true, view: 'strength', period: '4w' });
+		expect(record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				context: { load: 'progressDetail', view: 'strength', detail: 'how', period: '4w' }
 			}),
 			{ db: undefined }
 		);

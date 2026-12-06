@@ -1,8 +1,8 @@
 /**
  * Progress (src/routes/(app)/progress): the home is one sentence, one chart and the list of views,
  * built on the server from the overview service (screens/home.ts). On the twelve-weeks history its
- * numbers equal the SQL oracles (e2e/oracles/overview.ts) through data-value, which the How
- * section holds (it opens before its figures are read, as the home's own figures sit under it);
+ * numbers equal the SQL oracles (e2e/oracles/overview.ts) through data-value, which its How it’s
+ * worked out page holds (/progress/overview/how, v2/15a: the link under the list opens it);
  * each verdict says its words and its window; each row opens its own view (v2/14f: Muay Thai,
  * Training load, Consistency and Recovery too); the period is one line that opens the period
  * sheet, whose links switch the period and Back restores it; a refetch holds the frame, dimmed;
@@ -73,14 +73,28 @@ const content = (page: Page) => page.getByTestId('period-content');
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 
 /**
- * Opens "How it’s worked out" (the disclosure under the home's list): the KPI figures, the verdicts
- * and the table twins sit inside it, closed by default. Its own summary is its first child: each
- * twin inside it is a disclosure with a summary of its own.
+ * Follows "How it’s worked out" (the link under the home's list, or a view's) to its page: the KPI
+ * figures, the verdicts and the table twins are on it. The page keeps the period the screen shows
+ * (`?period=…` unless it is 12 weeks) and, once hydrated, takes a period picked in its own sheet.
  */
-async function openHow(page: Page) {
-	const how = page.getByTestId('how-worked-out');
-	if (!(await how.evaluate((el) => (el as HTMLDetailsElement).open)))
-		await how.locator(':scope > summary').click();
+async function gotoHow(page: Page, view = 'overview') {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address, so a page that names `?period=12w`
+	// still leads to the bare path.
+	const href = `/progress/${view}/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+
+/** Back from How to the screen it was opened from, loaded again and settled. */
+async function leaveHow(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toBeVisible();
+	await expect(content(page)).toHaveAttribute('aria-busy', 'false');
 }
 
 /**
@@ -185,11 +199,12 @@ async function weeksSinceFirst(seeded: SeededAnalytics, weeks: number) {
 }
 
 /**
- * Every KPI figure's data-value equals the oracle over the period's complete weeks. Reads How
- * first (`reveal`), unless the page has no JavaScript to open it: the values are in the markup.
+ * Every KPI figure's data-value equals the oracle over the period's complete weeks. Goes to How
+ * first (`reveal`) and stays there (`leaveHow` goes back), unless the page is How already, as one
+ * without JavaScript reaches it by its link: the values are in the markup.
  */
 async function expectKpis(page: Page, seeded: SeededAnalytics, weeks: number, reveal = true) {
-	if (reveal) await openHow(page);
+	if (reveal) await gotoHow(page);
 	const { from, to } = periodOf(seeded, weeks);
 	const o = await figuresBetween(from, to, seeded.today);
 	expect(await valueOf(tile(page, 'tonnage')), `tonnage over ${weeks} weeks`).toBeCloseTo(
@@ -303,7 +318,7 @@ test.describe('twelve weeks', () => {
 
 	test('each verdict says its words and its window, at 12 weeks and at 4', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
-		await openHow(page);
+		await gotoHow(page);
 		// A number and its unit never part: a non-breaking space joins them.
 		await expect(tile(page, 'tonnage').locator('.value')).toHaveText(/\d\u00a0kg/);
 		const strength = page.locator('[data-testid="verdict-card"][data-area="strength"]');
@@ -317,8 +332,11 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByText('not judged')).toHaveCount(0);
 		await expect(tile(page, 'mileage').getByTestId('verdict')).toHaveText('Real improvement');
 
-		await gotoHydrated(page, '/progress?period=4w');
-		await openHow(page);
+		// The period is picked on the How page itself, through its own sheet, and the page keeps it.
+		await (await periodLink(page, 'Last 4 weeks')).click();
+		await expect(page).toHaveURL(/\/progress\/overview\/how\?period=4w$/);
+		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+		await expect(periodLine(page)).toHaveAccessibleName('Last 4 weeks, change');
 		await expect(tile(page, 'mileage').getByTestId('verdict')).toHaveText(
 			'Real improvement over the last 12 weeks'
 		);
@@ -327,6 +345,7 @@ test.describe('twelve weeks', () => {
 			'Last 4 weeks · Compared with the 4 weeks before · Trend over the last 12 weeks'
 		);
 		// The trends' window is said once: the rising lift's sentence names it, so no caption repeats it.
+		await gotoHydrated(page, '/progress?period=4w');
 		await expect(page.getByTestId('progress-statement')).toContainText('over the last 12 weeks');
 		await expect(page.getByTestId('progress-window')).toHaveCount(0);
 	});
@@ -355,6 +374,104 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', last);
 	});
 
+	// One test per width, so each stays well inside the 30 s timeout (the pair took 20.8 s on CI).
+	for (const [width, height] of [
+		[393, 659],
+		[320, 640]
+	] as const) {
+		test(`every view has its How it’s worked out page: a link with the period, a title of its own, one column at ${width} px`, async ({
+			page
+		}) => {
+			const views = [
+				['overview', 'Progress', '/progress', 'Progress'],
+				['strength', 'Strength', '/progress?view=strength', 'Strength'],
+				['running', 'Running', '/progress?view=running', 'Running'],
+				['muay-thai', 'Muay Thai', '/progress?view=muay-thai', 'Muay Thai'],
+				['load', 'Training load', '/progress?view=load', 'Training load'],
+				['consistency', 'Consistency', '/progress?view=consistency', 'Consistency'],
+				['recovery', 'Recovery', '/progress?view=recovery', 'Recovery']
+			] as const;
+			await page.setViewportSize({ width, height });
+			for (const [id, label, url, back] of views) {
+				await gotoHydrated(page, url);
+				const link = page.getByTestId('how-worked-out');
+				await expect(link, `${id}: the How link`).toHaveText('How it’s worked out');
+				expect(
+					(await boxOf(link)).height,
+					`${id}: the How link is a full target`
+				).toBeGreaterThanOrEqual(44);
+				await expect(link).toHaveAttribute('href', `/progress/${id}/how`);
+				await gotoHow(page, id);
+				// Its own title, its one h1, its method in terms, and the figures under it.
+				await expect(page).toHaveTitle(
+					`How it’s worked out · ${id === 'overview' ? '' : `${label} · `}Progress · Performance Coach`
+				);
+				await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+					'How the numbers are worked out'
+				);
+				expect(await page.locator('dt').count(), `${id}: the method`).toBeGreaterThan(0);
+				await expect(page.getByTestId('progress-detail')).toHaveAttribute('data-view', id);
+				await expect(page.getByTestId('progress-detail')).toHaveAttribute('data-detail', 'how');
+				await expectNoSideScroll(page);
+				// The way back is the view, then Back on the view.
+				const toView = page.getByTestId('progress-back');
+				await expect(toView).toContainText(back);
+				await expect(toView).toHaveAttribute('href', url);
+				await toView.click();
+				await expect(page).toHaveURL(new RegExp(`${url.replace('?', '\\?')}$`));
+				await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', id);
+			}
+		});
+	}
+
+	test('the How page keeps the period on its link and on its way back', async ({ page }) => {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoHydrated(page, '/progress?view=strength&period=4w');
+		await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
+			'href',
+			'/progress/strength/how?period=4w'
+		);
+		await gotoHow(page, 'strength');
+		await expect(periodLine(page)).toHaveAccessibleName('Last 4 weeks, change');
+		await expect(page.getByTestId('progress-back')).toHaveAttribute(
+			'href',
+			'/progress?view=strength&period=4w'
+		);
+	});
+
+	test('a page that does not exist behind a view is a 404, and one whose read failed says so and recovers', async ({
+		page,
+		context
+	}) => {
+		for (const path of [
+			'/progress/nothing/how',
+			'/progress/general/how',
+			'/progress/strength/nothing',
+			'/progress/strength/How',
+			'/progress/running/muscle-groups'
+		])
+			expect((await page.request.get(path)).status(), path).toBe(404);
+		expect((await page.request.get('/progress/strength/how')).status()).toBe(200);
+
+		// The read fails (the test cookie): the page says so, keeps its title, and Try again recovers.
+		await context.addCookies([{ name: 'pc-test-fail', value: 'progress-view', url: ORIGIN }]);
+		await gotoHydrated(page, '/progress/strength/how');
+		const failed = page.getByTestId('progress-failed');
+		await expect(failed).toContainText('Your progress didn’t load');
+		await expect(failed).toContainText('Your training is safe. Try again in a moment.');
+		await expect(page).toHaveTitle('How it’s worked out · Strength · Progress · Performance Coach');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('How it’s worked out');
+		await expect(page.getByTestId('progress-back')).toBeVisible();
+		await expect(page.getByTestId('how-title')).toHaveCount(0);
+		const retry = page.getByTestId('progress-retry');
+		await expect(retry).toHaveRole('button');
+		await expect(retry).toHaveText('Try again');
+		await context.clearCookies({ name: 'pc-test-fail' });
+		await retry.click();
+		await expect(failed).toHaveCount(0);
+		await expect(page.getByTestId('how-title')).toBeVisible();
+	});
+
 	test('a period link updates the numbers and the URL, and Back restores them', async ({
 		page
 	}) => {
@@ -369,6 +486,8 @@ test.describe('twelve weeks', () => {
 		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
 		await expect(periodLine(page)).toHaveAccessibleName('Last 4 weeks, change');
 		await expectKpis(page, seeded, 4);
+		await leaveHow(page);
+		await expect(page).toHaveURL(/\/progress\?period=4w$/);
 
 		// Reopened, the sheet marks the period shown, which closes it and goes nowhere.
 		const shown = await periodLink(page, 'Last 4 weeks');
@@ -606,8 +725,13 @@ test.describe('twelve weeks', () => {
 	}) => {
 		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
 		await gotoHydrated(page, '/progress');
-		await openHow(page);
-		const before = await valueOf(tile(page, 'tonnage'));
+		// What the screen says now: its sentence and its views' rows (How is a page, not on it).
+		const said = async () => ({
+			statement: await page.getByTestId('progress-statement').textContent(),
+			views: await page.getByTestId('progress-views').innerText()
+		});
+		const before = await said();
+		expect(before.views).not.toBe('');
 		// The sheet open as the connection goes.
 		const link = await periodLink(page, 'Last 4 weeks');
 		await context.setOffline(true);
@@ -623,7 +747,7 @@ test.describe('twelve weeks', () => {
 		await expect(page).toHaveURL(/\/progress$/);
 		await page.getByTestId('row-strength').click();
 		await expect(page).toHaveURL(/\/progress$/);
-		expect(await valueOf(tile(page, 'tonnage'))).toBe(before);
+		expect(await said()).toEqual(before);
 		await context.setOffline(false);
 		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
 		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
@@ -658,7 +782,7 @@ test.describe('twelve weeks', () => {
 			localStorage.setItem('pc:prefs:v1', '{"theme":"dark","units":"lb","distance":"mi"}')
 		);
 		await gotoHydrated(page, '/progress');
-		await openHow(page);
+		await gotoHow(page);
 		await expect(tile(page, 'tonnage')).toContainText(' kg');
 		await expect(tile(page, 'tonnage')).not.toContainText(' lb');
 		await expect(tile(page, 'mileage')).toContainText(' km');
@@ -716,6 +840,43 @@ test.describe('twelve weeks', () => {
 			await expectWorkoutStatsFit(page);
 		});
 
+		test('How it’s worked out is one readable column with its back link, its figures stacked, nothing scrolls sideways', async ({
+			page
+		}, testInfo) => {
+			await gotoHydrated(page, '/progress');
+			await gotoHow(page);
+			const detail = page.getByTestId('progress-detail');
+			await expect(detail).not.toHaveAttribute('data-layout', /./);
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			// The top line starts 48 px down (Today's rule), and the back link shows at a desk, to
+			// Progress over the same period.
+			const back = page.getByTestId('progress-back');
+			await expect(back).toBeVisible();
+			await expect(back).toHaveAttribute('href', '/progress');
+			await expect(back).toContainText('Progress');
+			await expect(detail.locator('.top')).toHaveCSS('margin-top', '48px');
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+				'How the numbers are worked out'
+			);
+			// Its figures stack in the column, one under another.
+			const boxes = [];
+			for (const id of KPIS) boxes.push(await boxOf(tile(page, id)));
+			for (const [i, box] of boxes.entries())
+				if (i > 0)
+					expect(box.y, `${KPIS[i]} is under the one before`).toBeGreaterThan(
+						boxes[i - 1]!.y + boxes[i - 1]!.height - 1
+					);
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				await expectNoSideScroll(page);
+			}
+			await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+			await expectNoSideScroll(page);
+			await page.setViewportSize(DESKTOP.viewport);
+			await auditBothThemes(page, 'Progress, how it’s worked out, desktop');
+			await captureScreen(page, testInfo, 'progress-how-desktop');
+		});
+
 		test('the list sits left of the lead behind a hairline, from 1024 to 1920 px, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
@@ -727,41 +888,36 @@ test.describe('twelve weeks', () => {
 			await expect(lead).toHaveCSS('border-left-style', 'solid');
 			await expect(lead).toHaveCSS('border-left-width', '1px');
 			// The list's column: the period line over the title, the subline, the views, Look back,
-			// then How under them (D16).
+			// then the How link under them (D16).
 			const title = await boxOf(page.getByRole('heading', { level: 1, name: 'Progress' }));
 			const period = await boxOf(periodLine(page));
 			expect(period.y + period.height, 'the period line sits over the title').toBeLessThanOrEqual(
 				title.y
 			);
 			await expect(page.getByTestId('progress-subline')).toBeVisible();
-			await openHow(page);
 			const how = await boxOf(page.getByTestId('how-worked-out'));
 			const lookBack = await boxOf(page.getByTestId('progress-look-back'));
 			expect(how.y, 'How sits under Look back').toBeGreaterThanOrEqual(
 				lookBack.y + lookBack.height - 1
 			);
 			expect(Math.abs(how.x - lookBack.x), 'How is in the list’s column').toBeLessThanOrEqual(1);
-			// Its figures stack in that column, one under another.
-			const boxes = [];
-			for (const id of KPIS) boxes.push(await boxOf(tile(page, id)));
-			for (const [i, box] of boxes.entries())
-				if (i > 0)
-					expect(box.y, `${KPIS[i]} is under the one before`).toBeGreaterThan(
-						boxes[i - 1]!.y + boxes[i - 1]!.height - 1
-					);
+			expect(how.height, 'the How link is a full target').toBeGreaterThanOrEqual(44);
 			// The lead: the chart's last weeks under it, newest first, four at most.
 			const recent = page.getByTestId('recent-week');
 			await expect(recent.first()).toBeVisible();
 			expect(await recent.count()).toBeLessThanOrEqual(4);
 			await expect(recent.first()).toContainText('Week of ');
-			// With How open the list is the taller column by far, and the lead keeps 8.2's spacing at
-			// its top all the same: 40 from its subject to the sentence and on to the chart, 28 from
-			// the chart's ends to its last weeks.
-			await expect(lead.getByTestId('progress-window')).toHaveCount(0);
+			// The list's column is the taller one (its last row is the How link, below the lead's last
+			// week), so the lead's grid is stretched to it: the gaps below only prove the lead's
+			// `align-content: start` while that holds. Say so, so a shorter list cannot make them pass
+			// without testing it (the recovery test below guards the same rule from the other side).
 			const last = await boxOf(recent.last());
-			expect(how.y + how.height, 'the list’s column, How open, is the taller').toBeGreaterThan(
+			expect(how.y + how.height, 'the list’s column is the taller').toBeGreaterThan(
 				last.y + last.height
 			);
+			// The lead keeps 8.2's spacing at its top all the same: 40 from its subject to the
+			// sentence and on to the chart, 28 from the chart's ends to its last weeks.
+			await expect(lead.getByTestId('progress-window')).toHaveCount(0);
 			await expectGaps(lead, [
 				['subject to sentence', SUBJECT, SENTENCE, 40],
 				['sentence to chart', SENTENCE, PLOT, 40],
@@ -949,6 +1105,12 @@ test.describe('twelve weeks', () => {
 			page
 		}) => {
 			await page.goto('/progress?period=4w');
+			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
+				'Chart needs JavaScript'
+			);
+			// How it’s worked out is a link: without JavaScript it is followed as one.
+			await page.getByTestId('how-worked-out').click();
+			await expect(page).toHaveURL(/\/progress\/overview\/how\?period=4w$/);
 			await expectKpis(page, seeded, 4, false);
 			await expect(tile(page, 'mileage').getByTestId('verdict')).toHaveText(
 				'Real improvement over the last 12 weeks'
@@ -963,9 +1125,6 @@ test.describe('twelve weeks', () => {
 			const { loadAu } = await figuresBetween(lastWeek.from, lastWeek.to, seeded.today);
 			const total = await rows.nth(3).locator('td').last().textContent();
 			expect(Number(total!.replace(/,/g, ''))).toBeCloseTo(loadAu, 0);
-			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
-				'Chart needs JavaScript'
-			);
 			for (const lift of await page.getByTestId('chart-lift').all()) {
 				await expect(lift.getByTestId('chart-table').locator('tbody tr')).toHaveCount(5);
 			}
@@ -975,8 +1134,9 @@ test.describe('twelve weeks', () => {
 			const cell = squat.getByTestId('chart-table').locator('tbody tr').nth(3).locator('td');
 			expect(parseFloat((await cell.textContent())!.replace(/,/g, ''))).toBeCloseTo(best!.last, 0);
 
+			// The period links on the page keep its path.
 			await tapPeriod(page, 'Last 12 weeks');
-			await expect(page).toHaveURL(/\/progress\?period=12w$/);
+			await expect(page).toHaveURL(/\/progress\/overview\/how\?period=12w$/);
 			await expectKpis(page, seeded, 12, false);
 		});
 	});
@@ -1010,7 +1170,7 @@ test.describe('a history with no recovery notes', () => {
 			await expectGaps(view, [
 				['name to sentence', SUBJECT, SENTENCE, 40],
 				['sentence to its line', SENTENCE, lead, 36],
-				['line to How', lead, { at: '[data-testid="how-worked-out"] > summary', by: 'box' }, 36]
+				['line to How', lead, { at: '[data-testid="how-worked-out"]', by: 'box' }, 36]
 			]);
 		});
 	});
@@ -1029,13 +1189,17 @@ test.describe('a new owner', () => {
 		await gotoHydrated(page, '/progress');
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'new');
 		await expect(page.getByTestId('progress-statement')).toHaveText('Nothing to read yet');
-		await openHow(page);
-		const timeline = page.locator('[data-testid^="timeline-"]');
-		await expect(timeline).toHaveCount(6);
-		await expect(page.getByTestId('how-worked-out')).toContainText('Personal records');
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		await expect(page.locator('svg.ghost-chart')).toHaveCount(0);
 		await auditBothThemes(page, 'Progress, new owner');
+		// What appears and when is on its How page: the timeline of the first weeks.
+		await gotoHow(page);
+		const timeline = page.locator('[data-testid^="timeline-"]');
+		await expect(timeline).toHaveCount(6);
+		await expect(page.getByTestId('how-page')).toContainText('Personal records');
+		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+		await expect(page.locator('svg.ghost-chart')).toHaveCount(0);
+		await auditBothThemes(page, 'Progress, new owner, how it’s worked out');
 	});
 
 	test('in the first week: the week so far, and when totals and trends arrive', async ({
@@ -1046,11 +1210,12 @@ test.describe('a new owner', () => {
 		// of the week has something logged.
 		await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, '/progress');
-		await openHow(page);
-		await expect(page.getByTestId('timeline-verdicts')).toContainText('Trend verdicts');
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'first_week');
 		await expect(page.getByRole('heading', { name: 'Your first week is under way' })).toBeVisible();
+		await gotoHow(page);
+		await expect(page.getByTestId('timeline-verdicts')).toContainText('Trend verdicts');
+		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		await expect(tile(page, 'sessions').getByTestId('so-far')).toContainText('This week so far:');
 	});
 

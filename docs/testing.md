@@ -1808,8 +1808,12 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   shows the re-plan notice on Profile and on Train's week note, and the proposal is accepted as a
   new version. A hard week's review offers the deload card, and it is accepted. The defects it
   meets are marked (known-issues.md, "Season journey defects"). Its path differs by weekday (the
-  table in its header), and it has run only on a Saturday in London so far, locally on the
-  production build: the other six weekdays and WebKit are unproven.
+  table in its header), so every run logs its day (`[season] today: Saturday 2026-12-05 ...`) and
+  annotates it (`season-day`, in the leg's `test-results/report.json`): the runs together prove
+  the weekdays, never a faked clock. It has passed in CI on `main` on a Saturday (run 47555666151) and a Sunday (run 47640140168); the other five weekdays wait for their nightlies.
+  Both files run on Chromium in the serial legs, and the iPhone file on WebKit too, in the one
+  `NIGHTLY_WEBKIT` leg with the journeys (no desktop WebKit project); its first scheduled WebKit
+  run is still to be recorded.
 - No e2e covers the season timeline or the heart-rate fields. None of these specs, the season's
   included, is among the journeys pull requests and pushes run, so only a scheduled or manual run
   takes them ("CI").
@@ -2051,8 +2055,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
 - The Progress views: `progress.serial`, `progress-strength`, `progress-running`,
   `progress-general` (Muay Thai, Training load, Consistency and Recovery, v2/14f),
   `progress-exercise` and `exercise-trends-link`. The figures are checked against the SQL oracles
-  in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open.
-  `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
+  in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open, and on
+  each view's How it's worked out page (v2/15a). A figure under How is read by following the
+  view's link to `/progress/{view}/how` (`gotoHow`, in each spec), and by going back after (a
+  client navigation, or a link without JavaScript). `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
   Progress's reads when test routes are on (`src/routes/(app)/progress/load.ts`): `progress`
   every read, `progress-home` the layout's read of the home alone, `progress-view` the page's read
   of a view alone.
@@ -2076,8 +2082,8 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`: lint, type-check, the
 migration drift check, unit tests, the integration tests (postgres:18 service), both builds with the
 budgets, and one e2e job that runs the PRD journeys on Chromium. A scheduled or manual run
-(`workflow_dispatch`) also runs every Chromium e2e leg (main, serial and exclusive, as shards) and the
-journeys on WebKit, the only WebKit run in CI. Each event's legs are listed in `scripts/ci-legs.ts`.
+(`workflow_dispatch`) also runs every Chromium e2e leg (main, serial and exclusive, as shards) and,
+on WebKit, the journeys and the season's iPhone file, the only WebKit run in CI. Each event's legs are listed in `scripts/ci-legs.ts`.
 A manual run with `evidence` runs only the failure paths instead, keeping every test's trace, video
 and screenshot for 90 days ("Evidence runs", above).
 Performance is not tested in CI, by the owner's decision, to keep CI simple and cheap: Lighthouse and
@@ -2143,8 +2149,8 @@ What it cannot show:
   `e2e/review-next-week.serial.e2e.ts` skip themselves from Friday, when every change of the
   week's review has passed. A run from Friday to Sunday leaves their rows unproven; a run from
   Monday to Thursday can prove them.
-- A project no leg runs. CI runs the iPhone WebKit project for the PRD journeys alone
-  (`JOURNEYS_WEBKIT`), so a test that skips on Chromium because WebKit covers it never runs.
+- A project no leg runs. CI runs the iPhone WebKit project for the PRD journeys and the
+  season's phone file alone (`NIGHTLY_WEBKIT`), so a test that skips on Chromium because WebKit covers it never runs.
 - The live suite (`tests/live/`), which never runs in CI.
 
 In strict mode the run must also be current: its head an ancestor of HEAD, with no change since

@@ -21,7 +21,8 @@ import {
 	startRest,
 	startStopwatch,
 	STOPWATCH_IDLE,
-	stopwatchElapsed
+	stopwatchElapsed,
+	stopwatchTap
 } from './timers';
 import type { RestClassInput } from './timers';
 import type { RestState, StopwatchState } from './types';
@@ -229,6 +230,25 @@ describe('the workout stopwatch', () => {
 		const paused = resetStopwatch(pauseStopwatch(stopwatch, at(30)), at(50));
 		expect(paused.runningSince).toBeNull();
 		expect(stopwatchElapsed(paused, at(500))).toBe(0);
+	});
+
+	describe('stopwatchTap (what a tap on the clock writes)', () => {
+		const workout = { id: 'w1', startedAt: new Date(T0).toISOString() };
+
+		it('starts a stopwatch this device never started at the workout start, then acts', () => {
+			const view = { workout, device: { stopwatch: STOPWATCH_IDLE } };
+			expect(stopwatchTap(view, 'stopwatch.pause', at(90))).toEqual([
+				{ type: 'stopwatch.start', workoutId: 'w1', at: T0 },
+				{ type: 'stopwatch.pause', workoutId: 'w1', at: at(90) }
+			]);
+		});
+
+		it('writes the action alone once the stopwatch has started', () => {
+			const view = { workout, device: { stopwatch: startStopwatch(at(5)) } };
+			for (const type of ['stopwatch.pause', 'stopwatch.resume', 'stopwatch.reset'] as const) {
+				expect(stopwatchTap(view, type, at(90))).toEqual([{ type, workoutId: 'w1', at: at(90) }]);
+			}
+		});
 	});
 
 	it('never counts below what it has counted when the device clock moves backwards', () => {

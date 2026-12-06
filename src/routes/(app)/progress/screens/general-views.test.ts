@@ -386,7 +386,9 @@ describe('the four views, alike', () => {
 	it.each(SCREENS)(
 		'%s renders on the server named for its view, every disclosure closed',
 		(view, build) => {
-			const { body } = render(ProgressScreenView, { props: { screen: build(dashboard()) } });
+			const { body } = render(ProgressScreenView, {
+				props: { period: '12w', screen: build(dashboard()) }
+			});
 			const label = {
 				'muay-thai': 'Muay Thai',
 				load: 'Training load',
@@ -1042,7 +1044,9 @@ describe('recoveryScreen (6.6)', () => {
 	});
 
 	it('prints a note with markup as text, never as markup, on the server', () => {
-		const { body } = render(ProgressScreenView, { props: { screen: recoveryScreen(dashboard()) } });
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: recoveryScreen(dashboard()) }
+		});
 		expect(body).toContain('data-testid="closer-notes"');
 		expect(body).not.toContain('<b>Legs</b>');
 		expect(body).not.toContain('<img');

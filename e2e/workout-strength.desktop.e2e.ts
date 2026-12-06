@@ -1,6 +1,6 @@
 /**
  * The strength view in a desktop window (1440 × 900): the set screen alone in the main column
- * (v2/10d; v2/10e centres it), the session's exercises in the × menu's All exercises, the current
+ * (v2/10d; v2/10e centres it), the session's exercises in the clock sheet's All exercises, the current
  * one marked aria-current, long names fitting both; 'Your plan changed' beside the column, so the
  * centred set never moves as it arrives (v2/10f).
  */
@@ -17,7 +17,7 @@ import {
 	closeSheet,
 	exerciseName,
 	gotoWorkout,
-	openMenu,
+	openClock,
 	seedWorkout,
 	setPosition,
 	workoutDay
@@ -25,13 +25,13 @@ import {
 
 const LONG = 'Single-arm dumbbell Bulgarian split squat with a three-second pause';
 
-/** All exercises, the × menu's sheet (the side list's interim home, v2/10d). */
+/** All exercises, the clock sheet's row (the side list's interim home, v2/10d). */
 const side = (page: Page) => page.getByTestId('workout-side');
 const setScreen = (page: Page) => page.getByTestId('workout-main').getByTestId('set-logger');
 const heading = exerciseName;
 
 async function openExercises(page: Page) {
-	await (await openMenu(page)).getByTestId('menu-exercises').click();
+	await (await openClock(page)).getByTestId('menu-exercises').click();
 	await expect(side(page)).toBeVisible();
 }
 

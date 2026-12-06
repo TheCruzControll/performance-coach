@@ -11,9 +11,12 @@
  * - the fight's day (rules/fight-camp.ts FIGHT_DAY, fight_camp.fight_day) holds none of the plan's
  *   sessions, in the built program and the version the accepted re-plan makes: only the owner's
  *   own commitments could stand on it, and the story's class is on Tuesdays and Thursdays
+ * - the season owner's preview is one plan on every weekday it is built on (Tuesday 3 to Monday
+ *   9 Nov): week 1 is the same Monday and the input the same, so the plan does not depend on the
+ *   weekday; only the screens do, which e2e/season-story.ts proves on the day each CI run starts
  */
 import { describe, expect, it } from 'vitest';
-import { addDays } from '../../../src/lib/domain/calendar';
+import { addDays, weekdayOf } from '../../../src/lib/domain/calendar';
 import { STRENGTH } from '../../../src/lib/domain/programming/rules/fight-camp';
 import { scenarioDay } from '../../../src/lib/domain/programming/scenarios';
 import type { AuthSession } from '../../../src/lib/server/auth/sessions';
@@ -45,8 +48,11 @@ const LAST_ON = addDays(FIGHT_ON, -(STRENGTH.noneInLastDays + 1));
 const SLOW_OK = 10_000;
 const at = (day: string) => () => new Date(`${day}T12:00:00Z`);
 
-/** The season story's owner through M2's services, built on Thursday 5 Nov from Monday 9 Nov. */
-async function storyOwner(db: Executor) {
+/**
+ * The season story's owner through M2's services, onboarded and not yet built: the owner and the
+ * ids of the fight, marathon and strength goals.
+ */
+async function storyProfile(db: Executor) {
 	const owner = await makeOwner(db);
 	const deps = { db };
 	const fight = await createGoal(owner, eventGoal({ eventDate: FIGHT_ON }), deps);
@@ -89,6 +95,14 @@ async function storyOwner(db: Executor) {
 		deps
 	);
 	await completeOnboarding(owner, deps);
+	const goals = { fight: fight.id, marathon: marathon.id, strength: strength.id };
+	return { owner, ...goals };
+}
+
+/** The season story's owner, built on Thursday 5 Nov from Monday 9 Nov. */
+async function storyOwner(db: Executor) {
+	const { owner, ...goals } = await storyProfile(db);
+	const deps = { db };
 	const preview = await previewProgram(owner, { today: BUILT_ON, start: 'next_monday' }, deps);
 	const built = await buildProgram(
 		owner,
@@ -99,7 +113,6 @@ async function storyOwner(db: Executor) {
 		},
 		deps
 	);
-	const goals = { fight: fight.id, marathon: marathon.id, strength: strength.id };
 	return { owner, programId: built.programId, ...goals };
 }
 
@@ -215,4 +228,44 @@ describe('the fight week’s strength, stored', () => {
 			for (const d of leftOut) expect(d.kind).toBe('session_dropped');
 		});
 	});
+});
+
+describe('the season owner’s preview, by weekday', () => {
+	it(
+		'the season owner’s preview is the same plan on every weekday it is built on, from Tuesday 3 to Monday 9 November',
+		async () => {
+			await withRollback(async (db) => {
+				const { owner } = await storyProfile(db);
+				const previews = [];
+				for (let i = 0; i < 7; i++) {
+					const today = addDays('2026-11-03', i);
+					previews.push({
+						today,
+						preview: await previewProgram(owner, { today, start: 'next_monday' }, { db })
+					});
+				}
+				// Seven consecutive days: every weekday once.
+				expect(previews.map((p) => weekdayOf(p.today)).sort()).toEqual([
+					'fri',
+					'mon',
+					'sat',
+					'sun',
+					'thu',
+					'tue',
+					'wed'
+				]);
+				// Built on any of them, week 1 is the same Monday and starts on its first day.
+				for (const { today, preview } of previews) {
+					expect(preview.startsOn, today).toBe('2026-11-09');
+					expect(preview.firstPlannedDay, today).toBe('2026-11-09');
+				}
+				// The preview does not echo today, so each is compared whole with the first.
+				const [first, ...rest] = previews;
+				for (const { today, preview } of rest) {
+					expect(preview, `built on ${today} against ${first!.today}`).toEqual(first!.preview);
+				}
+			});
+		},
+		SLOW_OK * 3
+	);
 });
