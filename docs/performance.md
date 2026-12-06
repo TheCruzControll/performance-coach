@@ -1372,6 +1372,28 @@ assets are cached on first use. `pnpm budgets` caps it at **300 files and 1,100 
 above the measured size like the route budgets (owner, 2026-11-11). Home-screen icons are
 excluded; the OS fetches them once at install.
 
+The latin-ext font files are excluded too (2026-12-05): Mona Sans 15.2 KB and Hubot Sans 18.1 KB,
+matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-precache.ts`, which the
+worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
+`unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
+caches it on first use like any build file; offline that character draws in the metric-matched
+fallback. `pnpm budgets` fails when the rule matches no file of the build, so a rename cannot
+quietly put the fonts back. On production at 504ee6b the precache was 289 files and 1,097.8 KB
+decoded; without the two files it is expected at **287 files and 1,064.5 KB**, until CI's
+`pnpm budgets` measures it.
+
+Under its precache line `pnpm budgets` prints where those bytes go, in the log and in CI's job
+summary (`scripts/lib/precache-breakdown.ts`): the 25 largest precached files by decoded size,
+each with the `src/` modules bundled into it (from `.vite/chunk-modules.json`: five named, the
+rest counted; "none from src/" for a chunk of dependency or framework code), then the files and
+decoded size of each kind (HTML, CSS, JS, fonts, other).
+
+More room, not taken (measured on production at 504ee6b): zod and the validators (6 files,
+54.9 KB) are in the precache only because the walk reaches them from
+`src/routes/workout/SyncIssuesSheet.svelte`, which loads them on demand and already carries on when
+their chunk is missing; leaving them out of the walk would save that. Leaving out the RUM chunk
+(2 files, about 9.7 KB) would save a little more.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

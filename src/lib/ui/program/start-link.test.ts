@@ -42,8 +42,12 @@ describe('resumeLink', () => {
 	it('resumes the device’s workout in progress at its page when it is this session’s', () => {
 		const resume = { id: 'resume-workout', label: 'Resume', href: '/workout/run', icon: 'play' };
 		expect(resumeLink(L, start, run)).toEqual(resume);
+	});
+
+	it('keeps a done session’s link to its workout, even when a stale workout on the device names it', () => {
 		const done = startLink({ lineage: L, status: 'completed' }, W);
-		expect(resumeLink(L, done, run)).toEqual(resume);
+		expect(resumeLink(L, done, run)).toBe(done);
+		expect(resumeLink(L, done, null)).toBe(done);
 	});
 
 	it('keeps the link for another session, an ad-hoc workout, none, or a session with no way in', () => {
