@@ -884,7 +884,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Proven in the domain and through the coach’s scripted turns. Every test on real Postgres and on Train uses the squats-before-Muay Thai example: no week with heavy legs the day before a long run is evaluated in SQL by Train’s evaluation service or shown as a heads-up on Train. The weekly review e2e shows legs still tired for a long run only as residual fatigue in a logged week.',
+			why: 'Proven in the domain and through the coach’s scripted turns. No week with heavy legs the day before a long run is evaluated in SQL by Train’s evaluation service or shown as a heads-up on Train; the tests of those use the squats-before-Muay Thai example. The weekly review e2e shows legs still tired for a long run only as residual fatigue in a logged week.',
 			closes:
 				'A seeded week with legs the day before the long run through tests/integration/periodisation/evaluate.test.ts and Train’s heads-up in e2e/train-findings.serial.e2e.ts.',
 			who: 'agent'

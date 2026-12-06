@@ -1284,14 +1284,18 @@ async function clashAnswered(key: Clash) {
 		expect(blocks.every((b) => b.type === 'block_completed')).toBe(true);
 		const checked = blocks.filter((b) => b.kind === 'metric' || b.kind === 'fact');
 		expect(checked.every((b) => b.grounded)).toBe(true);
+		// The answer names the clash itself, not only another finding on the same two sessions
+		// (two hard days in a row is also a 'prefer' finding), and the fact that names it cites both.
+		const answer = turn.events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+		expect(answer, 'the answer names the clash').toContain(clash.headline);
+		const named = checked.filter(
+			(b) => b.kind === 'fact' && JSON.stringify(b.ast).includes(clash.headline)
+		);
+		expect(named, 'one fact names the clash').toHaveLength(1);
 		expect(
-			checked.some(
-				(b) =>
-					b.kind === 'fact' &&
-					b.sources.some((s) => s.type === 'session' && s.id === first) &&
-					b.sources.some((s) => s.type === 'session' && s.id === then)
-			),
-			'a fact citing both sessions'
+			named[0]!.sources.some((s) => s.type === 'session' && s.id === first) &&
+				named[0]!.sources.some((s) => s.type === 'session' && s.id === then),
+			'the fact naming the clash cites both sessions'
 		).toBe(true);
 		expect(blocks.some((b) => b.kind === 'recommendation')).toBe(true);
 		expect(chips(turn.events, 'running')).toEqual(['Checking this week’s schedule…']);

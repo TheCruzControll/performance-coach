@@ -402,7 +402,8 @@ Status: **in progress**. 67 slice PRs are merged to `main`, from #259 (m7/01, th
 contract) to #634 (m7/58, the rules reference). 22 are the first M7 slices (m7/01 to m7/35); on
 2026-11-22 the open rest was re-sliced (`plan/m7-reslice.md`) into 39 `m7r/` PRs (#526 to #630)
 and m7/47 to m7/51 (#570 to #578). The plan's scenario-suite, coach-scenario, explain, performance
-and journey slices (m7/53 to m7/57) were never built or queued. The engine is in ADR 0018 (the
+and journey slices (m7/53 to m7/56) were never built or queued; m7/57 (the PRD §5 scripted coach
+turns and the season's weekdays and WebKit) is being built. The engine is in ADR 0018 (the
 periodisation engine) and ADR 0019 (re-plans as versions), its rules in docs/programming-rules.md,
 the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/performance.md ("M7
 (advanced coaching)"). Evidence per criterion:
