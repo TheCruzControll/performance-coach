@@ -136,7 +136,9 @@ function analytics(parts: Partial<ExerciseAnalytics> = {}): ExerciseAnalytics {
 				text,
 				previousText: i === 0 ? '220.5 lb' : '231.5 lb'
 			})),
-			volume: []
+			volume: [],
+			repMax: [],
+			mostReps: []
 		},
 		rpeDeviation: { ...e1rm, metric: 'rpe_deviation', kind: 'calculated', value: null },
 		recent: [
