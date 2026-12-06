@@ -9,6 +9,7 @@
   Progress.
 -->
 <script lang="ts">
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import FigureRows from './FigureRows.svelte';
 	import type { ProgressView } from './params.ts';
@@ -48,6 +49,7 @@
 			title="Reviews"
 			value={list.reviews.value ?? undefined}
 			href={list.reviews.href}
+			data-sveltekit-preload-data={reviewLinkPreload(list.reviews.href)}
 			icon="sparkle"
 			data-testid="reviews-row"
 		/>

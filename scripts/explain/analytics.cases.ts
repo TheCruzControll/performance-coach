@@ -64,10 +64,12 @@ import { loadExerciseDetail } from '../../src/routes/(app)/progress/exercises/[i
 import { detailOf } from '../../src/routes/(app)/progress/detail';
 import { loadProgress } from '../../src/routes/(app)/progress/load';
 import { PROGRESS_VIEWS } from '../../src/routes/(app)/progress/params';
+import { ensureDueReviews } from '../../src/routes/(app)/progress/review-prompt.server';
 import {
 	LIST_LIMIT,
 	loadReviews,
-	weeklyKey
+	weeklyKey,
+	type ReviewsDeps
 } from '../../src/routes/(app)/progress/reviews/[[key]]/load';
 import {
 	generateAnalyticsDataset,
@@ -289,7 +291,12 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 	const rethrow = (async ({ error }) => {
 		throw error;
 	}) satisfies typeof recordServerError;
-	const deps = { db, today: () => Promise.resolve(TODAY), record: rethrow };
+	// The review pages write what is due before they read (ensureDueReviews): here the week's and the
+	// block's reviews are written already, so the timed load only reads, and a failed write fails the
+	// timing too.
+	const ensure: NonNullable<ReviewsDeps['ensure']> = (ownerId, today, given) =>
+		ensureDueReviews(ownerId, today, { ...given, record: rethrow });
+	const deps = { db, today: () => Promise.resolve(TODAY), record: rethrow, ensure };
 	const R = r.REVIEW_INDEXES;
 	const lastOf = (kind: r.ReviewKind) => loaded.page.findLast((row) => row.kind === kind);
 

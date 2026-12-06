@@ -141,6 +141,37 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 reviews write themselves, and the list is rows (`v2/17b`), the second of eight for
+  `v2/17`.** Loading Reviews writes the review that is due (`ensureDueReviews` in
+  `review-prompt.server.ts`, called first by `loadReviews`): with a current program, the block when it
+  is reviewable, then the week the plan covers, each in its own try, so a write that fails is
+  recorded (`load: 'reviews-write'`), returned and never fails the load. The services re-read the
+  live review under the owner's lock, so two tabs, a second load or Today's `?/createCycle` write
+  once (`tests/integration/reviews/auto-write.test.ts`, which holds the lock while two loads reach
+  it). `loadReviewPrompt` takes `write: true` for v2/17h; nothing passes it yet, so Today and
+  Progress's home still only read. The list has no Create button: `ReviewList.svelte` is one list
+  of `ListRow`s (a review to read is the bold row 'Ready', the others say '5 of 6', `toRead` and
+  `listSubline` now take the current program, read once by `loadReviews`), and a review that is not
+  written is a row-shaped submit button that writes it when tapped ('Not written yet' for a due one
+  whose write failed, 'Not reviewed' for an older week): 'Writing…', 'Try again' with a red alert
+  line, 'Not ready' with the date and 'Offline'. The running block and this week in progress are
+  the note under the list. An empty list is one statement at the foot ('No reviews yet'), a list
+  that did not load the same with Try again; the screen is the split at Profile's measure from 1024
+  px, with the list column at spec 12.3's positions. The review in its pane is still M6's until
+  `v2/17c` to `v2/17g`, with a temporary 'All reviews' link back on a phone. Carried from v2/17a's
+  review: the hard-sets chip says 'Weekly mean over the block' or names the week the mean starts
+  from, a lift's Up or Down is decided on the figure its words show, and `reviewsPage`'s
+  docstring says it reads three values from the snapshot column. `cycleTitle` and `CYCLE_IN_PROGRESS`
+  are gone. `pnpm db:explain` now runs the loads with ensure's reads (a written review, so no
+  write is timed); the e2e run and the budgets are CI's to prove. Its fix round after the first
+  review: the e2e specs read a Sunday (this week and the block are written, last week is a row that
+  writes when tapped) as well as any other day; the links into Reviews do not preload (a hover
+  would have written a review); the list is `role="list"`, a refusal is `role="status"`, a written
+  row at a desk and Try again keep the focus; and `docs/testing.md`'s manual checks 16 and 17 and
+  `docs/performance.md` carry the new list and the measured figures. Its second fix round: the
+  Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
+  coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
+  phone with a review open focuses that review's title.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -288,11 +319,39 @@ and updates milestones.md.
   (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
   `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
   `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
-  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
-  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  route at the review's head (run 47652423000) at 57.3 KB of JavaScript and 12.3 KB of CSS (2.2 KB
+  of headroom for `v2/16e`) and the precache unchanged at 289 files and 1,099.1 KB, before PR 804
+  (`docs/performance.md`). Review's fixes: a value
   at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
   values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
   detail is checked at 320 and 393 px and, with axe, at a desk.
+- **Instrument v2 a lift's last times (`v2/16d`), the fourth of five for `v2/16`, built beside
+  16a to 16c.** The sheet a lift's name opens, in History, on the workout's hint and from a coach
+  source, is restyled in one go (`v2/11` does not touch it again). A lead, 'Best estimated max
+  123.5 kg', then one 60 px row a session, newest first: its day, its working sets ('4 × 5',
+  '4 × 4–5', '3 × 0:45', 'Not done') and its heaviest load ('102.5 kg', '+10 kg', '−20 kg'), by the
+  exercise's own measure and load type, which the history answer already carried and its client
+  type now names. A row is not a link, so it never leaves the workout. Each set's line and the Rep
+  PRs are gone (every set is on that session's History page, the rep maxes on the exercise page);
+  'See trends' is 'See this lift in Progress', and Ask the coach stays. Every state is one line and
+  at most one thing to do: three empty rows while it loads, a red alert line with Try again,
+  offline with the device's session as one row or with Try again, one line for an exercise that is
+  gone or has no sets. Show older is a text row, busy and never disabled. The title reads 'Back
+  squat, last times'. Carried from `v2/16c`'s review: `PastRows` puts one space, not two, between
+  a name and its first value (pinned on the raw text), the narrow-screen e2e measures a value's
+  words (a box that ends at the row's edge could not fail), the desk axe test is `test.slow()`,
+  and the 16c figures are the review's head's (run 47652423000: route 57.3 KB of JavaScript and
+  12.3 KB of CSS, precache 289 files and 1,099.1 KB before PR 804, explain 12.5 ms median, 14.8 ms
+  p95). `exercise-history.serial` (the rows, the loading rows, a gone exercise, no sets, Show older
+  failing, the 480 px dialog's rows), `coach-exercise-sheet.serial`, `exercise-trends-link.serial`,
+  `design-workout.e2e`, `journey-strength.serial` and `season-story` changed. Review fixes: a page
+  holds 20 sets, so the session its last set belongs to may go on in the next; it is left out of the
+  rows until Show older brings it in whole (`settledSessions`), instead of being summarised from
+  part of its sets. Focus the pressed Try again or Show older held returns to the sheet when it
+  goes; the workout's opener passes the exercise's measure and load type, so offline its device
+  session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
+  the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
+  and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

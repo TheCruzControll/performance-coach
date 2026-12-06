@@ -25,6 +25,7 @@
 	import { deviceWorkout } from '#lib/client/workout/device-workout.svelte.ts';
 	import { workoutPath } from '#lib/client/workout/kinds.ts';
 	import type { IsoDate } from '#lib/domain/calendar.ts';
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import { resumeLink } from '#lib/ui/program/start-link.ts';
@@ -277,6 +278,7 @@
 		<a
 			class="line"
 			href={line.href}
+			data-sveltekit-preload-data={reviewLinkPreload(line.href)}
 			data-kind={line.kind}
 			data-quiet={line.quiet || undefined}
 			aria-label={lineName(line)}

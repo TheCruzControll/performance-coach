@@ -550,10 +550,11 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await detail.getByTestId('exercise-history-open').filter({ hasText: 'Back squat' }).click();
 		const sheet = page.getByTestId('exercise-history-sheet');
 		await expect(sheet.getByRole('heading', { name: 'Back squat' })).toBeVisible();
+		// One session, as one row: four working sets of 5, 5, 5 and 4 reps, the heaviest 100 kg.
 		await expect(sheet.getByTestId('history-session')).toHaveCount(1);
-		await expect(sheet.getByTestId('history-set')).toHaveCount(4);
-		await expect(sheet.getByTestId('history-set').first()).toContainText('100 kg × 5 reps · RPE 8');
-		await expect(sheet.getByTestId('history-best')).toContainText(/^Estimated 1RM · [\d.]+ kg/);
+		await expect(sheet.getByTestId('history-session')).toContainText('4 × 4–5');
+		await expect(sheet.getByTestId('history-session')).toContainText('100 kg');
+		await expect(sheet.getByTestId('history-best')).toHaveText(/^Best estimated max [\d.]+ kg$/);
 		await shoot(page, testInfo, 'exercise-history');
 		await sheet.getByRole('button', { name: 'Close' }).click();
 		await expect(sheet).toBeHidden();

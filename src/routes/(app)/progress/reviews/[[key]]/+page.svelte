@@ -1,23 +1,23 @@
 <!--
-  Progress → Reviews (M6): the block to review and each cycle review, then every weekly review,
-  newest first, and the one the key selects
-  (load.ts), server-rendered so it reads without JavaScript (+page.ts awaits its view).
+  Progress → Reviews (Instrument v2, spec v2/17b): the reviews as one list of rows, newest first,
+  and the one the key selects (load.ts), server-rendered so it reads without JavaScript (+page.ts
+  awaits its view). Reviews write themselves: the load writes the one that is due, so there is
+  no Create button; what is left to write is a row that writes when tapped (ReviewList).
 
-  - A split screen from 1024 px: the list beside the review, or beside 'Pick a review'. Below it
-    the list and a review are separate screens, with 'All reviews' back to the list.
-  - No review yet: a designed empty state over the week to review.
-  - A failed load is a notice with Retry inside the screen; a bad key is the 404 page; a client
-    navigation here offline is the (app) error boundary's offline state.
+  - A split screen from 1024 px at Profile's measure: the list column beside the review. Below it
+    the list and a review are separate screens, with the way back to the list.
+  - No review yet: one statement at the foot of the screen, which says when the first comes. A
+    failed load is the same, with Try again (board 6 "Could not load"); a bad key is the 404 page;
+    a client navigation here offline is the (app) error boundary's offline state. Both are one
+    readable column.
+  - The review itself (the pane) is still M6's until v2/17c to v2/17g replace its views.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/ui/components/Button.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
-	import Surface from '#lib/ui/components/Surface.svelte';
 	import ReviewList from './ReviewList.svelte';
 	import type { ReviewRow } from './load';
 	import type { PageProps } from './$types';
@@ -26,15 +26,28 @@
 
 	const ready = $derived(data.failed ? null : data);
 	const selected = $derived(ready?.selected ?? null);
+	/** The list beside the review at a desk; an empty list stands alone, in one column. */
+	const split = $derived(ready !== null && !ready.empty);
 	let retrying = $state(false);
 
+	/**
+	 * Try again keeps the focus: the button stays enabled while it works (busy, not loading), so a
+	 * second failure leaves it where it was; when the load works the failed state is gone, and the
+	 * title takes it; on a phone with a review open the list has no box, so the review's own title
+	 * (the one that is drawn) does, as afterNavigate gives it on opening.
+	 */
 	async function retry() {
+		if (retrying) return;
 		retrying = true;
 		try {
 			await invalidateAll();
 		} finally {
 			retrying = false;
 		}
+		await tick();
+		if (data.failed) return;
+		const listHidden = selected && list && list.getClientRects().length === 0;
+		document.getElementById(listHidden ? 'review-title' : 'reviews-title')?.focus();
 	}
 
 	// On a phone the list is hidden once a review opens (its column has no box): focus moves to
@@ -55,61 +68,68 @@
 	<title>{selected ? `${selected.title} · Reviews` : 'Reviews'} · Performance Coach</title>
 </svelte:head>
 
-<div class="reviews" class:selected={!!selected} data-layout="split">
-	<div class="top">
-		<a class="back-link to-progress" href={resolve('/(app)/progress')}>
-			<Icon name="chevron-left" size={16} /> Progress
-		</a>
-		<a
-			class="back-link to-list"
-			href={resolve('/(app)/progress/reviews/[[key]]', {})}
-			data-testid="back-to-reviews"
-		>
-			<Icon name="chevron-left" size={16} /> All reviews
-		</a>
-		<PageHeader title="Reviews" eyebrow="Progress" />
-	</div>
-
+<div
+	class="reviews"
+	class:selected={!!selected}
+	data-layout={split ? 'split' : undefined}
+	data-measure={split ? 'profile' : undefined}
+	data-testid="reviews"
+>
 	{#if !ready}
-		<div class="failed" data-testid="reviews-failed">
-			<Notice tone="danger" title="Couldn’t load your reviews">
-				Your training is safe. Try again in a moment.
-			</Notice>
-			<Button variant="secondary" icon="refresh" loading={retrying} onclick={retry}
-				>Try again</Button
-			>
-		</div>
+		<a class="back-link" href={resolve('/(app)/progress')} data-testid="back-to-progress">
+			<Icon name="chevron-left" size={16} />Progress
+		</a>
+		<h1 class="visually-hidden">Reviews</h1>
+		<section class="state" data-testid="reviews-failed">
+			<h2 class="statement">Your reviews didn’t load</h2>
+			<p class="lead">Your training is safe. Try again in a moment.</p>
+			<div class="retry">
+				<Button variant="secondary" size="lg" block busy={retrying} onclick={retry}
+					>Try again</Button
+				>
+			</div>
+		</section>
+	{:else if ready.empty}
+		<a class="back-link" href={resolve('/(app)/progress')} data-testid="back-to-progress">
+			<Icon name="chevron-left" size={16} />Progress
+		</a>
+		<h1 id="reviews-title" class="visually-hidden" tabindex="-1">Reviews</h1>
+		<section class="state">
+			<p class="statement" data-testid="reviews-empty">{ready.empty.statement}</p>
+			<p class="lead">{ready.empty.lead}</p>
+		</section>
 	{:else}
-		<section class="list" aria-label="Reviews" bind:this={list}>
-			{#if ready.empty}
-				<Surface padding="none" radius="xl">
-					<EmptyState
-						compact
-						icon="sparkle"
-						tone="accent"
-						title="No reviews yet"
-						description="Once a week ends, or once every session is done or skipped, review it: planned against done, adherence, and what is really changing."
-						data-testid="reviews-empty"
-					/>
-				</Surface>
-			{/if}
-			{#if ready.cycles.length}
-				<ReviewList
-					rows={ready.cycles}
-					label="Cycle reviews"
-					selected={selected?.key ?? null}
-					refused={form?.reason === 'not_reviewable' ? form : null}
-				/>
-			{/if}
+		<section
+			class="list"
+			aria-labelledby="reviews-title"
+			bind:this={list}
+			data-testid="reviews-list"
+		>
+			<a class="back-link" href={resolve('/(app)/progress')} data-testid="back-to-progress">
+				<Icon name="chevron-left" size={16} />Progress
+			</a>
+			<header class="head">
+				<h1 id="reviews-title" class="title" tabindex="-1">Reviews</h1>
+				<p class="subline" data-testid="reviews-subline">{ready.subline}</p>
+			</header>
 			<ReviewList
 				rows={ready.rows}
 				selected={selected?.key ?? null}
 				refused={form?.reason === 'not_reviewable' ? form : null}
 			/>
+			{#if ready.note}<p class="note" data-testid="reviews-note">{ready.note}</p>{/if}
 		</section>
 
 		<div class="pane">
 			{#if selected && data.View}
+				<a
+					class="back-link to-list"
+					href={resolve('/(app)/progress/reviews/[[key]]', {})}
+					data-sveltekit-preload-data="off"
+					data-testid="back-to-reviews"
+				>
+					<Icon name="chevron-left" size={16} />All reviews
+				</a>
 				{#key selected.key}<data.View
 						review={selected}
 						{earlierCycles}
@@ -117,45 +137,66 @@
 						body={data.body}
 						served={data.served}
 					/>{/key}
-			{:else}
-				<Surface padding="none" radius="xl">
-					<EmptyState
-						compact
-						icon="progress"
-						tone="neutral"
-						title="Pick a review"
-						description="Its planned against done, adherence and trends show here."
-						data-testid="pick-review"
-					/>
-				</Surface>
 			{/if}
 		</div>
 	{/if}
 </div>
 
 <style>
-	/* One column; from 1024 px the split screen's two (layout.css), the list beside the review. */
-	.reviews {
-		display: grid;
-		row-gap: var(--space-5);
+	/* The shell's column at least as tall as the window above the tab bar, so a state can stand at
+	   its foot (Today's rule). */
+	.reviews:not([data-layout='split']) {
+		display: flex;
+		flex-direction: column;
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
 	}
 
-	.top,
-	.failed {
-		grid-column: 1 / -1;
+	/* The back link's text, not its 44 px box, sits where Paper puts it: the box's own inset
+	   below is taken back, so the title is 40 px under the text. */
+	.reviews > .back-link,
+	.list > .back-link {
+		margin-bottom: -0.6875rem;
 	}
 
-	.failed {
-		display: grid;
-		justify-items: start;
-		gap: var(--space-3);
+	.back-link:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
 	}
 
 	.list {
-		display: grid;
-		gap: var(--space-3);
-		align-content: start;
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
+	}
+
+	.head {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-10);
+	}
+
+	.title {
+		margin: 0;
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+		color: var(--color-text);
+	}
+
+	.subline {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.list :global(.rows) {
+		padding-top: var(--space-9);
+	}
+
+	.note {
+		margin: 0;
+		padding-top: var(--space-7);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	.pane {
@@ -166,14 +207,34 @@
 		display: none;
 	}
 
+	/* The two states stand at the foot of the screen, one readable column. */
+	.state {
+		display: grid;
+		gap: var(--space-3);
+		margin-top: auto;
+		padding-bottom: var(--space-16);
+	}
+
+	.statement {
+		margin: 0;
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.lead {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.retry {
+		padding-top: var(--space-4);
+	}
+
 	/* Below 1024 px the list and a review are separate screens. */
 	@media (width < 64rem) {
-		.reviews {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
 		.selected .list,
-		.selected .to-progress,
 		.reviews:not(.selected) .pane {
 			display: none;
 		}
@@ -183,8 +244,17 @@
 		}
 	}
 
-	.back-link:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
+	@media (width >= 64rem) {
+		.list .back-link {
+			margin-top: calc(var(--space-12) - 0.6875rem);
+		}
+
+		.subline {
+			padding-bottom: var(--space-8);
+		}
+
+		.list :global(.rows) {
+			padding-top: 0;
+		}
 	}
 </style>

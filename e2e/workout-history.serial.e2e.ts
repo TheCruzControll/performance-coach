@@ -394,11 +394,24 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			await expect(detail(page).getByTestId('happened-swap')).toBeVisible();
 			await expectNoSideScroll(page);
 			for (const testId of ['happened-swap', 'happened-pain']) {
-				const value = (await detail(page).getByTestId(testId).locator('.value').boundingBox())!;
+				// The text itself, not the value's box: a box that ends at the row's edge cannot fail.
+				const text = await detail(page)
+					.getByTestId(testId)
+					.locator('.value')
+					.evaluate((value) => {
+						const range = document.createRange();
+						range.selectNodeContents(value);
+						return {
+							right: range.getBoundingClientRect().right,
+							overflow: value.scrollWidth - value.clientWidth
+						};
+					});
 				expect(
-					value.x + value.width,
-					`${testId} ends inside a ${size.width} px window`
+					text.right,
+					`${testId}'s words end inside a ${size.width} px window`
 				).toBeLessThanOrEqual(size.width);
+				// scrollWidth and clientWidth are whole pixels: one of rounding is not an overflow.
+				expect(text.overflow, `${testId}'s words fit their column`).toBeLessThanOrEqual(1);
 			}
 			await openNumbers(page);
 			await expectNoSideScroll(page);
@@ -568,6 +581,8 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		test('a strength workout, a run and a class pass axe beside the list, Every number closed and open', async ({
 			page
 		}) => {
+			// Twelve audits (three workouts, two states, two themes), each after a reload and a settle.
+			test.slow();
 			await gotoHydrated(page, HISTORY); // localStorage is read on an app page, not on about:blank
 			for (const workoutId of [strength.workoutId, run.workoutId, thai.workoutId]) {
 				await auditThemes(page, `${HISTORY}/${workoutId}`);

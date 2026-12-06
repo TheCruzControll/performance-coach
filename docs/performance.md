@@ -1283,6 +1283,33 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## Reviews write themselves (v2/17b)
+
+Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before the row).
+
+- **What a load now does.** `loadReviews` starts with `ensureDueReviews`: three reads (the current
+  program, the block to review, the week to review) and, only when one is due and covered, the same
+  create transaction the Create button ran (one review, its proposal), once a week or block. A load
+  that finds nothing due costs those three reads and the list's own; `current` (the program) is read
+  once more for the list's subline, so the load reads it twice. The first load that writes is the
+  one to read for the cost of a write; it is not timed.
+- **Budgets (`pnpm budgets`).** `/(app)/progress/reviews/[[key]]`: initial JS 58.8 KB (main 58.9,
+  limit 62), 3.8 KB of it awaited by `load` (main 3.5, cap 4.0), route CSS 11.9 KB (main 11.8, limit
+  14.5). The precache is 288 files and 1,094.4 KB decoded, the same as main (limits 300 and 1,100
+  KB); the reviews route is not precached. The root layout's inlined CSS is 16,098 of 16,384
+  characters. The fix round adds `review-link.ts` (a few lines, shared by Today, Train and Progress)
+  and a `busy` flag on `Button`; its own CI run measures them.
+- **`pnpm db:explain`.** `/progress/reviews/w-2026-10-05` has a median of 127.7 ms (p95 139.9 ms, page
+  data 9.3 KB gzip) on that run, against 45.7 ms on main, inside the 300 ms gate. The two runs were
+  on different runner CPUs: the cases the row did not touch slowed 1.65 times from main's run to
+  this one (the cycle review 58.4 to 96.8 ms, `/today` 39.4 to 66.7 ms), so about 50 ms of the
+  difference is the row's. It is the duplicated reads: `ensureDueReviews` reads the program, the
+  block and the week, and `loadReviews` then reads them again for the list. Handing ensure's
+  results to the list would remove them; not done in this row (the gate holds).
+- **The explain cases time a load whose review is already written** (`scripts/explain/analytics.cases.ts`
+  hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
+  reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
@@ -1322,17 +1349,23 @@ into the route for `past-days.ts`; the precache was **288 files and 1,094.2 KB**
 
 v2/16c draws the detail as rows. The route's page loses `Section`, `Stat` and `Surface`, the two
 detail components (`RunDetail`, `OtherDetail`) and the old detail's dot, pills and stat grid, and
-gains the disclosure's and the rows' rules (`PastRows` was in v2/16b). CI's `pnpm budgets` on its
-head (run 47650367502, before the review's fixes) measured the route at **57.2 KB** of initial
-JavaScript against main's 59.0 KB (limit 62 KB), and **12.3 KB** of route CSS against main's
-9.3 KB (limit 14.5 KB): +3.0 KB, from the disclosure's, the detail's grid areas' and the
-rows' rules, which leaves **2.2 KB** under the limit for v2/16e's Fix button and sheet. The
-precache is **289 files and 1,099.2 KB** (461.0 KB gzip) against main's 289 files and 1,099.3 KB:
-it did not move, since History's route is neither in `OFFLINE_PAGES` nor `TAB_PAGES`
-(`scripts/lib/precache-scope.ts`) and the row changes no module a precached page imports
-(`ExerciseHistorySheet` stays a dynamic import). `db:explain` on `/progress/workouts/[id]` (the
-latest strength workout): 11.4 ms median, 13.7 ms p95, 19 statements, page data 3.4 KB gzip
-(9.2 KB raw), well under the 32 KB limit.
+gains the disclosure's and the rows' rules (`PastRows` was in v2/16b). CI's `pnpm budgets` on the
+review's head (run 47652423000, after the review's fixes) measured the route at **57.3 KB** of
+initial JavaScript against main's 59.0 KB (limit 62 KB), and **12.3 KB** of route CSS against main's
+9.3 KB (limit 14.5 KB): +3.0 KB, from the disclosure's, the detail's grid areas' and the rows'
+rules, which leaves **2.2 KB** under the limit for v2/16e's Fix button and sheet. The precache is
+**289 files and 1,099.1 KB** on that run's base, before PR 804 took it down: it did not move, since
+History's route is neither in `OFFLINE_PAGES` nor `TAB_PAGES` (`scripts/lib/precache-scope.ts`) and
+the row changes no module a precached page imports (`ExerciseHistorySheet` stays a dynamic import).
+`db:explain` on `/progress/workouts/[id]` (the latest strength workout), same run: 12.5 ms median,
+14.8 ms p95, 19 statements, page data 3.4 KB gzip (9.2 KB raw), well under the 32 KB limit.
+
+v2/16d restyles the lift's last-times sheet, a dynamic import from History, the workout and the
+coach, so it adds nothing to a first load. CI's `pnpm budgets` on its final head (run 47660362497)
+measured the history route at **57.3 KB** of initial JavaScript (main 57.4 KB) and **11.3 KB** of
+route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread at 59.9 KB and 11.5
+KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
+main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 

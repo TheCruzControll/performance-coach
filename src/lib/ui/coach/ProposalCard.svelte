@@ -68,6 +68,7 @@
 		proposeNote,
 		type ProposeAgainOutcome
 	} from '#lib/domain/coach/propose-again.ts';
+	import { reviewLinkPreload } from '../analytics/review-link.ts';
 	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import ListRow from '../components/ListRow.svelte';
@@ -421,6 +422,7 @@
 			size="lg"
 			block
 			href={shown.href}
+			data-sveltekit-preload-data={reviewLinkPreload(shown.href)}
 			aria-describedby="{id}-hint"
 			data-testid="proposal-choose-start">{CHOOSE_A_START}</Button
 		>
@@ -478,7 +480,12 @@
 {#snippet origin()}
 	{#if card.origin}
 		<div class="from">
-			<ListRow title={card.origin.words} href={card.origin.href} data-testid="proposal-origin" />
+			<ListRow
+				title={card.origin.words}
+				href={card.origin.href}
+				data-sveltekit-preload-data={reviewLinkPreload(card.origin.href)}
+				data-testid="proposal-origin"
+			/>
 		</div>
 	{/if}
 {/snippet}
@@ -561,7 +568,12 @@
 					<ListRow title={SEE_IN_PLAN} href={versionHref} data-testid="proposal-version" />
 				{/if}
 				{#if shown.kind === 'waiting' && shown.href}
-					<ListRow title={OPEN_THE_REVIEW} href={shown.href} data-testid="proposal-review" />
+					<ListRow
+						title={OPEN_THE_REVIEW}
+						href={shown.href}
+						data-sveltekit-preload-data={reviewLinkPreload(shown.href)}
+						data-testid="proposal-review"
+					/>
 				{/if}
 				<details class="changes" data-testid="proposal-changes">
 					<summary class="summary"
@@ -613,6 +625,7 @@
 								class="text-link"
 								data-strong
 								href={outcome.link.href}
+								data-sveltekit-preload-data={reviewLinkPreload(outcome.link.href)}
 								data-testid="proposal-review">{outcome.link.words}</a
 							></span
 						>
@@ -627,7 +640,12 @@
 					<ListRow title={SEE_IN_PLAN} href={versionHref} data-testid="proposal-version" />
 				{:else}
 					{#if shown.kind === 'waiting' && shown.href}
-						<ListRow title={OPEN_THE_REVIEW} href={shown.href} data-testid="proposal-review" />
+						<ListRow
+							title={OPEN_THE_REVIEW}
+							href={shown.href}
+							data-sveltekit-preload-data={reviewLinkPreload(shown.href)}
+							data-testid="proposal-review"
+						/>
 					{/if}
 					<ListRow title={SEE_WHY} href={whyHref} data-testid="proposal-see-why" />
 				{/if}

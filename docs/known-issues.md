@@ -8,6 +8,22 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
+  offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
+  (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
+  finished block's day lead to the list or the action first); a daily job would write it before any
+  visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
+  an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
+  is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
+  form posted without JavaScript, since the list offers no week that is not reviewable yet; the
+  e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
+  narrower column at a desk, with a temporary 'All reviews' link back on a phone. A load writes at
+  most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
+  Sunday after the last session) the load writes this week's review and the block's, and last week,
+  if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
+  by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
+  default is one. Closed by: the owner's answer, or a change to the rules in
+  `review-prompt.server.ts` and `load.ts`.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -37,8 +53,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   so no read state is stored and nothing marks a review as read. A start's words use the first
   planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays, and
   'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
-  Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
-  answer, or a change to the rules in `review-words.ts`.
+  Monday' within six days. The list shows its words since `v2/17b`; the review's own pages show
+  the rest from `v2/17c` to `v2/17g`. Closed by: the owner's answer, or a change to the rules in
+  `review-words.ts`.
 - **v2/16b's list rests on defaults the owner has not confirmed (spec Q6, the waiting label).** A
   History row's figure ('3 sets', '1.4 km') is read by screen readers only, not drawn, because
   Paper draws one length at the row's end (Q6). The waiting group's label says 'Waiting to send,
@@ -53,6 +70,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   segment as logged, where Paper groups six 800 m repeats into one row and leaves the recoveries
   out (Q7). Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change
   to `pastDetail` (`history.server.ts`) and `WorkoutDetail.svelte`.
+- **v2/16d's last-times sheet rests on defaults the owner has not confirmed (spec Q8, Q9).** The one
+  sheet is Paper's board 7 for every entry point: Paper's board 5 draws it a second way (the
+  exercise's name, 'Up 10 kg in four weeks', each set's reps), which is not built, and the sheet
+  drops each set's line and the Rep PRs (they are on that session's History page and the exercise's
+  Progress page). Two rows of `docs/decisions.md` hold these (board 7 for every entry point, and
+  each state as one line). Closed by: the owner's answer, or a change to `history-words.ts` and
+  `ExerciseHistorySheet.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -1013,6 +1037,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s
+  `resetReviews` (v2/17b, CI run 47645446749, shard 2/4, passed on retry).** The list's loads now
+  write, so a load still in flight when the TRUNCATE in `resetPrograms` ran is the likely cause;
+  that is not confirmed, and nothing in the spec guards against it yet (a wait for the load state
+  does not, since a client navigation's requests come after the page's network first settled).
+  Closes when the shard shows no deadlock over ten runs, or when the cause is found and named here.
 
 - **`/design` → Workout has no specimen of the last set, Done or Finished (v2/10g).** The spec
   (18.5) asks for L1 and `FinishScreen` plain, with a new best and in each Finished state there;

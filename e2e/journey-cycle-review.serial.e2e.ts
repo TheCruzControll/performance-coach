@@ -78,13 +78,10 @@ async function capture(page: Page, testInfo: TestInfo, step: string) {
 	await captureScreen(page, testInfo, `journey-cycle-${step}-${viewport}`);
 }
 
-/** Create the block's review from the reviews list's cycle row, which lands on the review. */
+/** Open the block's review from the reviews list's cycle row: the list wrote it when it loaded. */
 async function createFromList(page: Page) {
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-	await page
-		.locator('[data-testid="review-create"]:has(input[name="blockLineage"])')
-		.getByRole('button')
-		.click();
+	await page.locator('[data-key^="c-"] [data-testid="review-row"]').first().click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
 }
