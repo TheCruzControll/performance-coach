@@ -333,6 +333,8 @@ test.describe('Fix on a strength session', () => {
 		await page.context().clearCookies();
 		await editor(page).getByTestId('save-set').click();
 		await expect(page).toHaveURL(/\/\?next=/);
+		// A false 'changed' toast would come a few ticks after the redirect: give it the time.
+		await page.waitForTimeout(700);
 		await expect(toastWith(page, 'changed')).toHaveCount(0);
 		expect((await stored(squat.second))[0]!.reps).toBe(5);
 	});

@@ -8,6 +8,8 @@ import type { ActionResult } from '$app/forms';
 import { toOutcome } from '#lib/client/profile-form.ts';
 
 export const NO_SAVE = 'Couldn’t save that change. Check your connection, then try again.';
+/** The server answered with an error (a 500, or a route it could not read): not the connection. */
+export const NOT_SAVED = 'That didn’t save. Try again.';
 
 export type FixOutcome =
 	/** Written. `changed` is false when the values held, so nothing was written and nothing changed. */
@@ -19,7 +21,7 @@ export type FixOutcome =
 
 export function fixOutcome(result: ActionResult): FixOutcome {
 	if (result.type === 'redirect') return { kind: 'redirect' };
-	if (result.type === 'error') return { kind: 'refused', message: NO_SAVE };
+	if (result.type === 'error') return { kind: 'refused', message: NOT_SAVED };
 	const outcome = toOutcome<{ changed?: boolean }>(result);
 	if (result.type === 'success') return { kind: 'saved', changed: outcome.data?.changed !== false };
 	return {

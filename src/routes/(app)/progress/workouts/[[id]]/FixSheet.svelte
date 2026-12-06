@@ -92,15 +92,21 @@
 		void tick().then(() => sheet?.focus());
 	}
 
-	/** The one red line in the editor; with the editor already closed, a toast, so it is seen. */
-	function refuse(message: string) {
-		saveError = message;
-		if (!editing) toast.show(message, { tone: 'danger' });
+	/**
+	 * The one red line in the editor it came from; with that editor closed (or another set's open
+	 * meanwhile), a toast, so it is seen and never shown under the wrong set.
+	 */
+	function refuse(message: string, here: boolean) {
+		if (here) saveError = message;
+		else toast.show(message, { tone: 'danger' });
 	}
 
 	async function save(values: LoggedSet) {
 		if (!picked || saving) return;
-		const { set, exercise } = picked;
+		const asked = picked;
+		const { set, exercise } = asked;
+		// Still the editor this save came from: open, and on the same set.
+		const here = () => editing && picked === asked;
 		saving = true;
 		saveError = undefined;
 		try {
@@ -118,10 +124,10 @@
 				return;
 			}
 			if (outcome.kind === 'refused') {
-				refuse(outcome.message);
+				refuse(outcome.message, here());
 				return;
 			}
-			editing = false;
+			if (here()) editing = false;
 			try {
 				await invalidateAll();
 			} catch {

@@ -1,6 +1,6 @@
 import type { ActionResult } from '$app/forms';
 import { describe, expect, it } from 'vitest';
-import { fixOutcome, NO_SAVE } from './fix-outcome.ts';
+import { fixOutcome, NOT_SAVED } from './fix-outcome.ts';
 
 const success = (data: Record<string, unknown>): ActionResult => ({
 	type: 'success',
@@ -43,8 +43,8 @@ describe('fixOutcome', () => {
 		expect(fixOutcome(gone)).toEqual({ kind: 'refused', message: 'That set is gone.' });
 	});
 
-	it('shows a server error as the connection line, never as saved', () => {
+	it('shows a server error as not saved, never as saved and never as the connection', () => {
 		const error: ActionResult = { type: 'error', error: { status: 500, message: 'boom' } };
-		expect(fixOutcome(error)).toEqual({ kind: 'refused', message: NO_SAVE });
+		expect(fixOutcome(error)).toEqual({ kind: 'refused', message: NOT_SAVED });
 	});
 });
