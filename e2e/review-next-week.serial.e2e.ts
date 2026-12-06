@@ -35,10 +35,10 @@ import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews
 import {
 	ANALYTICS_TZ,
 	auditBothThemes,
-	isSunday,
 	query,
 	resetReviews,
 	seedReview,
+	weeksWrittenAfter,
 	type ReviewTarget
 } from './review-support';
 import { captureScreen, gotoHydrated, holdChunks, SAME_ORIGIN, toastWith } from './support';
@@ -471,8 +471,9 @@ test.describe('review-aged: stored on Monday, decided later in the week', () => 
 test.describe('nothing to decide', () => {
 	/**
 	 * Open the review of `week` from the list, which wrote it when it loaded: no Create to press.
-	 * `older`: a week the load leaves a 'Not reviewed' row, which writes when tapped (on a Sunday the
-	 * load writes this week's review and the block's, so last week's is one).
+	 * `older`: a week the list's first load leaves a 'Not reviewed' row, which writes when tapped (on
+	 * a Sunday that load writes this week's review and the block's and only the next writes last
+	 * week's: weeksWrittenAfter). This is the first load after the seed.
 	 */
 	async function open(page: Page, week: string, older = false) {
 		await gotoHydrated(page, LIST);
@@ -491,7 +492,11 @@ test.describe('nothing to decide', () => {
 	test('next week already light: no sets are cut, whatever the day', async ({ page, request }) => {
 		const seeded = await seedReview(request, 'next-week-deload');
 		if (seeded.review.kind !== 'weekly') throw new Error('A weekly scenario');
-		await open(page, seeded.review.weekStartsOn, isSunday(seeded));
+		await open(
+			page,
+			seeded.review.weekStartsOn,
+			!weeksWrittenAfter(seeded, 1).includes(seeded.review.weekStartsOn)
+		);
 		// The week is already a planned deload, so no sets are cut (weekly.test.ts pins it). A session
 		// still ahead of today can be moved by M7's load rules, so the card is open while one is
 		// ahead and reads as planned once none is (a Sunday).

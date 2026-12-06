@@ -36,7 +36,16 @@ describe('the links into Reviews', () => {
 		['Train’s week note links', '../../../routes/(app)/train/WeekNoteSheet.svelte'],
 		['the list’s rows', '../../../routes/(app)/progress/reviews/[[key]]/ReviewList.svelte'],
 		['the way back to the list', '../../../routes/(app)/progress/reviews/[[key]]/+page.svelte'],
-		['the next block’s card', '../../../routes/(app)/progress/reviews/[[key]]/NextCycleCard.svelte']
+		[
+			'the next block’s card',
+			'../../../routes/(app)/progress/reviews/[[key]]/NextCycleCard.svelte'
+		],
+		['the next week’s card', '../../../routes/(app)/progress/reviews/[[key]]/NextWeekCard.svelte'],
+		['a proposal’s card in the coach', '../coach/ProposalCard.svelte'],
+		['a proposal’s own page', '../../../routes/(app)/coach/proposals/[[id]]/Detail.svelte'],
+		['a coach answer’s source rows', '../coach/SourcesSheet.svelte'],
+		['a coach answer’s links', '../coach/RichText.svelte'],
+		['the review prompt', './ReviewPrompt.svelte']
 	])('%s say data-sveltekit-preload-data off', (_, path) => {
 		expect(source(path)).toMatch(/data-sveltekit-preload-data=(\{reviewLinkPreload\(|"off")/);
 	});

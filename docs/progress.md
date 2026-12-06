@@ -168,7 +168,10 @@ and updates milestones.md.
   writes when tapped) as well as any other day; the links into Reviews do not preload (a hover
   would have written a review); the list is `role="list"`, a refusal is `role="status"`, a written
   row at a desk and Try again keep the focus; and `docs/testing.md`'s manual checks 16 and 17 and
-  `docs/performance.md` carry the new list and the measured figures.
+  `docs/performance.md` carry the new list and the measured figures. Its second fix round: the
+  Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
+  coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
+  phone with a review open focuses that review's title.
 - **Instrument v2 before you start (`v2/10h`), the eighth of eight for `v2/10`.** A planned
   strength session's link (`/workout?start=`) now opens the whole session, read once, before the
   workout is written (`src/routes/workout/BeforeStart.svelte`, in `StartFlow`): Back and Change

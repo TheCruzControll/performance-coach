@@ -951,6 +951,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
+- **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s
+  `resetReviews` (v2/17b, CI run 47645446749, shard 2/4, passed on retry).** The list's loads now
+  write, so a load still in flight when the TRUNCATE in `resetPrograms` ran is the likely cause;
+  that is not confirmed. The spec now waits for the page's network to settle after each test before
+  the next one and before `afterAll`. Closes when the shard shows no deadlock over ten runs, or
+  when the cause is found and named here.
+
 - **`/design` → Workout has no specimen of the last set, Done or Finished (v2/10g).** The spec
   (18.5) asks for L1 and `FinishScreen` plain, with a new best and in each Finished state there;
   the row built them in the workout only. L1 is markup in `src/routes/workout/StrengthView.svelte`,

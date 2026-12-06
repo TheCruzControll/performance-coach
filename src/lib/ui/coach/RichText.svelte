@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import type { RichNode } from '#lib/domain/coach/index.ts';
+	import { reviewLinkPreload } from '../analytics/review-link.ts';
 
 	interface Props {
 		nodes: readonly RichNode[];
@@ -56,7 +57,7 @@
 			>{#each n.children as child, i (i)}{@render node(child)}{/each}</strong
 		>
 	{:else if n.type === 'link' && appPath(n.href)}
-		<a href={n.href}
+		<a href={n.href} data-sveltekit-preload-data={reviewLinkPreload(n.href)}
 			>{#each n.children as child, i (i)}{@render node(child)}{/each}</a
 		>
 	{:else if n.type === 'link'}

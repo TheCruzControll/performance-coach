@@ -25,10 +25,10 @@ import { hardSetsByGroup, rpeSummary, weeklyTonnage } from './oracles/strength';
 import {
 	ANALYTICS_TZ,
 	auditBothThemes,
-	isSunday,
 	query,
 	resetReviews,
 	seedReview,
+	weeksWrittenAfter,
 	type SeededReview
 } from './review-support';
 import { captureScreen, gotoHydrated } from './support';
@@ -67,14 +67,15 @@ async function tableRow(scope: Locator, label: string): Promise<string[]> {
 }
 
 /**
- * Open the week's review from the list, which wrote it when it loaded. On a Sunday the load wrote
- * this week's review and the block's instead (every session of this week is logged), so last week's
- * is a 'Not reviewed' row that writes when tapped, and opens it.
+ * Open the week's review from the list, whose first load after the seed (this is it) wrote it. On a
+ * Sunday that load wrote this week's review and the block's instead (every session of this week is
+ * logged) and only the next load writes last week's, so it is a 'Not reviewed' row that writes when
+ * tapped, and opens it.
  */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
 	const row = page.locator(`[data-key="w-${weekOf()}"]`);
-	if (isSunday(seeded)) {
+	if (!weeksWrittenAfter(seeded, 1).includes(weekOf())) {
 		await expect(
 			page.locator(`[data-key="w-${seeded.weekStart}"] [data-testid="review-row"]`)
 		).toHaveCount(1);
@@ -87,6 +88,12 @@ async function createReview(page: Page) {
 
 test.beforeAll(async ({ request }) => {
 	seeded = await seedReview(request, 'week-complete');
+});
+
+// The list's loads write (ensureDueReviews): let the page's last request finish before the next test
+// or afterAll's TRUNCATE (resetReviews), which deadlocked once against a write still in flight.
+test.afterEach(async ({ page }) => {
+	await page.waitForLoadState('networkidle').catch(() => {});
 });
 
 test.afterAll(async ({ request }) => {

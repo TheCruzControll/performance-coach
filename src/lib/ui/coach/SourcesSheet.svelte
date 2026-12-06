@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { sourceAction, type SourceRef } from '#lib/domain/coach/index.ts';
+	import { reviewLinkPreload } from '../analytics/review-link.ts';
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import Icon from '../components/Icon.svelte';
 	import { sourceName, sourceValue, sourceWords } from './answer-words.ts';
@@ -45,6 +46,7 @@
 						<a
 							class="row"
 							href={action.href}
+							data-sveltekit-preload-data={reviewLinkPreload(action.href)}
 							aria-label={sourceName(ref)}
 							onclick={() => (open = false)}>{@render content()}</a
 						>

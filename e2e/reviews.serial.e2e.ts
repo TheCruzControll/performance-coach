@@ -10,11 +10,11 @@
  * again, the designed offline state, the desktop list column at spec 12.3's positions, axe in both
  * themes and the screens at 393 × 659 and 1440 × 900.
  *
- * On a Sunday every session of this week is logged, so one load writes this week's review and the
- * block's (the block's last week is this one) and last week's stays a 'Not reviewed' row that
- * writes when tapped: the tests read that shape on a Sunday and the weekday's shape (last week's
- * written, nothing else) on any other day, and tap last week's row on a Sunday to leave the same
- * history behind.
+ * Each load writes the block's review (when due) and at most one week (review-support's
+ * weeksWrittenAfter). On a Sunday every session of this week is logged, so the first load writes
+ * this week's review and the block's, and last week is a 'Not reviewed' row until the next load
+ * that succeeds (a reload, the redirect after a tap) writes it; on any other day the first load
+ * writes last week's. The tests count the loads they make and read the shape that count leaves.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -30,7 +30,9 @@ import {
 	isSunday,
 	query,
 	resetReviews,
+	reviewRowsAfter,
 	seedReview,
+	weeksWrittenAfter,
 	type SeededReview
 } from './review-support';
 import { captureScreen, gotoHydrated, ORIGIN } from './support';
@@ -54,16 +56,32 @@ const createButton = (page: Page, week: string) => createFor(page, week).getByRo
 /** A written week's row. */
 const rowOf = (page: Page, week: string) =>
 	page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`);
-/** The reviews on the list once last week's is written: its own, and on a Sunday this week's and the block's. */
-const writtenRows = (seeded: SeededReview) => (isSunday(seeded) ? 3 : 1);
+/** Every review the loads write (a Sunday's second load, a weekday's first): the list once settled. */
+const SETTLED = 2;
+const writtenRows = (seeded: SeededReview) => reviewRowsAfter(seeded, SETTLED);
+/** This week's Monday and last week's (the week seeded to review). */
+const weeksOf = (seeded: SeededReview) => [seeded.weekStart, weekOf(seeded)];
+/** After `loads` successful loads, each week is stored once if the loads wrote it, else not at all. */
+async function expectStored(seeded: SeededReview, loads: number) {
+	const written = weeksWrittenAfter(seeded, loads);
+	for (const week of weeksOf(seeded)) {
+		expect(await weeklyReviews(week), `${week} after ${loads} load(s)`).toHaveLength(
+			written.includes(week) ? 1 : 0
+		);
+	}
+}
 /**
- * On a Sunday the load leaves last week a 'Not reviewed' row: tap it, which writes it and opens it
- * (an older week's row writes when tapped), so what follows reads the week seeded to review.
- * Needs the list loaded without the write failing; on any other day last week is written already.
+ * Last week's review after `loads` successful loads: written already (read its row), or, on a
+ * Sunday's first load, a 'Not reviewed' row that writes when tapped and opens it. So what follows
+ * reads the week seeded to review, whichever load wrote it.
  */
-async function writeLastWeek(page: Page, seeded: SeededReview) {
-	if (!isSunday(seeded)) return;
+async function openLastWeek(page: Page, seeded: SeededReview, loads: number) {
 	const week = weekOf(seeded);
+	if (weeksWrittenAfter(seeded, loads).includes(week)) {
+		await expect(createFor(page, week)).toHaveCount(0);
+		await expect(rowOf(page, week)).toHaveCount(1);
+		return;
+	}
 	await expect(createFor(page, week)).toHaveAttribute('data-state', 'not_reviewed');
 	await createButton(page, week).click();
 	await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
@@ -153,14 +171,16 @@ test.describe('week-complete', () => {
 		page
 	}) => {
 		// The week is due, so the first load writes its review and lists it as a review: no Create,
-		// no empty state. A second load writes nothing. On a Sunday the due week is this one, written
-		// with the block's review, and last week is a row that writes when tapped.
+		// no empty state. The second load writes the next week due: on a Sunday the first wrote this
+		// week's with the block's and the second writes last week's; on any other day the first wrote
+		// last week's and the second writes nothing.
 		const week = weekOf(seeded);
 		const due = dueWeek(seeded);
 		const sunday = isSunday(seeded);
-		expect(await weeklyReviews(week)).toHaveLength(0);
+		await expectStored(seeded, 0);
+		// Load 1.
 		await gotoHydrated(page, LIST);
-		await expect(page.getByTestId('review-row')).toHaveCount(sunday ? 2 : 1);
+		await expect(page.getByTestId('review-row')).toHaveCount(reviewRowsAfter(seeded, 1));
 		await expect(page.getByTestId('reviews-empty')).toHaveCount(0);
 		await expect(createFor(page, week)).toHaveCount(sunday ? 1 : 0);
 		await expect(page.getByTestId('reviews-failed')).toHaveCount(0);
@@ -175,13 +195,13 @@ test.describe('week-complete', () => {
 		} else {
 			await expect(rowOf(page, due)).toContainText('Ready');
 		}
-		expect(await weeklyReviews(due)).toHaveLength(1);
-		expect(await weeklyReviews(week)).toHaveLength(sunday ? 0 : 1);
+		await expectStored(seeded, 1);
+		// Load 2: nothing on a weekday, last week's on a Sunday (no row to tap now).
 		await page.reload();
-		await expect(page.getByTestId('review-row')).toHaveCount(sunday ? 2 : 1);
-		expect(await weeklyReviews(due)).toHaveLength(1);
-		expect(await weeklyReviews(week)).toHaveLength(sunday ? 0 : 1);
-		await writeLastWeek(page, seeded);
+		await expect(page.getByTestId('review-row')).toHaveCount(reviewRowsAfter(seeded, 2));
+		await expect(createFor(page, week)).toHaveCount(0);
+		await expect(rowOf(page, week)).toHaveCount(1);
+		await expectStored(seeded, 2);
 
 		for (const key of ['w-not-a-week', `w-${addDays(weekOf(seeded), 1)}`, 'x-1']) {
 			const response = await page.goto(`${LIST}/${key}`);
@@ -238,10 +258,11 @@ test.describe('week-complete', () => {
 			expect(rows).toHaveLength(1);
 			// The list now holds it, shown beside (or above) the review.
 			await expect(rowOf(page, week)).toBeAttached();
-			// What follows reads last week's review: on a Sunday the list is loaded again (it writes the
-			// block's review now that nothing fails) and last week's row is tapped.
-			if (isSunday(seeded)) await gotoHydrated(page, LIST);
-			await writeLastWeek(page, seeded);
+			// The tap wrote the due week in place of the load that failed; the load after its redirect
+			// was the next one, which writes the block's review and, on a Sunday, last week's. Nothing
+			// is left to tap: what follows reads last week's review, written once.
+			await expectStored(seeded, 2);
+			await openLastWeek(page, seeded, 2);
 		});
 	});
 
@@ -323,8 +344,9 @@ test.describe('week-complete', () => {
 		// A load writes it (the write no longer fails); then Progress's Reviews row opens it.
 		await gotoHydrated(page, LIST);
 		await expect(createFor(page, dueWeek(seeded))).toHaveCount(0);
-		// On a Sunday last week is still a row that writes when tapped.
-		await writeLastWeek(page, seeded);
+		// That load was the first that succeeded: on a Sunday last week is still a row that writes
+		// when tapped.
+		await openLastWeek(page, seeded, 1);
 		await gotoHydrated(page, '/progress');
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000

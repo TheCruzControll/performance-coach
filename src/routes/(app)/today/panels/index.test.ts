@@ -237,7 +237,7 @@ describe('Program', () => {
 		);
 		expect(count(html, 'data-testid="start-workout"')).toBe(1);
 		expect(html).toMatch(
-			/<a class="line[^"]*" href="\/progress\/reviews" data-kind="review"[^>]*aria-label="Last week, Review ready"[^>]*data-testid="today-line"/
+			/<a class="line[^"]*" href="\/progress\/reviews" data-sveltekit-preload-data="off" data-kind="review"[^>]*aria-label="Last week, Review ready"[^>]*data-testid="today-line"/
 		);
 		expect(html).toContain('chevron');
 		expect(html).not.toContain('data-testid="review-prompt"');

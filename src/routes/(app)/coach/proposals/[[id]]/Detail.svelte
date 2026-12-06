@@ -39,6 +39,7 @@
 	} from '#lib/client/coach/proposals.ts';
 	import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import type { ProposeAgainOutcome } from '#lib/domain/coach/propose-again.ts';
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import ProposalCard from '#lib/ui/coach/ProposalCard.svelte';
 	import { focusNowhere } from '#lib/ui/coach/focus-nowhere.ts';
 	import { pageLine } from '#lib/ui/coach/proposal-page.ts';
@@ -226,9 +227,13 @@
 				<span data-testid="proposal-superseded-reason">{line.words}</span>
 				{#if line.link}
 					<span class="action"
-						><!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the review's app path, from the card -->
-						<a class="text-link" data-strong href={line.link.href} data-testid="proposal-review"
-							>{line.link.words}</a
+						><!-- eslint-disable svelte/no-navigation-without-resolve -- the review's app path, from the card -->
+						<a
+							class="text-link"
+							data-strong
+							href={line.link.href}
+							data-sveltekit-preload-data={reviewLinkPreload(line.link.href)}
+							data-testid="proposal-review">{line.link.words}</a
 						></span
 					>
 				{/if}

@@ -5,8 +5,8 @@
  *
  * - `week-complete`: last week is due and the plan covers it. One load writes its review (one live
  *   row; the fixture's next week gets no proposal); a second load writes nothing.
- * - `next-week-deload`: the same, and the review proposes a deload: one live review and its one
- *   proposal, neither written twice by a second load.
+ * - `next-week-deload`: the same when next week is already a planned deload: one live review and
+ *   its one proposal (a move, no sets cut), neither written twice by a second load.
  * - `block-end`: the block is finished, so its review is due, and so is this week's (all done).
  *   Both are written, each once; the block's review proposes the next block (one proposal), the
  *   week's has no proposal of its own (next week starts the new block).
@@ -111,7 +111,7 @@ describe('loading the reviews writes what is due', () => {
 		});
 	});
 
-	it('writes last week’s review and its proposal once when next week needs a deload', async () => {
+	it('writes last week’s review and its one proposal once when next week is already a deload', async () => {
 		await withCommitted(async (db) => {
 			const { owner, deps } = await seed(db, 'next-week-deload');
 			expect((await reviewableWeek(owner, TODAY, deps))?.weekStartsOn).toBe(LAST_WEEK);

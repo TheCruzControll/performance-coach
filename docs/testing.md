@@ -2056,8 +2056,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `review-narrative`, `review-proposal-origin`, `cycle-review`, `next-cycle` and
   `train-review-notice`. The same cookie fails the Reviews load (`reviews`) or only the writes it
   makes (`reviews-write`), which leaves the due week a 'Not written yet' row.
-  On a Sunday these specs read last week's row as 'Not reviewed' (this week and the block are due),
-  and tap it to write it.
+  Each load writes the block's review and at most one week, so on a Sunday the first load writes
+  this week and the block and leaves last week a 'Not reviewed' row, and the next load that
+  succeeds writes it; the specs count their loads (`weeksWrittenAfter` in `e2e/review-support.ts`)
+  and tap that row only when no load has written it.
 - The seeding route: `e2e/analytics-support.ts` posts to `/api/test-support/analytics`, and
   `e2e/analytics-support.selftest.serial.e2e.ts` checks that seeding. `e2e/review-support.ts` seeds
   a review scenario through that route, at dates the server works out from the owner's today.

@@ -33,7 +33,8 @@
 	/**
 	 * Try again keeps the focus: the button stays enabled while it works (busy, not loading), so a
 	 * second failure leaves it where it was; when the load works the failed state is gone, and the
-	 * title, which is always there, takes it.
+	 * title takes it; on a phone with a review open the list has no box, so the review's own title
+	 * (the one that is drawn) does, as afterNavigate gives it on opening.
 	 */
 	async function retry() {
 		if (retrying) return;
@@ -44,7 +45,9 @@
 			retrying = false;
 		}
 		await tick();
-		if (!data.failed) document.getElementById('reviews-title')?.focus();
+		if (data.failed) return;
+		const listHidden = selected && list && list.getClientRects().length === 0;
+		document.getElementById(listHidden ? 'review-title' : 'reviews-title')?.focus();
 	}
 
 	// On a phone the list is hidden once a review opens (its column has no box): focus moves to

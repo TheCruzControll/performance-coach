@@ -33,6 +33,7 @@
   review's body stays small. Should that fetch fail, the form posts as it would without.
 -->
 <script lang="ts">
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import DiffRows from '#lib/ui/coach/DiffRows.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
@@ -290,9 +291,12 @@
 	<p class="visually-hidden" role="status" data-testid="review-next-status">{announce}</p>
 
 	{#if next.link}
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- app paths from load.ts -->
-		<a class="link" href={next.link.href} data-testid="review-next-link"
-			>{next.link.label} <span aria-hidden="true">→</span></a
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- app paths from load.ts -->
+		<a
+			class="link"
+			href={next.link.href}
+			data-sveltekit-preload-data={reviewLinkPreload(next.link.href)}
+			data-testid="review-next-link">{next.link.label} <span aria-hidden="true">→</span></a
 		>
 	{/if}
 
