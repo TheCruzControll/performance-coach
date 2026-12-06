@@ -123,7 +123,7 @@
 	import { restCleared, restFeedback, restingOf } from './resting.ts';
 	import type * as SetActions from './set-actions.ts';
 	import type SetEditor from './SetEditor.svelte';
-	import { createSettle } from './settle.ts';
+	import { createSettle, followsTap, type SettleMode } from './settle.ts';
 	import SetScreen from './SetScreen.svelte';
 	import {
 		doneValues,
@@ -374,12 +374,6 @@
 		void loadActions().then((module) => module && run(module));
 	}
 
-	/**
-	 * Resolves once the screen a change drew is in the page and no window holds it (settle.ts): a
-	 * focus move to it (an inert screen takes none). At once, by the next tick, after a key.
-	 */
-	const drawnAndSettled = () => tick().then(() => settle.whenSettled());
-
 	const focusOn = (selector: string) => document.querySelector<HTMLElement>(selector)?.focus();
 
 	/**
@@ -403,7 +397,7 @@
 				handlers.logAtHand(store, view, place, values, at, tapped);
 				if (set.extra) adding = null;
 				if (!keyboard && !set.extra) return;
-				void drawnAndSettled().then(() => {
+				void tick().then(() => {
 					// A rest began: the resting screen's Start next set, rather than the page.
 					const next = document.querySelector<HTMLElement>('[data-testid="start-next"]');
 					if (next) {
@@ -471,7 +465,7 @@
 		hold = { workoutId: view.workout.id, position, exerciseId, setIndex, startedAt: Date.now() };
 		writeHold(hold);
 		const options = keyboard ? undefined : { focusVisible: false, preventScroll: true };
-		void drawnAndSettled().then(() =>
+		void tick().then(() =>
 			document.querySelector<HTMLElement>('[data-testid="complete-set"]')?.focus(options)
 		);
 	}
@@ -484,7 +478,7 @@
 	/** Not now: the extra set is not wanted after all. */
 	async function notNow() {
 		adding = null;
-		await drawnAndSettled();
+		await tick();
 		focusOn('[data-testid="add-set"]');
 	}
 
@@ -492,7 +486,7 @@
 	async function addSet() {
 		if (!slot) return;
 		adding = `${slot.position}:${slot.exerciseId}`;
-		await drawnAndSettled();
+		await tick();
 		focusOn('[data-testid="complete-set"]');
 	}
 
@@ -710,37 +704,45 @@
 	 * place (settle.ts): the second click of a double tap on a row, the way back, Done, Start next
 	 * set or an effort would land on what the new screen drew under the finger, and log a set or
 	 * pick an effort nobody chose. (The old sheet's modal dialog held the page through its closing
-	 * motion.) A focus move to the new screen waits for it (focusWhenFree retries, whenSettled).
+	 * motion.) A fresh tap's window blocks the pointer alone: focus and keys never wait for it. The
+	 * aside's close holds the screens `inert`, as v2/11d drew it, and focusWhenFree retries.
 	 */
-	let settling = $state(false);
-	const settle = createSettle((on) => (settling = on));
+	let settling = $state<SettleMode | null>(null);
+	const settle = createSettle((mode) => (settling = mode));
 	onMount(() => () => settle.stop());
 
 	/**
-	 * What the owner last did: a key, or a touch or click. A screen drawn after a key (Done or Start
-	 * next set from the keyboard) opens no window: it is no double tap, and the focus moves to the
-	 * new screen's control as the keys left it. Not state: nothing is drawn from it.
+	 * When the last pointerdown came (performance.now()): only a screen swapped in just after a tap
+	 * opens a window. A swap no tap caused (another device's change, a refusal turning Done into Try
+	 * again, a sync) has no finger under it. Not state: nothing is drawn from it.
 	 */
-	let lastInput: 'key' | 'pointer' = 'pointer';
+	let lastPointerDown: number | null = null;
 
-	/** What is drawn in the screens' place: a new value is a new screen under the finger. */
-	const drawn = $derived(`${screenKey}${resting && unsaved ? ':unsaved' : ''}`);
+	/**
+	 * What is drawn in the screens' place, by the screen's kind and set, not the rest's clock: a
+	 * rest's +30 s once it is over moves its start, and is no new screen. A new value is a new
+	 * screen under the finger.
+	 */
+	const drawn = $derived(
+		resting ? `rest:${resting.set.id}${unsaved ? ':unsaved' : ''}` : screenKey
+	);
 	let drawnBefore: string | null = null;
 	// Before the screen is drawn, so the window opens with it: Done, Start next set and Add a set
-	// (each a new screen, a rest or another set's), a rest another device cleared, and Try again
-	// saving (the same button, then another action). Not the first screen, drawn before any tap.
+	// (each a new screen, a rest or another set's), and Try again saving (the same button, then
+	// another action), when a tap just came. Not the first screen, drawn before any tap.
 	$effect.pre(() => {
 		const now = drawn;
 		const before = drawnBefore;
 		drawnBefore = now;
-		if (before !== null && before !== now && lastInput === 'pointer') settle.start();
+		if (before !== null && before !== now && followsTap(lastPointerDown, performance.now()))
+			settle.start();
 	});
 
 	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
 	function closeAside() {
 		if (aside === null) return;
 		aside = null;
-		settle.start();
+		settle.start('inert');
 		void focusWhenFree(() => document.querySelector<HTMLElement>('[data-testid="workout-clock"]'));
 	}
 
@@ -748,7 +750,7 @@
 	function goToExercise(position: number) {
 		if (aside === null) return;
 		aside = null;
-		settle.start();
+		settle.start('inert');
 		goTo(position);
 		void focusWhenFree(
 			() => document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main')
@@ -777,7 +779,6 @@
 
 	/** Escape goes back, unless a dialog is open (it is Escape's) or something has handled the key. */
 	function onkeydown(event: KeyboardEvent) {
-		lastInput = 'key';
 		if (event.key !== 'Escape' || !asideShown || event.defaultPrevented) return;
 		if (!document.querySelector('dialog[open]')) closeAside();
 	}
@@ -979,11 +980,16 @@
 	);
 </script>
 
-<svelte:window {onkeydown} onpointerdown={() => (lastInput = 'pointer')} />
+<svelte:window {onkeydown} onpointerdown={() => (lastPointerDown = performance.now())} />
 
 <div class="main" data-testid="workout-main">
 	<!-- The set's screens stay mounted while All exercises shows, hidden: nothing in them is lost. -->
-	<div class="screens" hidden={asideShown || undefined} inert={settling || undefined}>
+	<div
+		class="screens"
+		class:settling={settling === 'pointer'}
+		hidden={asideShown || undefined}
+		inert={settling === 'inert' || undefined}
+	>
 		{#key screenKey}
 			{#if resting}
 				<RestScreen
@@ -1221,6 +1227,12 @@
 
 	.screens[hidden] {
 		display: none;
+	}
+
+	/* A fresh tap's window (settle.ts): no pointer reaches the screens, and a key or a focus move
+	   still does. */
+	.screens.settling {
+		pointer-events: none;
 	}
 
 	/* That was the last set (L1) and an exercise's state (12): anchored at the foot, as the set

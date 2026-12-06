@@ -537,9 +537,10 @@ test.describe('logging a set (IndexedDB only)', () => {
 	});
 
 	/**
-	 * A point both Done and Start next set cover: Done's lowest 11 px are Start next set's highest
-	 * (their bottoms sit 82 and 44 px above the screen's foot), so a double tap there on one lands
-	 * its second click on the other, once the screen has swapped.
+	 * A point both Done and Start next set cover: Done's lowest 22 px are Start next set's highest
+	 * (Done spans 82 to 154 px above the screen's foot, Start next set 44 to 104), so a double tap
+	 * in the middle of that overlap on one lands its second click on the other, once the screen has
+	 * swapped.
 	 */
 	const overlap = async (page: Page) => {
 		const box = (await done(page).boundingBox())!;
@@ -598,13 +599,35 @@ test.describe('logging a set (IndexedDB only)', () => {
 	test('a deliberate tap after the window works: Start next set, then Done', async ({ page }) => {
 		await open(page, LEG_PRESS);
 		await enterNumbers(page, { load: '120' });
+		// The page's own pointerdown, on the page's clock, so the window's length is read from the tap.
+		await page.evaluate(() => {
+			window.addEventListener(
+				'pointerdown',
+				() => ((window as unknown as { tapAt: number }).tapAt = performance.now()),
+				{ capture: true }
+			);
+		});
+		/** Waits, in the page, until the screens take the pointer again; how long after the tap. */
+		const untilPointerBack = () =>
+			page.evaluate(async () => {
+				const el = document.querySelector('[data-testid="workout-main"] .screens')!;
+				while (getComputedStyle(el).pointerEvents === 'none')
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+				return performance.now() - (window as unknown as { tapAt: number }).tapAt;
+			});
+		/** A click at the centre with no actionability wait: it lands only if nothing holds it. */
+		const tapCentre = async (target: Locator) => {
+			const box = (await target.boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		};
 		await done(page).click();
 		await expect(resting(page)).toBeVisible();
-		await page.waitForTimeout(600);
-		await page.getByTestId('start-next').click();
+		expect(await untilPointerBack()).toBeLessThan(600);
+		await tapCentre(page.getByTestId('start-next'));
 		await expect(resting(page)).toHaveCount(0);
-		await page.waitForTimeout(600);
-		await done(page).click();
+		await expect(logger(page)).toBeVisible();
+		expect(await untilPointerBack()).toBeLessThan(600);
+		await tapCentre(done(page));
 		await expect(resting(page)).toBeVisible();
 		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
 		expect((await setLogs(page)).map((m) => m.payload.setIndex)).toEqual([1, 2]);
