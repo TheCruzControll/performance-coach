@@ -554,11 +554,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
   never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
   default.
-- **What the coach knows sits at the top of Profile's column, as About this app does (`v2/20b`).**
-  The spec puts its title 110 px down at a desk (Paper's 48 px of padding, a 22 px place for the
-  hidden back link, then 40); every Profile screen as shipped puts its title 40 px down, and this
-  one matches them, so a move between them keeps the title still. Closes when the owner asks for
-  Paper's 110 px, which moves every Profile screen's title.
+- **What the coach knows is placed as Profile's other screens are, not as the spec draws it
+  (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
+  desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
+  column's measure). Profile's split is centred at its own measure (`--content-profile`), so as
+  shipped the list starts at 240.5 px in a 1440 px window, and every Profile screen's title is
+  40 px down. This one matches About this app's, so a move between them keeps the list and the
+  title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
+  the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
 - **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
   in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
   (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,

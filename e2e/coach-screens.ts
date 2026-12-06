@@ -310,7 +310,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'memory-empty',
 		EMPTY,
-		'The coach doesn’t know much yet',
+		'What the coach knows: I don’t know much about you yet',
 		'coach-memory-panel.serial.e2e.ts',
 		'coach-memory-panel-empty'
 	),

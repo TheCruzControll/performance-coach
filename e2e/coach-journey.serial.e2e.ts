@@ -29,6 +29,7 @@ import { addDays } from '../src/lib/domain/calendar';
 import { scanAdvice } from '../src/lib/domain/coach/safety';
 import {
 	COACH_TZ,
+	failScreenData,
 	lastRun,
 	openThread,
 	postTurn,
@@ -845,16 +846,12 @@ test.describe('on a desktop window', () => {
 		// The same on What the coach knows: { failed: true, back } (devalue's flattened form).
 		test('What the coach knows whose load failed, with Try again', async ({ page }, testInfo) => {
 			await gotoHydrated(page, '/coach/history');
-			await page.route(
-				'**/profile/coach/__data.json*',
-				async (route) => {
-					const response = await route.fetch();
-					const body = (await response.json()) as { nodes: { data: unknown }[] };
-					body.nodes.at(-1)!.data = [{ failed: 1, back: 2 }, true, 'history'];
-					await route.fulfill({ response, json: body });
-				},
-				{ times: 1 }
-			);
+			// Profile's layout streams, so the answer is not one JSON document (failScreenData).
+			await failScreenData(page, '**/profile/coach/__data.json*', [
+				{ failed: 1, back: 2 },
+				true,
+				'history'
+			]);
 			await page.getByTestId('knows-link').click();
 			await expect(page.getByTestId('knows-failed')).toContainText(
 				'What the coach knows didn’t load'

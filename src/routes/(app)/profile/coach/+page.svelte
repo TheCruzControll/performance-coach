@@ -86,6 +86,10 @@
 		load().then(
 			(module) => (Sheet = module.default),
 			() => {
+				// Nothing is open without its code: the sheet must not mount later, already open on
+				// this item, when another press (or a touch) brings the code in. Try again asks again.
+				open = false;
+				picked = null;
 				// A second failure while online is a deploy that moved the chunk: a reload gets it.
 				if (failed && navigator.onLine) return location.reload();
 				failed = true;
@@ -147,7 +151,7 @@
 									<span class="chevron"><Icon name="chevron-right" size={18} /></span>
 								</button>
 							{:else}
-								<div class="row">
+								<div class="row plain">
 									<span class="words">{item.title}</span>
 									<span class="from">{item.from}</span>
 								</div>
@@ -271,13 +275,25 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Where it came from: at a desk it is drawn beside the words, on a phone the sheet says it. */
+	/* Where it came from: at a desk it is drawn beside the words, on a phone a row with a sheet
+	   leaves it to the sheet. */
 	.from {
 		display: none;
 		flex: none;
 		font: var(--type-secondary);
 		line-height: 1.2;
 		color: var(--color-text-tertiary);
+	}
+
+	/* A fact has no sheet to say where it came from, so on a phone it says it under its words. */
+	.plain {
+		display: grid;
+		align-content: center;
+		gap: var(--space-1);
+	}
+
+	.plain .from {
+		display: block;
 	}
 
 	.chevron {
@@ -338,6 +354,17 @@
 		}
 
 		.from {
+			display: inline;
+		}
+
+		/* From 1024 px it is at the row's end, as a row with a sheet's is. */
+		.plain {
+			display: flex;
+			align-content: normal;
+			gap: var(--space-4);
+		}
+
+		.plain .from {
 			display: inline;
 		}
 

@@ -191,7 +191,7 @@ test('the composer is ready while the coach can answer, and a suggestion fills i
 		.not.toBe(quiet);
 });
 
-test('History with no conversation shows the empty state, and its header’s captions stay hidden', async ({
+test('History with no conversation shows the empty state, and What it knows is a row at its end', async ({
 	page
 }) => {
 	await gotoHydrated(page, '/coach/history');
@@ -203,9 +203,12 @@ test('History with no conversation shows the empty state, and its header’s cap
 	);
 	await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
 	await expectCleanHeader(page);
-	// A touch screen never shows the icon button's caption.
-	await expect(page.getByTestId('icon-tip')).toHaveCount(1);
-	for (const tip of await page.getByTestId('icon-tip').all()) await expect(tip).toBeHidden();
+	// The header has no icon button, so no caption to hide: What it knows is the About your coach
+	// row, with its words and the Profile page it opens (v2/20b).
+	await expect(page.getByTestId('icon-tip')).toHaveCount(0);
+	const knows = page.getByTestId('history-about').getByTestId('knows-link');
+	await expect(knows).toHaveAccessibleName(/^What it knows about you/);
+	await expect(knows).toHaveAttribute('href', '/profile/coach?from=history');
 	await expect(page.locator('.prompt')).toHaveCount(0);
 	await expectNoSideScroll(page);
 });

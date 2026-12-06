@@ -19,7 +19,14 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_TZ, ownerMessages, query, resetCoach, seedCoach } from './coach-support';
+import {
+	COACH_TZ,
+	failScreenData,
+	ownerMessages,
+	query,
+	resetCoach,
+	seedCoach
+} from './coach-support';
 import { boxOf, DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
 import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 
@@ -146,8 +153,16 @@ test('a dislike said to the coach is in Profile, and a new conversation knows it
 	// The decision is a fact: said with who made it and the day, in words the app uses for days.
 	const decision = rows(page, 'decisions');
 	await expect(decision).toContainText(SPLIT_SQUAT);
-	await expect(decision).toContainText(DAY);
 	await expect(decision.getByRole('button')).toHaveCount(0);
+	// It has no sheet to say so, so on a phone who decided and when is drawn under its words: seen,
+	// not only in the row's text.
+	const from = decision.locator('.from');
+	await expect(from).toBeVisible();
+	await expect(from).toContainText(DAY);
+	const [words, said] = [await boxOf(decision.locator('.words')), await boxOf(from)];
+	expect(said.y, 'where it came from is under the words').toBeGreaterThanOrEqual(
+		words.y + words.height - 1
+	);
 	const screen = page.getByTestId('knows-screen');
 	await expect(screen).not.toContainText(/As of/);
 	await expect(screen).not.toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
@@ -205,7 +220,7 @@ test('the knee-pain report is under recent pain reports and opens its workout in
 	await openRow(page, 'pain');
 	await expect(sheet(page).getByRole('heading', { name: 'Back squat · Knee' })).toBeVisible();
 	await expect(sheet(page)).toContainText(
-		new RegExp(`Workout, ${DAY.source} · Moderate · Ended the workout`)
+		new RegExp(`Workout, ${DAY.source}(?: \\d{4})? · Moderate · Ended the workout`)
 	);
 	const link = sheet(page).getByTestId('knows-change');
 	await expect(link).toHaveAccessibleName(/^See the workout/);
@@ -320,16 +335,12 @@ test.describe('with the network in the test’s hands', () => {
 		await gotoHydrated(page, '/coach/history');
 		// The load's own soft failure, as when the database read fails: a 200 whose page data is
 		// { failed: true, back } (devalue's flattened form).
-		await page.route(
-			'**/profile/coach/__data.json*',
-			async (route) => {
-				const response = await route.fetch();
-				const body = (await response.json()) as { nodes: { data: unknown }[] };
-				body.nodes.at(-1)!.data = [{ failed: 1, back: 2 }, true, 'history'];
-				await route.fulfill({ response, json: body });
-			},
-			{ times: 1 }
-		);
+		// Profile's layout streams, so the answer is not one JSON document (failScreenData).
+		await failScreenData(page, '**/profile/coach/__data.json*', [
+			{ failed: 1, back: 2 },
+			true,
+			'history'
+		]);
 		await page.getByTestId('knows-link').click();
 		const failed = page.getByTestId('knows-failed');
 		await expect(failed).toHaveAttribute('role', 'alert');
@@ -363,24 +374,32 @@ test.describe('on a desktop window', () => {
 		await openKnows(page, '/profile/coach?from=history');
 		expect(isDesktopPage(page)).toBe(true);
 
-		// Profile's split as shipped: the list at x = 288, this screen's content 512 px right of it
-		// (the list, 56 px, the hairline and 56 px inside it).
+		// Profile's split as shipped (the spec's x = 288 and 800 are the readable column's, which
+		// Profile's wider split does not use): this screen is placed as About this app, its sibling
+		// in the same split, is. Measured here, then on About: the list's x, and the title's x and y.
 		const list = page.getByTestId('profile-list');
 		const current = list.getByTestId('coach-knows-link');
 		await expect(current).toHaveAttribute('aria-current', 'page');
 		await expect(list.locator('[aria-current]')).toHaveCount(1);
 		await expect(current).toHaveAccessibleName(/^What the coach knows/);
 		const listBox = await boxOf(list);
-		expect(Math.abs(listBox.x - 288), `the list starts at ${listBox.x}px`).toBeLessThanOrEqual(1);
 		const heading = page.getByRole('heading', { level: 1 });
 		const title = await boxOf(heading);
-		expect(Math.abs(title.x - 800), `the title starts at ${title.x}px`).toBeLessThanOrEqual(1);
 		// Back is the phone's: the list says where you are. The title is 32/38, as a section's.
 		await expect(page.getByTestId('back-to-history')).toBeHidden();
 		await expect(heading).toHaveCSS('font-size', '32px');
-		// The title is level with a sibling's (About this app: the same column, the same title).
+		// Level with a sibling's (About this app: the same split, the same column, the same title).
 		await gotoHydrated(page, '/profile/about');
+		const siblingList = await boxOf(page.getByTestId('profile-list'));
 		const sibling = await boxOf(page.getByRole('heading', { level: 1 }));
+		expect(
+			Math.abs(siblingList.x - listBox.x),
+			`the list starts at ${listBox.x}px, About's at ${siblingList.x}px`
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(sibling.x - title.x),
+			`the title starts at ${title.x}px, About's at ${sibling.x}px`
+		).toBeLessThanOrEqual(1);
 		expect(
 			Math.abs(sibling.y - title.y),
 			`the title is ${title.y}px down, About's ${sibling.y}px`

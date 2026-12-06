@@ -72,6 +72,37 @@ export async function seedCoach(
 	return (await response.json()) as SeededCoach;
 }
 
+/**
+ * Answer the next request for a screen's `__data.json` (a glob, as `page.route` takes) with the
+ * page's own data replaced by `data` (devalue's flattened form, as the server writes it): the
+ * screen's soft failure, as when its database read fails.
+ *
+ * A screen under a layout that streams (Profile's `answers` promise) is not answered as one JSON
+ * document: it is newline-delimited `text/sveltekit-data`, the nodes on the first line and a
+ * `chunk` line for each promise after it. So only the first line is patched, the chunk lines are
+ * kept (the layout's promise still resolves) and the response's own content type is kept.
+ */
+export async function failScreenData(page: Page, pattern: string, data: unknown[]): Promise<void> {
+	await page.route(
+		pattern,
+		async (route) => {
+			const response = await route.fetch();
+			const [first, ...chunks] = (await response.text()).split('\n');
+			const body = JSON.parse(first!) as { nodes: { data: unknown }[] };
+			body.nodes.at(-1)!.data = data;
+			const headers = { ...response.headers() };
+			for (const name of ['content-length', 'content-encoding', 'transfer-encoding'])
+				delete headers[name];
+			await route.fulfill({
+				response,
+				headers,
+				body: [JSON.stringify(body), ...chunks].join('\n')
+			});
+		},
+		{ times: 1 }
+	);
+}
+
 /** Open a conversation (/coach/<id>) and wait until it has hydrated. */
 export async function openThread(page: Page, threadId: string): Promise<void> {
 	await gotoHydrated(page, `/coach/${threadId}`);

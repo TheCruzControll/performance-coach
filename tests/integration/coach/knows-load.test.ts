@@ -86,20 +86,42 @@ describe('loadKnows', () => {
 				{ gymType: 'commercial', equipment: ['barbell'], homeEquipment: [], notes: null },
 				{ db: tx }
 			);
-			// The coach's own tables, which a read of the memory must not touch.
-			const counts = async () =>
-				(
-					await tx.execute<{ n: number }>(sql`select (
-						(select count(*) from coach_threads where owner_id = ${ownerId}) +
-						(select count(*) from coach_messages where owner_id = ${ownerId}) +
-						(select count(*) from coach_notes where owner_id = ${ownerId}) +
-						(select count(*) from coach_proposals where owner_id = ${ownerId}) +
-						(select count(*) from agent_runs where owner_id = ${ownerId})
-					)::int as n`)
+			// Every row of the owner's, whatever the table: one checksum of each table that names an
+			// owner, over its rows' whole text (so an UPDATE of a timestamp changes it, not only an
+			// insert or a delete), with app_errors' rows (which a failure would add) and the
+			// transaction's own count of every row inserted, updated or deleted in any table.
+			const snapshot = async () => {
+				const tables = (
+					await tx.execute<{ name: string }>(sql`select c.table_name as name
+						from information_schema.columns c
+						join information_schema.tables t
+							on t.table_schema = c.table_schema and t.table_name = c.table_name
+						where c.table_schema = 'public' and c.column_name = 'owner_id'
+							and t.table_type = 'BASE TABLE'
+						order by c.table_name`)
+				).rows.map((row) => row.name);
+				const sums: Record<string, string> = {};
+				for (const name of tables) {
+					sums[name] = (
+						await tx.execute<{ sum: string }>(sql`select md5(coalesce(
+							string_agg(r::text, '|' order by r::text), '')) as sum
+							from ${sql.identifier(name)} r where r.owner_id::text = ${ownerId}`)
+					).rows[0]!.sum;
+				}
+				const errors = (
+					await tx.execute<{ n: number }>(sql`select count(*)::int as n from app_errors`)
 				).rows[0]!.n;
-			const before = await counts();
+				const writes = (
+					await tx.execute<{ n: number }>(sql`select coalesce(
+						sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::int as n from pg_stat_xact_user_tables`)
+				).rows[0]!.n;
+				return { sums, errors, writes };
+			};
+			const before = await snapshot();
+			// The owner's tables are found, or the checksums prove nothing.
+			expect(Object.keys(before.sums)).toEqual(expect.arrayContaining(['coach_threads']));
 			await loadKnows(ownerId, { search: search(), origin: origin() }, { db: tx });
-			expect(await counts()).toBe(before);
+			expect(await snapshot()).toEqual(before);
 		});
 	});
 });
