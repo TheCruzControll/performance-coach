@@ -333,6 +333,9 @@ const COACH_CASES: Case[] = [
 				decided: MEMORY_RECORD_LIMITS.decidedProposals
 			})
 	],
+	// The owner's own short list (a handful of rows, none on this dataset): its plan is recorded with
+	// the primary key it declares, never gated.
+	['memory forgotten', memory('forgotten'), () => cm.forgotten(db, owner), 'recorded'],
 	...Object.values(MEMORY_NOTE_KINDS).map((kind): Case => [
 		`memory recentNotes, ${kind}`,
 		memory('recentNotes'),

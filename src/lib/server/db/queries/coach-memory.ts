@@ -9,6 +9,8 @@
  *   proposals, reviews and coach notes, each newest first and bounded. Every day they return is
  *   the owner's local day (their profile's time zone, UTC without one), worked out in SQL so the
  *   snapshot needs no extra query for it.
+ * - forgotten, forget and remember keep the owner's list of records told to be forgotten
+ *   (coach_memory_forgotten): the snapshot leaves them out (services/coach/memory.ts).
  * - COACH_MEMORY_INDEXES names the index each builder is shaped for (null: a relation too small
  *   to want one, as recovery notes are, one a day); `pnpm db:explain` gates them
  *   (scripts/explain/history.explain.ts).
@@ -41,6 +43,7 @@ import type {
 } from '../../../domain/training/vocabulary';
 import {
 	athleteProfiles,
+	coachMemoryForgotten,
 	coachNotes,
 	coachProposals,
 	coachThreads,
@@ -75,7 +78,9 @@ export const COACH_MEMORY_INDEXES: Readonly<Record<string, string | readonly str
 	recentDecisions: 'programming_decisions_program_idx',
 	// Open ones by status, decided ones by when they were decided.
 	recentProposals: ['coach_proposals_owner_status_idx', 'coach_proposals_owner_closed_idx'],
-	recentNotes: 'coach_notes_owner_kind_idx'
+	recentNotes: 'coach_notes_owner_kind_idx',
+	// The owner's handful of forgotten records, by the primary key's owner prefix.
+	forgotten: 'coach_memory_forgotten_owner_id_source_type_source_id_pk'
 };
 
 export interface MemoryGoalRow {
@@ -407,6 +412,28 @@ export function recentNotes(
 		.where(and(eq(n.ownerId, ownerId), eq(n.kind, kind), hidden))
 		.orderBy(desc(n.createdAt), desc(n.id))
 		.limit(limit);
+}
+
+/** The records the owner told the coach to forget, in no order: one read of the owner's rows. */
+export function forgotten(db: Executor, ownerId: string) {
+	const f = coachMemoryForgotten;
+	return db.select({ type: f.sourceType, id: f.sourceId }).from(f).where(eq(f.ownerId, ownerId));
+}
+
+/** Forget a record: the owner's row, once (forgetting it again changes nothing). */
+export function forget(db: Executor, ownerId: string, ref: { type: string; id: string }, at: Date) {
+	return db
+		.insert(coachMemoryForgotten)
+		.values({ ownerId, sourceType: ref.type, sourceId: ref.id, forgottenAt: at })
+		.onConflictDoNothing();
+}
+
+/** Remember a record again (Undo): delete the owner's row; a record never forgotten is a no-op. */
+export function remember(db: Executor, ownerId: string, ref: { type: string; id: string }) {
+	const f = coachMemoryForgotten;
+	return db
+		.delete(f)
+		.where(and(eq(f.ownerId, ownerId), eq(f.sourceType, ref.type), eq(f.sourceId, ref.id)));
 }
 
 export type MemoryPainRow = Awaited<ReturnType<typeof painReportsSince>>[number];

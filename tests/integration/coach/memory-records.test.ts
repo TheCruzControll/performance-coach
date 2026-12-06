@@ -505,7 +505,7 @@ describe('getCoachingMemory: its query budget', () => {
 
 			const all = await statementsOf(() => getCoachingMemory(s.owner, { today: TODAY }, { db }));
 			const records = await statementsOf(() => loadMemoryRecords(s.owner, TODAY, db));
-			expect([MEMORY_QUERIES, MEMORY_RECORDS_QUERIES]).toEqual([18, 9]);
+			expect([MEMORY_QUERIES, MEMORY_RECORDS_QUERIES]).toEqual([19, 9]);
 			expect(records.length).toBeLessThanOrEqual(MEMORY_RECORDS_QUERIES);
 			expect(all.length).toBeLessThanOrEqual(MEMORY_QUERIES);
 		});

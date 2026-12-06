@@ -223,6 +223,19 @@ and updates milestones.md.
   answer's last page moves focus only if the owner has not moved it, the Show older test no longer
   asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
   run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
+- **Instrument v2 forget something the coach picked up, with Undo (`v2/20c`), the third of seven for
+  `v2/20`.** A pain report, a decision or a proposal turned down opens a sheet with Forget this
+  (never what Profile holds), which says what it does: new conversations won’t start from it, and
+  the history keeps it. The sheet closes and the row becomes one line, 'forgotten', with Undo, which
+  brings the row back with focus on it; a refused forget or undo says so and goes again, and only an
+  action's own success counts (a redirect is the router's). A decision gets a sheet of its own (who,
+  the day, why, Forget), which closes `v2/20b`'s link-less decision follow-up. The record is never
+  deleted: the table `coach_memory_forgotten` (migration `0039`, additive, owner-keyed) names it,
+  the memory snapshot and the coach's pain list leave it out (after their limits, so it frees no
+  slot), `MEMORY_PROFILE_QUERIES` is 10, and the actions `forget` and `remember` on `/profile/coach`
+  are owner-only, Origin-checked and rate-limited (`coach.action`). The backup catalogue takes the
+  table with no edit. Q2 is the default in `docs/known-issues.md`. The integration tests, the e2e
+  run, the budgets and the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

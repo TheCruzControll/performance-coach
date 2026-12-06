@@ -3,8 +3,13 @@
   the coach knows"): the coaching memory as one plain list, each row a record in its own words.
   Nine labelled sections are one list; where each thing came from sits at the row's end from
   1024 px, and on a phone a chevron says there is more, which its sheet tells. A row with a place
-  to go (Profile for what it holds, the workout, the plan, the proposal) opens that sheet; a plain
-  fact is a plain row. Forgetting comes in v2/20c. Knowing nothing yet is a statement at the foot
+  to go (Profile for what it holds, the workout, the plan, the proposal) or a record to forget (a
+  pain report, a decision, a proposal turned down) opens that sheet; a plain fact is a plain row.
+  Forgetting (v2/20c): the sheet's Forget this posts `?/forget`, the sheet closes and the row
+  becomes one line, `{words}, forgotten`, with Undo (`?/remember`), which brings the row back as
+  it was; a reload shows the list without it, as the coaching memory leaves it out. Only an
+  action's own success counts; a refusal leaves the row as it was with a red line. A line is the
+  page's own state, so it needs no read. Knowing nothing yet is a statement at the foot
   with two rows to the places that fill it. Every word is composed in the load (knows.server.ts),
   from structured records only, never a conversation. The sheet's code is fetched on first intent
   (a press or a touch), so the list costs the page none of it. From 1024 px Profile's list sits
@@ -12,7 +17,8 @@
   History's row the back link goes there, else to Profile.
 -->
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount, tick, type Component } from 'svelte';
+	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -22,6 +28,7 @@
 	import type { ProfileAnswers } from '#lib/ui/profile/answers.ts';
 	import { themeLabel } from '#lib/ui/profile/appearance.ts';
 	import ProfileList from '#lib/ui/profile/ProfileList.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import KnowsFailed from './KnowsFailed.svelte';
 	import type { PageProps } from './$types';
@@ -56,11 +63,72 @@
 
 	// ---- One thing it knows ------------------------------------------------------------------
 
-	type SheetComponent = Component<{ open: boolean; item: KnowsItem }>;
+	type SheetComponent = Component<{
+		open: boolean;
+		item: KnowsItem;
+		onforgot?: (item: KnowsItem) => void;
+		onclosed?: () => void;
+	}>;
 	let Sheet = $state.raw<SheetComponent | null>(null);
 	let picked = $state.raw<KnowsItem | null>(null);
 	let open = $state(false);
 	let failed = false;
+
+	// ---- Forget this, and Undo ---------------------------------------------------------------
+
+	/** What a row forgets is named by its record: `pain_report:<id>`. */
+	const keyOf = (item: KnowsItem) => (item.forget ? `${item.forget.type}:${item.forget.id}` : '');
+
+	/** The records forgotten on this page, by key: each is drawn as a line with Undo. */
+	let forgotten = $state<Record<string, true>>({});
+	/** The key whose Undo is on its way, and the one whose Undo was refused. */
+	let undoing = $state<string | null>(null);
+	let refused = $state<string | null>(null);
+	let list = $state<HTMLElement>();
+	/** The Undo that takes focus once the sheet that forgot it has closed. */
+	let focusUndo: string | null = null;
+
+	/** The sheet's Forget went through: the row is a line, and the sheet closes. */
+	function forgot(item: KnowsItem) {
+		const key = keyOf(item);
+		forgotten[key] = true;
+		focusUndo = key;
+		open = false;
+	}
+
+	/** The sheet has closed: focus goes to the Undo of what it forgot (its row is gone). */
+	function sheetClosed() {
+		const key = focusUndo;
+		focusUndo = null;
+		const undo = key ? at('undo', key) : null;
+		// Again on the next frames while WebKit refuses it, as the sheet's own return does.
+		if (undo)
+			returnFocus(undo, () => !document.activeElement || document.activeElement === document.body);
+	}
+
+	/** A row's control by its key: the row's button, or its line's Undo. */
+	const at = (kind: 'row' | 'undo', key: string) =>
+		list?.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(key)}"]`);
+
+	/** Undo posts `?/remember`; only the action's own success brings the row back. */
+	const undo = (item: KnowsItem): SubmitFunction => {
+		const key = keyOf(item);
+		return ({ cancel }) => {
+			// One Undo at a time: a second press while one is on its way sends nothing.
+			if (undoing) return cancel();
+			undoing = key;
+			refused = null;
+			return async ({ result }) => {
+				undoing = null;
+				if (result.type === 'success') {
+					delete forgotten[key];
+					await tick();
+					at('row', key)?.focus();
+				} else if (result.type === 'redirect') await applyAction(result);
+				else refused = key;
+			};
+		};
+	};
 
 	// Client only, and apart from .then(): Vite moves `import(…).then(…)` whole into its preloader,
 	// whose own failures would skip the handlers (as ThreadList's sheets explain).
@@ -134,15 +202,38 @@
 				<p class="lead">From your profile and training, never from old conversations.</p>
 			</header>
 			{#if items.length > 0}
-				<ol class="knows">
+				<ol class="knows" bind:this={list}>
 					<!-- Keyed by place: two things can read the same. -->
 					{#each items as item, i (i)}
 						<li data-testid="knows-row" data-kind={item.key}>
-							{#if item.link}
+							{#if item.forget && forgotten[keyOf(item)]}
+								<div class="line" data-testid="forgotten">
+									<span class="words">{item.title}, forgotten</span>
+									<form method="post" action="?/remember" use:enhance={undo(item)}>
+										<input type="hidden" name="type" value={item.forget.type} />
+										<input type="hidden" name="id" value={item.forget.id} />
+										<button
+											type="submit"
+											class="text-link undo"
+											aria-busy={undoing === keyOf(item)}
+											data-undo={keyOf(item)}
+											data-testid="forgotten-undo"
+										>
+											Undo
+										</button>
+									</form>
+								</div>
+								{#if refused === keyOf(item)}
+									<p class="error" role="alert" data-testid="remember-failed">
+										That didn’t go through. Nothing has changed.
+									</p>
+								{/if}
+							{:else if item.link || item.forget}
 								<button
 									type="button"
 									class="row interactive"
 									aria-haspopup="dialog"
+									data-row={keyOf(item) || undefined}
 									onpointerdown={warm}
 									onclick={() => show(item)}
 								>
@@ -172,7 +263,7 @@
 		{/if}
 	</div>
 </div>
-{#if Sheet && picked}<Sheet bind:open item={picked} />{/if}
+{#if Sheet && picked}<Sheet bind:open item={picked} onforgot={forgot} onclosed={sheetClosed} />{/if}
 
 <style>
 	.sections {
@@ -294,6 +385,49 @@
 
 	.plain .from {
 		display: block;
+	}
+
+	/* A forgotten row: one line, its words in tertiary and Undo at the end (Paper's just-archived
+	   line). The hairline is the row's. */
+	.line {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3-5);
+		min-height: 3.75rem;
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	li:last-child > .line {
+		border-bottom-color: transparent;
+	}
+
+	.line .words {
+		font: var(--type-row);
+		color: var(--color-text-tertiary);
+	}
+
+	/* Undo: 15/22, in the text colour, underlined, a 44 px target. */
+	.undo {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: var(--type-secondary);
+		color: var(--color-text);
+		cursor: pointer;
+	}
+
+	.undo:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
+	}
+
+	.error {
+		padding-bottom: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 
 	.chevron {
