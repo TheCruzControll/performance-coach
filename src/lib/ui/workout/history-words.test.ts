@@ -216,6 +216,15 @@ describe('deviceSessionWords', () => {
 			load: '100 kg'
 		});
 	});
+
+	it('reads an added weight as the history’s rows do when its opener knew the exercise', () => {
+		const { id: _id, workoutId: _w, setIndex: _s, performedAt: _p, isSkipped: _k, ...logged } = SET;
+		const previous = { date: '2026-11-02', sets: [{ ...logged, weight: 10 }] };
+		expect(deviceSessionWords(previous).load).toBe('10 kg');
+		expect(deviceSessionWords(previous, { measure: 'reps', loadType: 'bodyweight' }).load).toBe(
+			'+10 kg'
+		);
+	});
 });
 
 const BENCH = '00000000-0000-4000-8000-0000000000b1';

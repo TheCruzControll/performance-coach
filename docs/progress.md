@@ -286,9 +286,14 @@ and updates milestones.md.
   12.3 KB of CSS, precache 289 files and 1,099.1 KB before PR 804, explain 12.5 ms median, 14.8 ms
   p95). `exercise-history.serial` (the rows, the loading rows, a gone exercise, no sets, Show older
   failing, the 480 px dialog's rows), `coach-exercise-sheet.serial`, `exercise-trends-link.serial`,
-  `design-workout.e2e`, `journey-strength.serial` and `season-story` changed. The precache is not
-  measured here: the two modules compile to about 0.9 KB less than before, so it should fall; CI's
-  `pnpm budgets` is to prove it, with the e2e run.
+  `design-workout.e2e`, `journey-strength.serial` and `season-story` changed. Review fixes: a page
+  holds 20 sets, so the session its last set belongs to may go on in the next; it is left out of the
+  rows until Show older brings it in whole (`settledSessions`), instead of being summarised from
+  part of its sets. Focus the pressed Try again or Show older held returns to the sheet when it
+  goes; the workout's opener passes the exercise's measure and load type, so offline its device
+  session reads '+10 kg' as the online row does. CI's `pnpm budgets` (run 47658192035) measured the
+  precache at 287 files and 1,078.5 KB decoded (456.1 KB gzip), 1.1 KB under main's 1,079.6 KB, and
+  the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

@@ -641,7 +641,13 @@
 		focusTapped(event);
 		prefetchHistory();
 		const fallback = previousFor(view, current.position);
-		viewing = { exerciseId: current.exerciseId, name: nameOf(current.exerciseId), fallback };
+		const known = view.exercises[current.exerciseId];
+		viewing = {
+			exerciseId: current.exerciseId,
+			name: nameOf(current.exerciseId),
+			fallback,
+			exercise: known && { measure: known.measure, loadType: known.loadType }
+		};
 	}
 
 	// All exercises, from the × menu.

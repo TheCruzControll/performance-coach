@@ -6,6 +6,8 @@
   the device) from an exercise source in a coach answer.
   - A lead with its best estimated max ('Best estimated max 123.5 kg'), then one row a session,
     newest first: its day, its sets ('4 × 5') and its heaviest load, a page at a time (Show older).
+    A page is 20 sets, so while one follows, the session the last set belongs to may go on there:
+    it waits for Show older rather than be summed from part of its sets.
     A row is not a link: from the workout it must not leave the workout. Every set stays on that
     session's History page, and the rep maxes on the exercise's Progress page.
   - Each state is one line and at most one thing to do. Offline it asks nothing: it shows the
@@ -24,7 +26,7 @@
 <script lang="ts">
 	import {
 		fetchExerciseHistory,
-		sessionsOf,
+		settledSessions,
 		type ExerciseHistory,
 		type HistoryRequest,
 		type HistorySet
@@ -34,7 +36,7 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import {
 		bestWords,
 		deviceSessionWords,
@@ -60,6 +62,7 @@
 	let sets = $state.raw<HistorySet[]>([]);
 	let older = $state<'idle' | 'loading' | 'failed'>('idle');
 	let olderButton = $state<HTMLButtonElement | null>(null);
+	let content = $state<HTMLDivElement | null>(null);
 	/** Each load's own number: an answer for an earlier request or page is dropped. */
 	let ask = 0;
 
@@ -75,8 +78,26 @@
 		untrack(() => void load());
 	});
 
+	/**
+	 * A control that holds focus goes as its state changes (Try again as the load starts, Show older
+	 * with the last page). Read before it goes: once what it started has settled, focus left on the
+	 * page's body returns to the sheet, the target BottomSheet itself focuses on opening. Focus the
+	 * owner has put anywhere else stays there.
+	 */
+	function keepFocus() {
+		const had = document.activeElement;
+		return async () => {
+			await tick();
+			const lost = had instanceof HTMLElement && had !== document.body && !had.isConnected;
+			if (lost && document.activeElement === document.body) {
+				content?.closest<HTMLElement>('.sheet')?.focus({ preventScroll: true });
+			}
+		};
+	}
+
 	async function load() {
 		const asked = ++ask;
+		const settled = keepFocus();
 		status = 'loading';
 		older = 'idle';
 		const found = await fetchExerciseHistory(shown!.exerciseId);
@@ -86,11 +107,13 @@
 			sets = found.history.sets;
 		}
 		status = found.state;
+		await settled();
 	}
 
 	async function showOlder() {
 		if (!history || history.next === null || older === 'loading') return;
 		const asked = ++ask;
+		const settled = keepFocus();
 		older = 'loading';
 		const found = await fetchExerciseHistory(shown!.exerciseId, { before: history.next });
 		if (asked !== ask) return;
@@ -98,6 +121,7 @@
 		history = { ...history, next: found.history.next };
 		sets = [...sets, ...found.history.sets];
 		older = 'idle';
+		await settled();
 	}
 
 	/** Try again takes the focus to Show older first: its failure line goes as the try starts. */
@@ -106,7 +130,11 @@
 		void showOlder();
 	}
 
-	const sessions = $derived(sessionsOf(sets));
+	/**
+	 * The sessions loaded whole: while a page follows, the one the last set belongs to may go on
+	 * there, and is left out until Show older brings it in (settledSessions).
+	 */
+	const sessions = $derived(settledSessions(sets, history !== null && history.next !== null));
 	/** A session is keyed by its workout: `sessionsOf` makes one session of each. */
 	const rows = $derived(
 		sessions.map((session) => ({
@@ -116,7 +144,7 @@
 	);
 	const best = $derived(history?.records.bestE1rm && bestWords(history.records.bestE1rm));
 	const fallback = $derived(shown?.fallback ?? null);
-	const device = $derived(fallback && deviceSessionWords(fallback));
+	const device = $derived(fallback && deviceSessionWords(fallback, shown?.exercise));
 	const offline = $derived(offlineWords(shown));
 	const question = $derived(shown?.name === undefined ? null : ASK_QUESTIONS.exercise(shown.name));
 </script>
@@ -128,7 +156,7 @@
 	{onclose}
 	data-testid="exercise-history-sheet"
 >
-	<div class="body" data-state={status}>
+	<div class="body" data-state={status} bind:this={content}>
 		{#if status === 'loading'}
 			<p class="visually-hidden" role="status">Loading history…</p>
 			<ul class="sessions" role="list" aria-busy="true" data-testid="exercise-history-loading">
@@ -313,7 +341,6 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-		border-radius: var(--radius-sm);
 		border-bottom: 1px solid var(--color-hairline);
 		background: none;
 		font: var(--type-row);

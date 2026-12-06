@@ -251,6 +251,7 @@ test.describe('with two synced workouts of back squat', () => {
 		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
 		const error = sheet(page).getByTestId('exercise-history-error');
 		await expect(error).toContainText('Couldn’t load this history');
+		await expect(error.getByRole('alert')).toHaveText('Couldn’t load this history.');
 		await captureScreen(page, testInfo, 'exercise-history-error');
 		await auditThemes(page, 'error');
 
@@ -347,13 +348,51 @@ test.describe('with the exercise gone, or with no sets yet', () => {
 	});
 });
 
+test.describe('offline with no session on the device', () => {
+	test('opened with a name it says the device holds no earlier sets, in one line with Try again, which recovers online', async ({
+		page,
+		context
+	}) => {
+		const workout = squatWorkout(Date.now() - DAY, [[100, 5, 8]]);
+		await sync(page, workout.mutations);
+		await gotoHydrated(page, `${HISTORY}/${workout.workoutId}`);
+		const open = page.getByTestId('workout-detail').getByTestId('exercise-history-open');
+		// Once online, so the sheet's module is loaded when the connection goes (History passes no
+		// session of the device's).
+		await open.click();
+		await expect(sessions(page)).toHaveCount(1);
+		await sheet(page).getByRole('button', { name: 'Close' }).click();
+		await expect(sheet(page)).toBeHidden();
+
+		await context.setOffline(true);
+		await open.click();
+		const note = sheet(page).getByTestId('exercise-history-offline');
+		await expect(note.locator('p')).toHaveText(
+			'You’re offline. This device holds no earlier sets of this exercise.'
+		);
+		const retry = note.getByTestId('exercise-history-retry');
+		await expect(retry).toHaveText('Try again');
+		await expect(retry).toBeVisible();
+		expect(await retry.evaluate((el) => el.tagName)).toBe('BUTTON');
+		await expect(sessions(page)).toHaveCount(0);
+		await auditThemes(page, 'offline, no session');
+
+		await context.setOffline(false);
+		await retry.click();
+		await expect(sessions(page)).toHaveCount(1);
+		await expect(note).toHaveCount(0);
+		await expect(sheet(page).locator('.sheet')).toBeFocused();
+	});
+});
+
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
 	test('opened from the History detail it is a dialog over the split view; it pages by keyboard, with hover and focus states', async ({
 		page
 	}, testInfo) => {
-		// Six sessions of four sets: a first page of 20 sets, and Show older for the rest.
+		// Six sessions of four sets: a first page of 20 sets (five sessions, the fifth held back as it
+		// may go on), and Show older for the rest.
 		const now = Date.now();
 		const all = Array.from({ length: 6 }, (_, n) =>
 			squatWorkout(now - (n + 1) * DAY, [
@@ -386,7 +425,9 @@ test.describe('on a desktop window', () => {
 		await page.keyboard.press('Enter');
 		const dialog = page.getByRole('dialog', { name: all[0]!.name });
 		await expect(dialog).toBeVisible();
-		await expect(sessions(page)).toHaveCount(5); // 20 sets: five sessions of four
+		// 20 sets are five sessions of four, and the fifth may continue on the next page: it waits.
+		await expect(sessions(page)).toHaveCount(4);
+		for (const row of await sessions(page).all()) await expect(row).toContainText('4 × 5');
 		await expect(page.getByTestId('workout-row').first()).toBeAttached();
 		const box = await sheet(page).locator('.sheet').boundingBox();
 		expect(box!.width, 'a dialog, never a stretched phone sheet').toBeLessThanOrEqual(512);
@@ -420,6 +461,8 @@ test.describe('on a desktop window', () => {
 		await expect(sessions(page)).toHaveCount(6);
 		await expect(sessions(page).nth(5)).toContainText('4 × 5');
 		await expect(more).toHaveCount(0);
+		// Show older was the focus and is gone: focus is on the sheet, not lost to the page.
+		await expect(sheet(page).locator('.sheet')).toBeFocused();
 
 		await page.keyboard.press('Escape');
 		await expect(dialog).toBeHidden();
@@ -442,7 +485,7 @@ test.describe('on a desktop window', () => {
 		);
 		await gotoHydrated(page, `${HISTORY}/${all[0]!.workoutId}`);
 		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
-		await expect(sessions(page)).toHaveCount(5);
+		await expect(sessions(page)).toHaveCount(4);
 		// Only the page after the first fails.
 		await page.route(HISTORY_API, (route) =>
 			route.request().url().includes('before=')
@@ -454,7 +497,7 @@ test.describe('on a desktop window', () => {
 		const failed = sheet(page).getByTestId('history-older-failed');
 		await expect(failed).toContainText('Couldn’t load older sessions.');
 		await expect(failed.getByRole('alert')).toHaveText('Couldn’t load older sessions.');
-		await expect(sessions(page)).toHaveCount(5);
+		await expect(sessions(page)).toHaveCount(4);
 		await expect(more, 'Show older stays, to try again').toBeVisible();
 		await auditThemes(page, 'show older failed');
 
@@ -463,5 +506,6 @@ test.describe('on a desktop window', () => {
 		await expect(sessions(page)).toHaveCount(6);
 		await expect(failed).toHaveCount(0);
 		await expect(more).toHaveCount(0);
+		await expect(sheet(page).locator('.sheet')).toBeFocused();
 	});
 });

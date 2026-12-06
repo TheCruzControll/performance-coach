@@ -57,9 +57,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   sheet is Paper's board 7 for every entry point: Paper's board 5 draws it a second way (the
   exercise's name, 'Up 10 kg in four weeks', each set's reps), which is not built, and the sheet
   drops each set's line and the Rep PRs (they are on that session's History page and the exercise's
-  Progress page). Offline, the session this device holds reads its sets without the exercise's
-  load type, so an added weight shows as '10 kg', not '+10 kg'. Three rows of `docs/decisions.md`
-  hold these. Closed by: the owner's answer, or a change to `history-words.ts` and
+  Progress page). Three rows of `docs/decisions.md` hold these. Closed by: the owner's answer, or a change to `history-words.ts` and
   `ExerciseHistorySheet.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived

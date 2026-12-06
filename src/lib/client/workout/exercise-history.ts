@@ -65,6 +65,11 @@ export interface HistoryRequest {
 	name?: string;
 	/** Shown offline: the kit's previous session or the attached one; none from History. */
 	fallback?: PreviousPerformance | null;
+	/**
+	 * How the exercise counts its sets and signs its load, when the opener knows it: it words the
+	 * `fallback` session as the history's own rows read (an added weight as '+10 kg').
+	 */
+	exercise?: Pick<ExerciseHistory['exercise'], 'measure' | 'loadType'>;
 }
 
 export type HistoryLookup =
@@ -132,4 +137,17 @@ export function sessionsOf(sets: readonly HistorySet[]): HistorySession[] {
 			sessions.set(set.workoutId, { workoutId: set.workoutId, at: set.performedAt, sets: [set] });
 	}
 	return [...sessions.values()];
+}
+
+/**
+ * The sessions whose sets have all loaded. Pages are of sets, newest first, so while there is a
+ * page after (`more`) the session holding the last set loaded may continue on it, and summarising
+ * it from part of its sets would give a wrong count and heaviest load: it is left out until its
+ * rest arrives. A lone session stays, so a history never reads as empty.
+ */
+export function settledSessions(sets: readonly HistorySet[], more: boolean): HistorySession[] {
+	const sessions = sessionsOf(sets);
+	if (!more || sessions.length < 2) return sessions;
+	const cut = sets.at(-1)!.workoutId;
+	return sessions.filter((session) => session.workoutId !== cut);
 }

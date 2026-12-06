@@ -126,9 +126,12 @@ export const sessionWords = (
 	timeZone?: string
 ) => rowWords(dayOf(session.at, timeZone), session.sets, exercise);
 
-/** The session this device holds, offline: its day and the sets the workout's kit kept. */
-export const deviceSessionWords = (previous: PreviousPerformance) =>
-	rowWords(shortDate(previous.date), previous.sets);
+/**
+ * The session this device holds, offline: its day and the sets the workout's kit kept. With the
+ * `exercise` its opener knew it is worded as the history's own rows; without, off the sets.
+ */
+export const deviceSessionWords = (previous: PreviousPerformance, exercise?: HistoryExercise) =>
+	rowWords(shortDate(previous.date), previous.sets, exercise);
 
 /**
  * Offline with no session to show, in one line. Opened with a name (History, the workout) it may
