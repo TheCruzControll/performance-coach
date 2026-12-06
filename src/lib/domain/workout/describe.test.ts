@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { describeMutation, problemText, setValues, type DescribeContext } from './describe';
+import {
+	changeRow,
+	describeMutation,
+	problemSentence,
+	problemText,
+	setValues,
+	type ChangeRow,
+	type DescribeContext
+} from './describe';
 import { createMutation, MUTATION_TYPES, type Mutation, type MutationPayloads } from './mutations';
 
 const W = '00000000-0000-4000-8000-0000000000c1';
@@ -176,5 +184,112 @@ describe('problemText', () => {
 		const stuck = { reason: 'stuck', errors: {}, message: 'The server answered 500' } as const;
 		expect(problemText(stuck, null)).toBe("Couldn't sync for a day: the server answered 500");
 		expect(problemText(stuck, 50)).toBe("Couldn't sync after 50 tries: the server answered 500");
+	});
+});
+
+describe('changeRow', () => {
+	/** Every type with its label and value, with the names known: spec 6.2's table. */
+	const ROWS = {
+		'workout.start': { label: 'Lower body & pull started', value: null },
+		'workout.update': { label: 'Notes and effort', value: null },
+		'workout.finish': { label: 'Workout finished', value: null },
+		'workout.abandon': { label: 'Workout abandoned', value: null },
+		'set.log': { label: 'Back squat, set 3', value: '100 kg × 5' },
+		'set.skip': { label: 'Back squat, set 2', value: 'Skipped' },
+		'set.edit': { label: 'Back squat, set 3', value: 'Changed to 100 kg × 4' },
+		'set.delete': { label: 'Back squat, set 3', value: 'Deleted' },
+		'exercise.skip': { label: 'Back squat', value: 'The rest skipped' },
+		'exercise.substitute': { label: 'Back squat swapped for Pull-up', value: null },
+		'exercise.dislike': { label: 'Back squat swapped for Pull-up', value: 'Disliked' },
+		'exercise.create': { label: 'Sandbag shouldering', value: 'New exercise' },
+		'pain.report': { label: 'Pain during Back squat', value: null },
+		'run.log': { label: 'Run details', value: null },
+		'run.segment': { label: 'Run segment 2', value: null },
+		'other.log': { label: 'Session details', value: null }
+	} as const satisfies Record<keyof MutationPayloads, ChangeRow>;
+
+	it.each(MUTATION_TYPES)('words %s as a label and its values', (type) => {
+		expect(changeRow(mutationOf(type), known)).toEqual(ROWS[type]);
+	});
+
+	it('covers every mutation type', () => {
+		expect(Object.keys(ROWS).sort()).toEqual([...MUTATION_TYPES].sort());
+	});
+
+	it('falls back to “an exercise” and “A set” once the names are gone', () => {
+		const label = (type: keyof MutationPayloads) => changeRow(mutationOf(type), forgotten).label;
+		expect(label('set.log')).toBe('An exercise, set 3');
+		expect(label('set.skip')).toBe('An exercise, set 2');
+		expect(label('set.edit')).toBe('A set');
+		expect(label('set.delete')).toBe('A set');
+		expect(label('exercise.skip')).toBe('An exercise');
+		expect(label('exercise.substitute')).toBe('An exercise swapped for an exercise');
+		expect(label('exercise.dislike')).toBe('An exercise swapped for an exercise');
+		expect(label('pain.report')).toBe('Pain during an exercise');
+	});
+
+	it('words a pain report naming no exercise as the session’s', () => {
+		const session = { ...PAYLOADS['pain.report'], exerciseId: null };
+		const report = createMutation('pain.report', { workoutId: W, at, payload: session });
+		expect(changeRow(report, known)).toEqual({ label: 'Pain during the session', value: null });
+	});
+
+	it('says an edit that only moved the effort by its effort', () => {
+		const effort = (rpe: number | null) =>
+			createMutation('set.edit', { workoutId: W, entityId: SET, at, payload: { ...done, rpe } });
+		expect(changeRow(effort(9), known, done).value).toBe('Effort 9');
+		expect(changeRow(effort(null), known, done).value).toBe('Effort cleared');
+		expect(changeRow(effort(6), known, { ...done, rpe: null }).value).toBe('Effort 6');
+	});
+
+	it('says what an edit changed to when more than the effort moved, or nothing moved', () => {
+		const edit = createMutation('set.edit', {
+			workoutId: W,
+			entityId: SET,
+			at,
+			payload: { ...done, reps: 4, rpe: 9 }
+		});
+		expect(changeRow(edit, known, done).value).toBe('Changed to 100 kg × 4');
+		expect(changeRow(edit, known, { ...done, reps: 4, rpe: 9 }).value).toBe(
+			'Changed to 100 kg × 4'
+		);
+		expect(changeRow(mutationOf('set.edit'), known, done).value).toBe('Changed to 100 kg × 4');
+	});
+
+	it('says what an edit changed to when no earlier change is known', () => {
+		expect(changeRow(mutationOf('set.edit'), known).value).toBe('Changed to 100 kg × 4');
+		expect(changeRow(mutationOf('set.edit'), known, null).value).toBe('Changed to 100 kg × 4');
+	});
+});
+
+describe('problemSentence', () => {
+	const refused = { reason: 'refused', message: 'A value is not valid' } as const;
+
+	it('ends a refusal’s fields with a full stop', () => {
+		expect(problemSentence({ ...refused, errors: { 'payload.weight': 'Up to 1000 kg' } }, 0)).toBe(
+			'Weight: Up to 1000 kg.'
+		);
+		expect(
+			problemSentence({ ...refused, errors: {}, message: 'Deleted on another device' }, 0)
+		).toBe('Deleted on another device.');
+	});
+
+	it('ends a stuck change’s words with a full stop, after its tries or for a day', () => {
+		const stuck = { reason: 'stuck', errors: {}, message: 'The server answered 500' } as const;
+		expect(problemSentence(stuck, 50)).toBe(
+			"Couldn't sync after 50 tries: the server answered 500."
+		);
+		expect(problemSentence(stuck, null)).toBe("Couldn't sync for a day: the server answered 500.");
+	});
+
+	it('adds no second stop to a message that ends in one, or in ! or ?', () => {
+		for (const message of ['Nothing here.', 'Not today!', 'Why not?']) {
+			expect(problemSentence({ ...refused, errors: {}, message }, 0)).toBe(message);
+		}
+	});
+
+	it('leaves problemText as it was', () => {
+		const problem = { ...refused, errors: { 'payload.weight': 'Up to 1000 kg' } };
+		expect(problemText(problem, 0)).toBe('Weight: Up to 1000 kg');
 	});
 });
