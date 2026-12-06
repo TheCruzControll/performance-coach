@@ -24,7 +24,13 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { openMore, PROGRAM_TZ, seedProgram, type SeededProgram } from './program-support';
 import { captureScreen, gotoHydrated, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { beforeStart, historyAfterDone, readOutbox, startFromOverview } from './workout-support';
+import {
+	beforeStart,
+	finishFromLeaving,
+	historyAfterDone,
+	readOutbox,
+	startFromOverview
+} from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -253,8 +259,7 @@ test('a session finished here is done on Today reached in the app, before the ba
 	// The shell never loads its bar again in this document: Today reads only what it left behind.
 	await page.evaluate(() => (window.requestIdleCallback = () => 0));
 
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	await finishFromLeaving(page);
 	await page.getByTestId('finish-sheet').getByTestId('finish-done').click();
 	await historyAfterDone(page);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();

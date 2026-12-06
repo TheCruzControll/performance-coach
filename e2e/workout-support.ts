@@ -380,12 +380,27 @@ export async function enterNumbers(
 	await expect(sheet).toBeHidden();
 }
 
-/** The × menu's sheet, opened. */
+/** The × menu's sheet (A6, Leaving), opened. */
 export async function openMenu(page: Page) {
 	await page.getByTestId('workout-menu-button').click();
 	const menu = page.getByTestId('workout-menu');
 	await expect(menu).toBeVisible();
 	return menu;
+}
+
+/**
+ * Finish from the × (v2/11b): Leaving's Finish here, then Finish workout when planned sets are
+ * still open (S9, Finish here?), then Done. A workout with every planned set logged or skipped
+ * goes to Done at once.
+ */
+export async function finishFromLeaving(page: Page) {
+	const menu = await openMenu(page);
+	await menu.getByTestId('menu-finish').click();
+	const early = menu.getByTestId('finish-early-go');
+	const done = page.getByTestId('finish-sheet');
+	await expect(early.or(done)).toBeVisible();
+	if (await early.isVisible()) await early.click();
+	await expect(done).toBeVisible();
 }
 
 /**

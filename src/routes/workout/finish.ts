@@ -40,7 +40,12 @@ import { setTally } from '#lib/domain/workout/selectors.ts';
 import { unfinishedSets } from '#lib/domain/workout/substitution.ts';
 import { kitBests, summarizeWorkout, workoutDuration } from '#lib/domain/workout/summary.ts';
 import type { BestSet, ExerciseResult, Pr, WorkoutSummary } from '#lib/domain/workout/summary.ts';
-import { FINISHED_WORDS, numberWord } from '#lib/ui/workout/set-screen-words.ts';
+import {
+	FINISHED_WORDS,
+	inSentence,
+	numberWord,
+	upperFirst
+} from '#lib/ui/workout/set-screen-words.ts';
 import { distanceText, segmentItems } from './run/run-log.ts';
 import { paceWords } from './run/run-screen.ts';
 import { metricValue } from './session/session-words.ts';
@@ -91,12 +96,10 @@ export const openSets = (view: WorkoutView): number =>
 
 /**
  * Done's open sets (v2/10g): the planned working sets neither done nor skipped, by setTally's rule
- * (warm-ups and ramps aside), so Done's sentence and its Sets fact add up to the plan.
+ * (warm-ups and ramps aside), so Done's sentence and its Sets fact add up to the plan. The one
+ * function is selectors.ts's openPlanned, which S9 reads too: the two always agree.
  */
-export function openWorkingSets(view: WorkoutView): number {
-	const { planned, done, skipped, extra } = setTally(view);
-	return Math.max(0, planned - (done - extra) - skipped);
-}
+export { openPlanned as openWorkingSets } from '#lib/domain/workout/selectors.ts';
 
 /**
  * What the summary's fields start from: what the workout carries, else the RPE a run or a session
@@ -478,34 +481,6 @@ function recordFact(pr: Pr, others: number, unit: WeightUnit): Labelled {
 				: ['Most reps yet', String(pr.value)];
 	return { label, value: `${pr.name} ${amount}${more}` };
 }
-
-/**
- * The catalogue's first words that keep their capital inside a sentence: proper adjectives, names
- * and a brand ('Romanian deadlift', 'Pallof press', 'SkiErg'), as
- * `src/lib/domain/exercises/catalogue` names them.
- */
-const PROPER_FIRST_WORDS: ReadonlySet<string> = new Set([
-	'Bulgarian',
-	'Copenhagen',
-	'Cossack',
-	'Nordic',
-	'Pallof',
-	'Romanian',
-	'Russian',
-	'SkiErg',
-	'Smith'
-]);
-
-/**
- * A name inside a sentence: 'back squat', where an initialism keeps its capitals ('RDL') and a
- * proper first word its capital ('Romanian deadlift').
- */
-const inSentence = (name: string) =>
-	/^[A-Z][a-z]/.test(name) && !PROPER_FIRST_WORDS.has(name.split(' ')[0]!)
-		? `${name[0]!.toLowerCase()}${name.slice(1)}`
-		: name;
-
-const upperFirst = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /**
  * A new best in one sentence (F2), from the set that made it (`best`, the exercise's best set):

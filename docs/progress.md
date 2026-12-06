@@ -326,6 +326,33 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the × asks to leave (`v2/11b`), the second of eleven for `v2/11`.** The strength
+  workout's top-line × is named 'Leave the workout' and opens three rows, no filled button, titled
+  'Leave lower body & pull?' (`WorkoutMenu.svelte`, `trigger="close"`): Come back to it later (a
+  link to Today), Finish here and Discard it, with 'Coming back keeps the clock and every set.
+  Today holds the way in.' under them. Finish here with planned sets open goes on to 'Finish
+  here?', a sentence of what it keeps and leaves as not done (`finishEarlyWords`, `openPlanned`,
+  both in `sheet-words.ts`) and Finish workout, which opens Done (Q8's default), with Keep going
+  under it; with none open it opens Done at once. Discard it goes on to 'Discard lower body &
+  pull?': what discarding does, then a red Discard it and Keep going as rows, Keep going focused.
+  Every opening is the first step. `MenuRow` gains `href` (a link), `danger`, `disabled` (dimmed)
+  and `busy` (`aria-busy`); `inSentence` and `upperFirst` moved from `finish.ts` into
+  `set-screen-words.ts`.
+  The More menu on the run and class pages is unchanged, and a class's Swap and Ask the coach rows
+  lead the three when its live screen is up (v2/13b). New: `workout-leave.e2e.ts` and its desktop
+  twin; `finishFromLeaving` in `workout-support.ts` replaces the `menu-finish` walks, and
+  `workout-settings.e2e.ts` gains the More menu's Settings test that v2/11a's review asked for.
+  Measured precache (CI run 47670682906, on the first head): 294 files and 1,092.6 KB decoded
+  against main's 1,089.5 KB, so **+3.1 KB, over the row's +1.5 KB per sub-row** (the menu's chunk
+  9.6 to 12.0 KB, `finish.ts`'s 11.9 to 11.7 KB; `/workout`'s 58.1 KB of JS and 8.7 KB of route
+  CSS unchanged). The fixed head measured 1,098.2 KB (run 47673059356, +3.8 KB), which leaves
+  about 1.3 KB under 1,100 KB on `ff82393b`'s 1,094.9 KB, and `v2/11d`, `v2/11f`, `v2/11h` and
+  `v2/11i` take back with their deletions. Its review found that Discard it still worked while the
+  sheet faded: every action now ignores a closed sheet, the steps go back to the first on closing
+  as well as opening, Discard it takes no touch for 300 ms after it draws (a double tap on
+  Leaving's), the step's sentence is the safe control's description, a failed discard puts the
+  focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
+  runs are CI's to prove.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
@@ -351,6 +378,26 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
+  four for `v2/12`.** The strength workout's top line says the sync status as one word of
+  tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
+  `Offline, 4 waiting · 12:40`. It is red only when the owner is needed (`1 needs attention`,
+  `Sign in to sync`, `Add a passkey to sync`). `SyncPill` gains `variant="word"` (the pill stays
+  the default, for the run and class pages' header and the resume line); `SyncStatus` passes it,
+  `Shell`'s one status snippet chooses it from `focus`, and `TopLine` draws the dot, only between
+  a word and a clock. `syncWords` takes Paper E1's words for both looks: `Saving`,
+  `Offline, N waiting` (`Offline` with none), `Can’t connect, N waiting`, `Sign in to sync` (no
+  count), `Add a passkey to sync`. The visible words are a new node on each change, inside the
+  same reserved box, so a change of words shifts nothing. Sync itself is untouched (no file under
+  `src/lib/client/workout` or the server changed). `/design` → Workout shows the word list
+  (`sync-words`) above the pill list (`sync-pills`). The signed-out word is still text until
+  `v2/12c`. The clock sheet's line (`clockLine`) keeps its own short words and reads the same
+  states. Precache, measured by the budgets job: this head 294 files and 1,091.4 KB decoded
+  (462.3 KB gzip, run 47669904078) against main 80c43cd2's 294 files and 1,089.5 KB (run
+  47666949116): +1.9 KB and no new file, against the spec's 1 KB share, so this row is 0.9 KB
+  over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
+  Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
+  the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

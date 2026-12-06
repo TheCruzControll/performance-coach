@@ -37,3 +37,9 @@ describe('TopLine’s back link', () => {
 		expect(draw({ back: () => {} })).toMatch(/<h1 class="visually-hidden">Intervals<\/h1>/);
 	});
 });
+
+describe('TopLine’s dot', () => {
+	it('is the word and the clock’s separator: a hidden ·, its two spaces kept', () => {
+		expect(draw({})).toContain('<span class="dot" aria-hidden="true"> · </span>');
+	});
+});

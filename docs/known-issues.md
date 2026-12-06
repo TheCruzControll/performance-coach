@@ -40,6 +40,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
+  `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
+  `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
+  and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
+  says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
+  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
+  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -416,6 +424,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the rest again are the clock's sheet's rows (v2/11a) while a rest runs,
   on the resting screen, a set not saved included; with auto-start off, a set starts no rest and
   the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
+- **Finish workout in Finish here? opens Done, not a finish (Q8, the default built by v2/11b).**
+  The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
+  Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
+  to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
+- **The More menu on the run and class pages still has the v1 words (v2/11b).** Finish workout,
+  Settings and Discard workout, with 'Keep it', stay buttons in a footer: only the strength
+  workout's × leaves in rows. Closes with v2/13d and v2/13f, which move those pages to the top
+  line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and
@@ -1104,6 +1120,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **The leaving sheet's Discarding step shows its busy and error states only on a start that
+  never landed (v2/11b).** Discarding an ordinary workout folds the abandon into the view at once,
+  so the workout turns empty and the menu closes before the write settles: a failed abandon write
+  shows the store's not-saved state, never A7's red line. The busy row and the line are reachable
+  only through a refused or stuck start (`store.discard`, `store.tryAgain`), which only
+  `start.test.ts` covers, at unit level; no e2e drives them from the menu. Closed by: an e2e that
+  seeds a refused start and fails the discard, or removing the two states from A7.
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
 - **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s
