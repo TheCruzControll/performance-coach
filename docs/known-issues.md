@@ -44,6 +44,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
   sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
   12.5 KB of CSS once `v2/17e` merges.
+- **A weekly review's foot has four loose ends (`v2/17c`).** A second tap on the foot's Try again
+  can land on 'Talk it over with the coach', which takes the foot's place as soon as the write-up
+  starts again. After a Refresh succeeds the control that was pressed is gone and focus falls to the
+  page (main had this too). The foot's Refresh is `busy`, not spec 6.4's `loading`, so it keeps
+  focus; a second tap posts nothing. And the offline, rate-limited and no-action notices have no
+  phone test at 393 or 320 px (the failure notice and the being-written sentence do at 320). Closed
+  by: `v2/17e`, which builds the decision foot and its focus rules.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
