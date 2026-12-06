@@ -399,6 +399,44 @@ describe('the sentence, case by case (3.3)', () => {
 				sayGoal({ verdict: 'behind', trend: 76.2, line: 77, gap: 0.8, distanceLeft: 0.8 }, hold)
 			).toBe('You are 0.8 kg below 77');
 		});
+
+		it('11: says the gap rounded up, so a gap past the tolerance never reads as within it', () => {
+			// The verdict compares at two decimals: 0.51 to 0.54 kg is off the line, and "0.5 kg" is the
+			// tolerance itself, which the sentence would otherwise read as on it.
+			const off = (gap: number, trend = 77 + gap) =>
+				sayGoal({ verdict: 'behind', trend, line: 77, gap, distanceLeft: gap }, hold);
+			expect(off(0.51)).toBe('You are 0.6 kg above 77');
+			expect(off(0.52)).toBe('You are 0.6 kg above 77');
+			expect(off(0.54)).toBe('You are 0.6 kg above 77');
+			expect(off(0.52, 76.48)).toBe('You are 0.6 kg below 77');
+			// A gap that is exactly a tenth stays it, float noise and all.
+			expect(off(0.6)).toBe('You are 0.6 kg above 77');
+			expect(off(0.7, 77.7)).toBe('You are 0.7 kg above 77');
+			expect(off(0.8)).toBe('You are 0.8 kg above 77');
+			// A pound owner's tolerance is a pound.
+			expect(
+				sayGoal(
+					{ verdict: 'behind', trend: 78.01, line: 77, gap: 1.01, distanceLeft: 1.01 },
+					hold,
+					{ unit: 'lb' }
+				)
+			).toBe('You are 1.1 lb above 77');
+		});
+	});
+
+	describe('reached is the domain’s rule', () => {
+		it('says a goal 0.04 short reached, as the coach and the weekly review do', () => {
+			expect(sayGoal({ distanceLeft: 0.04, daysLeft: 21, trend: 77.04, line: 78 })).toBe(
+				'You reached 77, three weeks early'
+			);
+			// 0.05 rounds to 0.1: not reached, and it is not "0.0 kg short" either.
+			expect(
+				sayGoal(
+					{ distanceLeft: 0.05, daysLeft: 0, verdict: 'behind', trend: 77.05, line: 77 },
+					{ targetOn: '2026-11-01' }
+				)
+			).toBe('Your goal day has passed, 0.1 kg short of 77');
+		});
 	});
 
 	describe('a goal on course', () => {

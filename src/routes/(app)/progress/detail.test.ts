@@ -21,9 +21,17 @@ import { PROGRESS_VIEWS } from './params.ts';
 import type { HomeData, ProgressScreen } from './screen.ts';
 
 describe('which pages exist', () => {
-	it.each(PROGRESS_VIEWS)('%s has How it’s worked out', (view) => {
+	const WITH_HOW = PROGRESS_VIEWS.filter((view) => view !== 'weight');
+
+	it.each(WITH_HOW)('%s has How it’s worked out', (view) => {
 		expect(DETAILS[view]).toContain('how');
 		expect(detailId(view, 'how')).toBe('how');
+	});
+
+	it('gives Body weight no page: its How is drawn on its screen (v2/18), so its address is a 404', () => {
+		expect(PROGRESS_VIEWS).toContain('weight');
+		expect(DETAILS.weight).toEqual([]);
+		expect(detailId('weight', 'how')).toBeNull();
 	});
 
 	it('is a 404 for anything else: an unknown detail, another case, an inherited key, a later sub-row’s', () => {
@@ -118,6 +126,11 @@ describe('what /progress sends, and what a page draws', () => {
 		);
 		// The screen itself is not changed: the detail route draws its How.
 		expect(screen.how).toBe(how);
+	});
+
+	it('keeps How on a view with no page of its own (Body weight), whose screen draws it', () => {
+		const weight = { ...screen, view: 'weight' } satisfies ProgressScreen;
+		expect(summaryOf(weight).how).toBe(how);
 	});
 
 	it('sends the home as its list and the summary of its screen', () => {

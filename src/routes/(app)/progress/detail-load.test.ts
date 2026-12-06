@@ -130,14 +130,21 @@ describe('the detail route’s load', () => {
 		});
 	});
 
-	it.each(PROGRESS_VIEWS)('answers every view’s How: %s', async (view) => {
-		loadProgress.mockResolvedValue(
-			view === 'overview'
-				? { failed: false, view, period: '12w', home: HOME, today: '2026-12-05' }
-				: { failed: false, view, period: '12w', screen: SCREEN, today: '2026-12-05' }
-		);
-		await expect(load(eventAt(view, 'how').event)).resolves.toMatchObject({ view, failed: false });
-	});
+	// Body weight's How is on its screen, not a page: its address is a 404 (below).
+	it.each(PROGRESS_VIEWS.filter((view) => view !== 'weight'))(
+		'answers every view’s How: %s',
+		async (view) => {
+			loadProgress.mockResolvedValue(
+				view === 'overview'
+					? { failed: false, view, period: '12w', home: HOME, today: '2026-12-05' }
+					: { failed: false, view, period: '12w', screen: SCREEN, today: '2026-12-05' }
+			);
+			await expect(load(eventAt(view, 'how').event)).resolves.toMatchObject({
+				view,
+				failed: false
+			});
+		}
+	);
 
 	it.each([
 		['nothing', 'how'],
@@ -148,7 +155,9 @@ describe('the detail route’s load', () => {
 		['strength', 'How'],
 		['strength', 'constructor'],
 		['strength', 'numbers'],
-		['running', 'muscle-groups']
+		['running', 'muscle-groups'],
+		// Body weight draws its How on its screen (v2/18): it has no page.
+		['weight', 'how']
 	])('is a 404 for /progress/%s/%s, before any read', async (view, detail) => {
 		await expect(load(eventAt(view, detail).event)).rejects.toMatchObject({ status: 404 });
 		expect(loadProgress).not.toHaveBeenCalled();
@@ -174,7 +183,7 @@ describe('the detail route’s load', () => {
 			env.testRoutes = true;
 			loadProgress.mockClear();
 			await load(eventAt('strength', 'how', '', cookie).event);
-			expect(Object.keys(loadProgress.mock.calls[0]![3] as object).length, cookie).toBe(4);
+			expect(Object.keys(loadProgress.mock.calls[0]![3] as object).length, cookie).toBe(5);
 			env.testRoutes = false;
 		}
 		env.testRoutes = true;

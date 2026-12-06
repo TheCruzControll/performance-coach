@@ -1,8 +1,8 @@
 /**
- * The days What the coach knows shows, in the app's date format ('Tue 10 Nov', as Train and
- * Progress write them), with the year only when it is not the year of the snapshot. A record's
- * day is a calendar day (`YYYY-MM-DD`), never an instant: no time zone, no clock and no Intl, so
- * the sheet's chunk stays small.
+ * The days What the coach knows shows (in each item's `from`, knows.ts), in the app's date format
+ * ('Tue 10 Nov', as Train and Progress write them), with the year only when it is not the year of
+ * the snapshot. A record's day is a calendar day (`YYYY-MM-DD`), never an instant: no time zone,
+ * no clock and no Intl.
  */
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

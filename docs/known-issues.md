@@ -62,6 +62,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
   time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
   each default confirmed when the row's last sub-row merges.
+- **A run's header pill can still reset its stopwatch until the run page takes focus mode
+  (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
+  the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
+  header pill, whose paused sheet has it, stays until `v2/13d`; nothing reads the kept time before
+  then. Closed by: `v2/13d` putting the run on the top line's clock.
+- **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
+  `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
+  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
+  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
+  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
+  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
@@ -246,10 +257,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
   rate in its final week, nor once the trend has reached its target (`goalStatus` in
   `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,
-  to a loss goal's owner already under the target, "needs +0.3 kg/week". Neither change bumped
-  `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`), though docs/architecture.md asks for
-  a bump with any definition change, so a review stored before them keeps those words until a new
-  fact makes it stale. Found fixing S9. Closes when `ANALYTICS_VERSION` is bumped in its own change.
+  to a loss goal's owner already under the target, "needs +0.3 kg/week". Since `v2/18c` a maintain
+  goal's gap is said rounded up (`roundUp`), where the review said it to the nearest tenth (a gap
+  of 0.52 kg read "0.5 kg behind", and reads "0.6 kg behind"), and a trend 0.03 kg short of a
+  target reads "target reached". None of these bumped `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`),
+  though docs/architecture.md asks for a bump with any definition change, so a review stored
+  before them keeps those words until a new fact makes it stale. Found fixing S9. Owner question:
+  bump it in its own change? PR 675 (draft, held for the owner) is that bump, and a bump marks every
+  stored review stale, M3's included. Closes when `ANALYTICS_VERSION` is bumped in its own change.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
@@ -283,9 +298,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Ten files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, ArchivedSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -370,8 +385,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `KnowsSheet.svelte:68`, `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/20,
-  v2/11's A2).
+  `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
@@ -567,8 +581,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
   screen says so, or the sheets are precached.
-- **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
-  opens from Coach (`v2/20`). Found building `v2/21a`.
 - **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
   where the design draws 28; text still scrolls in view in the strips beside and under the pill;
   and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
@@ -608,6 +620,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
+  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
+  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+  'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
+  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
+  default.
+- **What the coach knows is placed as Profile's other screens are, not as the spec draws it
+  (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
+  desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
+  column's measure). Profile's split is centred at its own measure (`--content-profile`), so as
+  shipped the list starts at 240.5 px in a 1440 px window, and every Profile screen's title is
+  40 px down. This one matches About this app's, so a move between them keeps the list and the
+  title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
+  the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
+- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
+  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
+  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
+  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
+  owner's answer for link-less trends.
+- **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
+  in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
+  (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,
+  or something reads it.
 - **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
   today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
   `v2/20f`.
@@ -840,18 +875,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   and the 'so far' outline follow it). Past bars take `--chart-muted`, 3.7:1 dark and 3.1:1 light
   on the canvas, not Paper's `#55555C` at 2.7:1 (Q13). Closes when the owner confirms both, or
   asks for others (docs/decisions.md, 2026-12-05).
-- **Progress's Body weight row is not on the home (`v2/14c`, item G).** Spec 10.3 asks the home to
-  read `getWeightView` beside the overview and show Body weight as a row. v2/14c leaves the read
-  out, to add no read to the home in this row, so the row is still owed. The read is windowed to
-  the period (`weightStats` takes the period's weigh-ins only), so when it is wired a weigh-in older
-  than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
-  The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
-  the read either. Closes when the home reads it, by `v2/18` at the latest.
-- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
-  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
-  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
-  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
-  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
@@ -986,9 +1009,9 @@ Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2
 `e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
 `knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
 fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
-the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
-S8 by the change that has the results stage restate the starting load of each lift it moves
-(`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
+the entry and its marker in the change that fixes it. Closed: S1 by v2/18c (Progress's Body weight
+view), S4 by #670, S5 by #668, S7 by #669, S8 by the change that has the results stage restate the
+starting load of each lift it moves (`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
 the block starts at, and S3 by the change that has the weekly review's running rule judge each run
 in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
 short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
@@ -1002,16 +1025,6 @@ across its start on as one block (`kept` in `src/lib/domain/programming/periodis
 stored under the block's lineage from its first Monday (`src/lib/server/services/programs/replan.ts`),
 so the plan lists the block once, Today counts all its weeks and its cycle review reads it whole.
 
-- **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
-  nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
-  Progress's views are Strength, Running, Muay Thai, Training load, Consistency and Recovery,
-  under its home (v2/14f): no Weight view, and no trend, rate or target line anywhere on a
-  screen. PRD §3 (physical goals: body weight, weight targets) and §10 (easy to see whether the
-  owner is improving). The Weight view's actions exist on `/progress`
-  (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
-  ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
-  two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
-  Closes when Progress shows the trend against its target.
 - **S2. No screen records recovery notes (sleep, soreness, energy).** `recordRecoveryNote`
   (`src/lib/server/services/training/log.ts`) is called only by test fixtures
   (`src/lib/server/test-support/analytics-fixtures/dashboards.ts`); no route or component writes
@@ -1151,6 +1164,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `progress.serial` checks the home's period switch and a view picked from the list for layout
   shift, but not a period switch made on a view beside the list. Closes when that test measures it.
 
+- **A plain chart's ends stand 26 px (phone) and 28 px (desk) below its plot, not Paper's 10 and 12.**
+  `ChartFrame`'s `.frame` is a grid with `gap: var(--space-4)` and `.frame.plain` does not reset it,
+  so the 16 px gap adds to the ends' own `margin-top` (`.ends`, and `ProgressScreen`'s split rule).
+  Every plain chart on Progress has it since `v2/14`, Body weight's among them (`v2/18c` left it
+  out of its `expectGaps`, which measure the other gaps of its spec). Closes when its own row sets
+  the plain frame's gap to 0 (keeping the twin table's spacing) and `progress.serial` and
+  `progress-weight.serial` add 'plot to ends' (10 on a phone, 12 at a desk) to their `expectGaps`.
 - **The coach's weigh-in Undo card has no e2e test.** The mock provider has no script that logs a
   weigh-in, so no e2e turn can reach the card. Integration tests cover the event, the Undo answers
   and the card on reload (tests/integration/coach/weight-log.test.ts and screen-load.test.ts); the

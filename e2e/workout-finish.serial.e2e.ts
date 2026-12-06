@@ -345,6 +345,7 @@ test.describe('finishing a workout', () => {
 		await expect(header.getByTestId('stopwatch')).toHaveCount(0);
 		await expect(menuButton(page)).toHaveCount(0);
 		await expect(header.getByTestId('keep-going')).toHaveText(/Workout/);
+		await expect(page).toHaveTitle('Done · Workout · Performance Coach');
 		await captureScreen(page, testInfo, 'workout-done-plain');
 		await audit(page, 'Done, plain');
 
@@ -354,12 +355,16 @@ test.describe('finishing a workout', () => {
 		await expect(finish).toBeVisible();
 		await expect(finish).toBeFocused();
 		await expect(menuButton(page)).toBeVisible();
+		// Svelte never puts a <title> back: the Shell does, so the workout keeps its own.
+		await expect(page).toHaveTitle('Workout · Performance Coach');
 		// And the way back: the same.
 		await finish.click();
 		await expect(sheet(page)).toBeVisible();
+		await expect(page).toHaveTitle('Done · Workout · Performance Coach');
 		await header.getByTestId('keep-going').click();
 		await expect(sheet(page)).toHaveCount(0);
 		await expect(finish).toBeFocused();
+		await expect(page).toHaveTitle('Workout · Performance Coach');
 		expect(await queuedFinishes(page)).toEqual([]);
 	});
 

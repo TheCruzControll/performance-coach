@@ -11,13 +11,19 @@
  */
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import type { Direction, GoalStatus, MilestoneState } from '#lib/domain/analytics/weight-goal.ts';
+import {
+	isReached,
+	roundUp,
+	type Direction,
+	type JudgedGoalStatus,
+	type MilestoneState
+} from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { cleanFloat, NBSP, type WeightUnit } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekday-info.ts';
 import { countWords, dayMonth, MINUS, monthOf, viewEmptyPeriod } from './progress-words.ts';
 
-/** The view's name, as VIEW_LABEL names it from v2/18c (params.ts). */
+/** The view's name: params.ts's VIEW_LABEL.weight, the same word. */
 export const WEIGHT_LABEL = 'Body weight';
 
 /** A year is said for a day in another year that is more than this many days from today. */
@@ -114,12 +120,12 @@ export const WEIGHT_NEW = {
 	lead: 'Weigh in a few mornings a week, before you eat. After a week I can show you a trend.'
 } as const;
 
-/** The goal as the sentence reads it; its verdict is a verdict (a `no_data` goal is no goal here). */
+/** The goal as the sentence reads it; its status is judged (a `no_data` or `stale` goal is no goal here). */
 export interface GoalFacts {
 	direction: Direction;
 	targetWeight: number;
 	targetOn: IsoDate;
-	status: Exclude<GoalStatus, { verdict: 'no_data' }>;
+	status: JudgedGoalStatus;
 }
 
 /** A point of the chart, as the sentence's own two numbers: the day it is the trend of. */
@@ -141,7 +147,7 @@ export interface StatementFacts {
 	trend: number | null;
 	/** The chart's first and last points; null with fewer than two. */
 	line: { first: LinePoint; last: LinePoint } | null;
-	/** The active goal with a verdict; null without one, or when its verdict is `no_data`. */
+	/** The active goal with a verdict; null without one, or when its status is `no_data` or `stale`. */
 	goal: GoalFacts | null;
 }
 
@@ -170,10 +176,9 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 	const s = g.status;
 	const target = targetText(g.targetWeight);
 	const by = monthWords(g.targetOn, today);
-	// Reached is what the words can say: a distance that rounds to 0.0 is reached (a loss or gain
-	// 0.03 short would otherwise read "0.0 kg short of 77"), as the weekly review reads it.
-	const reached = g.direction !== 'maintain' && cleanFloat(s.distanceLeft, 1) === 0;
-	if (reached) {
+	// Reached is the domain's rule (isReached: a distance that rounds to 0.0), the one the coach's
+	// tool and the weekly review read too, so a loss or gain 0.03 short never reads "0.0 kg short".
+	if (isReached(g.direction, s.distanceLeft)) {
 		if (s.daysLeft >= 7) {
 			const weeks = Math.floor(s.daysLeft / 7); // 5
 			return `You reached ${target}, ${countWords(weeks)} ${weeks === 1 ? 'week' : 'weeks'} early`;
@@ -190,7 +195,9 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 		return `Your goal day has passed, ${bodyWeightText(s.distanceLeft, unit)} short of ${target}`; // 9
 	if (g.direction === 'maintain') {
 		if (s.verdict === 'on_track') return `You are holding at ${target}, as planned`; // 10
-		return `You are ${bodyWeightText(s.gap, unit)} ${s.trend > s.line ? 'above' : 'below'} ${target}`; // 11
+		// The gap is said rounded up: the verdict compares it at two decimals, so 0.52 kg is off the
+		// line and must not read "0.5 kg" (the tolerance) beside it.
+		return `You are ${bodyWeightText(roundUp(s.gap), unit)} ${s.trend > s.line ? 'above' : 'below'} ${target}`; // 11
 	}
 	const verb = g.direction === 'loss' ? 'losing' : 'gaining';
 	const moving = movesTheGoalsWay(s.actualRate, g.direction);

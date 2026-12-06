@@ -23,6 +23,14 @@
   another view drawn by this same screen). The chart is keyed by the view, so it carries no
   view's state (a crosshair) to the next. The screen is the summary /progress is sent (ScreenSummary,
   detail.ts): everything but How, which the link opens on its page.
+
+  Body weight (v2/18) draws its own rows: `body` stands in for a view's rows and Look closer. The
+  weight screen is always footed (a phone's window holds the screen's height, so what stands at
+  the foot is at its foot): its foot is empty, the room Paper draws, until the one button comes
+  with v2/18d (a `foot` snippet drawn after How, within the page's 62 KB). Body weight has no How
+  page (detail.ts DETAILS gives it none, so /progress/weight/how is a 404): its How stays on the
+  screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
+  say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -32,7 +40,7 @@
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import { detailHref } from './detail.ts';
+	import { detailHref, detailId } from './detail.ts';
 	import FigureRows from './FigureRows.svelte';
 	import type { ScreenSummary, Twin } from './screen.ts';
 
@@ -42,9 +50,26 @@
 		period: Period;
 		/** The list beside the finding: the views and Look back (ProgressList). */
 		list?: Snippet;
+		/** A view's own rows, drawn in place of its rows and Look closer (Body weight). */
+		body?: Snippet;
 	}
 
-	let { screen, period, list }: Props = $props();
+	let { screen, period, list, body }: Props = $props();
+
+	/** The view's How is a page of its own (detail.ts); Body weight's is not, and stays here. */
+	const hasPage = $derived(detailId(screen.view, 'how') !== null);
+
+	/** How, for a view with no page of its own, when it has something to say; else null. */
+	const inlineHow = $derived.by(() => {
+		const how = screen.how;
+		if (hasPage || !how) return null;
+		const worth =
+			how.method.length > 0 ||
+			how.lines.length > 0 ||
+			how.figures.length > 0 ||
+			how.twins.length > 0;
+		return worth ? how : null;
+	});
 </script>
 
 <!-- Keyed by position: the lists are the server's and never reorder, and a repeated word in them
@@ -111,10 +136,10 @@
 	</section>
 {/snippet}
 
-<!-- How it's worked out: one quiet link to its page, which keeps the period. -->
-<!-- Body weight's screen (v2/18) has no How page: it is not one of DETAILS' views. -->
+<!-- How it's worked out: one quiet link to its page, which keeps the period. Body weight's screen
+     (v2/18) has no How page (DETAILS gives it none): its How is a disclosure here. -->
 {#snippet how()}
-	{#if screen.view !== 'weight'}
+	{#if hasPage}
 		<div class="how" class:home={screen.view === 'overview'}>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail.ts (detailHref) -->
 			<a class="how-row" href={detailHref(screen.view, 'how', period)} data-testid="how-worked-out"
@@ -122,6 +147,27 @@
 			>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
+	{:else if inlineHow}
+		{#key screen.view}
+			<details class="how" data-testid="how-worked-out">
+				<summary class="how-row">How it’s worked out</summary>
+				<div class="how-body">
+					<dl class="method">
+						{#each inlineHow.method as item, i (i)}
+							<div class="item" data-testid={item.testid}>
+								<dt>{item.term}</dt>
+								<dd>{item.text}</dd>
+							</div>
+						{/each}
+					</dl>
+					{@render lines(inlineHow.lines)}
+					{#if inlineHow.figures.length > 0}
+						<FigureRows rows={inlineHow.figures} data-testid="how-figures" />
+					{/if}
+					{@render twins(inlineHow.twins)}
+				</div>
+			</details>
+		{/key}
 	{/if}
 {/snippet}
 
@@ -139,54 +185,71 @@
 	{@render list?.()}
 	{@render how()}
 {:else}
-	<div class="screen" data-state={screen.state?.kind} data-testid="progress-view">
+	<div
+		class="screen"
+		class:footed={!!screen.weight}
+		data-state={screen.state?.kind}
+		data-testid="progress-view"
+	>
 		{@render finding()}
 		{#if screen.state}{@render state(screen.state)}{/if}
 
-		{#if screen.rows.length > 0}
-			<div
-				class="rows"
-				class:charted={!!screen.chart && !screen.state}
-				data-testid={screen.rowsTestid}
-			>
-				<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+		{#if body}
+			<div class="body" class:charted={!!screen.chart && !screen.state}>
+				{@render body()}
 			</div>
-		{/if}
+		{:else}
+			{#if screen.rows.length > 0}
+				<div
+					class="rows"
+					class:charted={!!screen.chart && !screen.state}
+					data-testid={screen.rowsTestid}
+				>
+					<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+				</div>
+			{/if}
 
-		{#if screen.more}
-			<section
-				class="look-closer"
-				aria-labelledby="progress-look-closer-heading"
-				data-testid="progress-look-closer"
-			>
-				<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
-				{#each screen.more.closers as closer (closer.key)}
-					<details class="closer" data-testid="closer-{closer.key}">
-						<summary class="closer-row">
-							<span class="title">{closer.title}</span>
-							{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
-							<Icon name="chevron-right" size={14} class="chevron" />
-						</summary>
-						<div class="closer-body" data-testid={closer.testid}>
-							{#if closer.rows.length > 0}
-								<FigureRows rows={closer.rows} wide={closer.wide} />
-							{/if}
-							{@render lines(closer.lines)}
-							{#if closer.links.length > 0}
-								<div>
-									{#each closer.links as link, i (i)}
-										<ListRow title={link.title} href={link.href} data-testid={link.testid} />
-									{/each}
-								</div>
-							{/if}
-							{@render twins(closer.twins)}
-						</div>
-					</details>
-				{/each}
-			</section>
+			{#if screen.more}
+				<section
+					class="look-closer"
+					aria-labelledby="progress-look-closer-heading"
+					data-testid="progress-look-closer"
+				>
+					<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
+					{#each screen.more.closers as closer (closer.key)}
+						<details class="closer" data-testid="closer-{closer.key}">
+							<summary class="closer-row">
+								<span class="title">{closer.title}</span>
+								{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
+								<Icon name="chevron-right" size={14} class="chevron" />
+							</summary>
+							<div class="closer-body" data-testid={closer.testid}>
+								{#if closer.rows.length > 0}
+									<FigureRows rows={closer.rows} wide={closer.wide} />
+								{/if}
+								{@render lines(closer.lines)}
+								{#if closer.links.length > 0}
+									<div>
+										{#each closer.links as link, i (i)}
+											<ListRow title={link.title} href={link.href} data-testid={link.testid} />
+										{/each}
+									</div>
+								{/if}
+								{@render twins(closer.twins)}
+							</div>
+						</details>
+					{/each}
+				</section>
+			{/if}
 		{/if}
 
 		{@render how()}
+
+		<!-- The weight screen keeps its foot's room (40 above and below) until its one button is there
+		     (v2/18d), so nothing yet stands where Paper draws it. -->
+		{#if screen.weight}
+			<div class="foot" data-testid="progress-foot"></div>
+		{/if}
 	</div>
 {/if}
 
@@ -242,6 +305,48 @@
 
 	.rows {
 		padding-top: var(--space-8);
+	}
+
+	/* A view's own rows (Body weight): 28 under the chart's ends, Paper's list, not the views' 32. */
+	.body {
+		padding-top: var(--space-7);
+		min-width: 0;
+	}
+
+	/*
+	 * A screen with a foot fills the window above the tab bar (the page sets its height), so the
+	 * foot stands at the bottom of it; nothing is fixed or sticky. Nothing yet stands at the foot
+	 * as Paper draws it: the sentence, its lead 12 under it, and the button 40 under that.
+	 */
+	.screen.footed {
+		display: flex;
+		flex-direction: column;
+		flex: 1 0 auto;
+	}
+
+	.footed .how {
+		padding-bottom: 0;
+	}
+
+	.foot {
+		margin-top: auto;
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-10);
+	}
+
+	/* Well down the phone's window (W5, spec 3.8); at a desk the sentence stays at the column's top. */
+	@media (width < 64rem) {
+		.footed[data-state='new'] .statement {
+			margin-top: auto;
+		}
+	}
+
+	.footed[data-state='new'] .state {
+		padding-top: var(--space-3);
+	}
+
+	.footed[data-state='new'] .foot {
+		margin-top: 0;
 	}
 
 	.look-closer {
@@ -341,6 +446,37 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* Body weight's How, a disclosure (v2/18 3.7): what it holds is HowPage's, in this screen's words. */
+	.how-body {
+		display: grid;
+		gap: var(--space-7);
+		padding-top: var(--space-5);
+	}
+
+	.method {
+		display: grid;
+		gap: var(--space-4);
+		margin: 0;
+	}
+
+	.item {
+		display: grid;
+		gap: var(--space-1-5);
+	}
+
+	dt {
+		font: var(--type-row);
+		font-weight: 600;
+		line-height: 1.4118; /* 24, no token */
+		color: var(--color-text);
+	}
+
+	dd {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
 	@media (hover: hover) and (pointer: fine) {
 		.how-row:hover {
 			color: var(--color-text-secondary);
@@ -406,8 +542,15 @@
 			margin-bottom: var(--space-7);
 		}
 
-		:global([data-layout='split']) .rows.charted {
+		:global([data-layout='split']) .rows.charted,
+		:global([data-layout='split']) .body.charted {
 			padding-top: 0;
+		}
+
+		/* 40 under How's summary (Paper 13); the button's own width comes with the button (v2/18d). */
+		:global([data-layout='split']) .foot {
+			margin-top: 0;
+			padding-bottom: var(--space-11);
 		}
 
 		:global(.progress:not([data-layout='split'])) [data-state='new'] .statement {

@@ -17,7 +17,10 @@ import {
 } from './params.ts';
 import type { HomeData, HomeSummary, ProgressScreen, ScreenSummary } from './screen.ts';
 
-/** The details each view has. Every view has How; the rest are the later sub-rows'. */
+/**
+ * The details each view has. Every view has How but Body weight, whose How is drawn on its screen
+ * (v2/18 3.7); the rest are the later sub-rows'.
+ */
 export const DETAILS = {
 	overview: ['how'],
 	strength: ['how'],
@@ -25,7 +28,9 @@ export const DETAILS = {
 	'muay-thai': ['how'],
 	load: ['how'],
 	consistency: ['how'],
-	recovery: ['how']
+	recovery: ['how'],
+	// Body weight (v2/18) keeps its How on the screen (ProgressScreen): no page, so a 404 here.
+	weight: []
 } as const satisfies Record<ProgressView, readonly string[]>;
 
 export type Detail = (typeof DETAILS)[ProgressView][number];
@@ -97,9 +102,11 @@ export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
 /**
  * What /progress sends of a screen (D2): everything but what has a page of its own, so its page
  * data and the precached leaf stay small. `how` is the first; the numbers and each closer's body
- * follow in v2/15b and v2/15c.
+ * follow in v2/15b and v2/15c. A view with no How page (Body weight) keeps its `how`, which its
+ * screen draws as a disclosure.
  */
 export function summaryOf(screen: ProgressScreen): ScreenSummary {
+	if (detailId(screen.view, 'how') === null) return screen;
 	const { how: _how, ...summary } = screen;
 	return summary;
 }

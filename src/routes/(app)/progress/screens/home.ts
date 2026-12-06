@@ -29,6 +29,7 @@ import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { PERIOD_WORDS, progressQuery, type ProgressView } from '../params.ts';
 import * as words from '../progress-words.ts';
+import { bodyWeightText } from '../weight-words.ts';
 import type {
 	FigureNote,
 	FigureRow,
@@ -494,7 +495,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const unit = units.weight;
 		const latest = weight.latest;
 		const trendNow = weight.trend ?? latest.weight;
-		const value = words.weightText(trendNow, unit);
+		// A body weight is one decimal wherever it shows (weight-words.ts, v2/18 Q14): '80.0 kg'.
+		const value = bodyWeightText(trendNow, unit);
 		const stale = daysBetween(latest.day, today) > STALE_DAYS;
 		let change: string | null = null;
 		let name = `Body weight, ${value}`;
@@ -504,24 +506,27 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		} else if (
 			weight.change !== null &&
 			weight.change !== 0 &&
-			/[1-9]/.test(words.weightText(weight.change, unit))
+			/[1-9]/.test(bodyWeightText(weight.change, unit))
 		) {
 			const up = weight.change > 0;
-			const size = words.weightText(Math.abs(weight.change), unit);
+			const size = bodyWeightText(Math.abs(weight.change), unit);
 			change = `${up ? '+' : words.MINUS}${words.bare(size)}`;
 			name = `Body weight, ${value}, ${up ? 'up' : 'down'} ${size} in these weeks`;
 		}
-		views.push(
-			row({
-				key: 'body-weight',
-				name: 'Body weight',
-				value,
-				change,
-				label: name,
-				href: null,
-				dataValue: trendNow
-			})
-		);
+		const bodyWeight = row({
+			// The view's own id, so a desk's list marks it as the page shown (FigureRows' `current`).
+			key: 'weight',
+			name: 'Body weight',
+			value,
+			change,
+			label: name,
+			href: progressHref('weight', period),
+			dataValue: trendNow
+		});
+		views.push(bodyWeight);
+		// In a state the list's views are not drawn (D18): the row stays with the state's own, so an
+		// owner who only weighs in can still reach their weight (v2/14 D13).
+		if (state) state.rows = [...state.rows, bodyWeight];
 	}
 	if (kpi('sessions').series.some((p) => (p.value ?? 0) > 0)) {
 		const value = trainedWeek;

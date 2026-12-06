@@ -1938,8 +1938,9 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
   archived threads, Unarchive.
-- `coach-memory-panel.serial.e2e.ts`: 'What the coach knows'; a dislike persists into a new
-  conversation through structured memory, not chat.
+- `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
+  into a new conversation through structured memory, not chat; each row's sheet, Back by where it
+  was opened from, the failed statement, Profile's split and the sheet's dialog at a desk.
 - `coach-usage.serial.e2e.ts`, `coach-exercise-sheet.serial.e2e.ts`, `coach-entry.serial.e2e.ts`
   (Ask the coach from a workout and a history sheet), `coach-support.serial.e2e.ts`.
 - `coach-degrade.serial.e2e.ts`: with the coach failing, unavailable and not launched, a whole
@@ -2054,7 +2055,9 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   coach inbox.
 - The Progress views: `progress.serial`, `progress-strength`, `progress-running`,
   `progress-general` (Muay Thai, Training load, Consistency and Recovery, v2/14f),
-  `progress-exercise` and `exercise-trends-link`. The figures are checked against the SQL oracles
+  `progress-weight` (Body weight, v2/18c: the sentence and the line for a steady, empty, first-week,
+  stale and behind weight, read against words the spec writes out), `progress-exercise` and
+  `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open, and on
   each view's How it's worked out page (v2/15a). A figure under How is read by following the
   view's link to `/progress/{view}/how` (`gotoHow`, in each spec), and by going back after (a

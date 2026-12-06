@@ -33,8 +33,8 @@ import type { TrendResult } from '../../analytics/trend.ts';
 import type { SeriesPoint } from '../../analytics/types.ts';
 import { dailyTrend, trendOn } from '../../analytics/weight.ts';
 import type { WeighIn } from '../../analytics/weight.ts';
-import { goalStatus } from '../../analytics/weight-goal.ts';
-import type { GoalStatus, Milestone, WeightGoal } from '../../analytics/weight-goal.ts';
+import { directionOf, goalStatus, isReached, roundUp } from '../../analytics/weight-goal.ts';
+import type { JudgedGoalStatus, Milestone, WeightGoal } from '../../analytics/weight-goal.ts';
 import { ANALYTICS_VERSION } from '../../analytics/version.ts';
 import * as workload from '../../analytics/workload.ts';
 import type { LoggedSession, RecoveryEntry } from '../../analytics/workload.ts';
@@ -291,9 +291,6 @@ function adherenceWords(a: WeekAdherence, logged: number, onPlan: string | undef
 	return `${a.completed} of ${plural(a.planned, 'session')} done · ${onPlan ?? 'nothing due'}`;
 }
 
-/** A goal status with a verdict, so with its figures. */
-type Judged = Exclude<GoalStatus, { verdict: 'no_data' }>;
-
 /**
  * The 'goals' finding (PR 10): the trend on the reviewed Sunday and its change since the Sunday
  * before, judged against the goal on that Sunday (goalStatus). A goal that starts after the week is
@@ -330,25 +327,31 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 	 * What the target takes: the rate a week it needs, or in its final week or once reached (no rate
 	 * then) its date and the distance left, or 'reached'; nothing once its day has passed.
 	 */
-	const toTarget = (s: Judged) => {
+	const toTarget = (s: JudgedGoalStatus) => {
 		if (s.requiredRate !== null) return ` · needs ${signed(s.requiredRate)}/week`;
 		if (passed) return '';
 		// The date, not a count of days: the review is stored and read on later days.
 		const due = `target on ${new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${goal!.targetOn}T00:00:00Z`)).replace(',', '')}`;
-		const left = weight(s.distanceLeft);
-		// Reached carries no date: the day can be months off, and a date beside it reads as when.
-		return left === weight(0) ? ' · target reached' : ` · ${due}, ${left} to go`;
+		// Reached carries no date: the day can be months off, and a date beside it reads as when. What
+		// reached means is the domain's (isReached), the screen's and the coach's too.
+		return isReached(directionOf(goal!), s.distanceLeft)
+			? ' · target reached'
+			: ` · ${due}, ${weight(s.distanceLeft)} to go`;
 	};
+	// A maintain goal's gap is said rounded up, as on the screen: 0.52 is 0.6, never the tolerance.
+	const gapWords = (gap: number) =>
+		weight(goal && directionOf(goal) === 'maintain' ? roundUp(gap) : gap);
 	let call: Call;
-	if (stale) call = ['not_enough_data', 'No weigh-in in the last 7 days'];
+	if (stale || status?.verdict === 'stale')
+		call = ['not_enough_data', 'No weigh-in in the last 7 days'];
 	else if (onSunday === null) call = ['not_enough_data', 'No weigh-ins yet'];
 	else if (status === null) call = ['neutral', `${moved} · no goal set`];
 	else if (status.verdict === 'no_data')
 		call = ['not_enough_data', 'No weigh-in near the start of the goal'];
 	else if (status.verdict === 'on_track') call = ['good', `${moved} · on track`];
 	else if (status.verdict === 'ahead')
-		call = ['good', `${weight(status.gap)} ahead${toTarget(status)}`];
-	else call = ['watch', `${weight(status.gap)} behind${toTarget(status)}`];
+		call = ['good', `${gapWords(status.gap)} ahead${toTarget(status)}`];
+	else call = ['watch', `${gapWords(status.gap)} behind${toTarget(status)}`];
 	// The summary names the weight by its verdict; on track says so beside the change.
 	const summary =
 		status?.verdict === 'on_track'

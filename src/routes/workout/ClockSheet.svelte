@@ -8,10 +8,12 @@
     (ActiveWorkout.strength; Add an exercise fetches its picker on a first touch);
   - Pause the clock, or Resume the clock and Reset the clock to 0:00 once it is paused: the acts a
     tap on the clock used to write (stopwatchTap, timers.ts: one this device never started starts
-    at the workout's start first), written through the page's store, now or once it opens;
+    at the workout's start first), written through the page's store, now or once it opens; a
+    run's clock has no Reset (its kept time reads the stopwatch from its start, v2/13);
   - while a rest is held (the resting screen's, or one behind the logger's 'Not saved on this
     device'): Pause or Resume the rest, which an over rest has none of, and Start the rest again
-    (v2/10b); a stale rest the device still holds (another device logged a newer set) gets none;
+    (v2/10b), worded 'the recovery' on a run; a stale rest the device still holds (another device
+    logged a newer set) gets none;
   - Rest and sounds, which loads the settings (SettingsSheet.svelte, on a first touch) and opens
     them over this sheet, so closing them comes back to this row.
   Lives in the menu's chunk (WorkoutMenu.svelte re-exports it), so the first render carries none of
@@ -32,7 +34,7 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import { clock } from '#lib/ui/workout/clock.ts';
 	import MenuRow from './MenuRow.svelte';
-	import { clockLine } from './sheet-words.ts';
+	import { clockLine, restRowWords } from './sheet-words.ts';
 	import type SettingsSheet from './SettingsSheet.svelte';
 
 	interface Props {
@@ -55,6 +57,13 @@
 		view.device.stopwatch.startedAt === null ? startStopwatch(started) : view.device.stopwatch
 	);
 	const paused = $derived(stopwatch.runningSince === null);
+	/** A run's rest is its recovery (v2/13). */
+	const rest = $derived(restRowWords(view.workout.kind));
+	/**
+	 * A run's kept time is its stopwatch less what is logged (run-screen.ts keptSeconds), which a
+	 * reset to 0:00 would zero until the run passes what was logged: a run's clock has no Reset.
+	 */
+	const run = $derived(view.workout.kind === 'run');
 
 	// The time ticks while the sheet is open, as the top line's clock does.
 	let now = $state(Date.now());
@@ -147,7 +156,7 @@
 			onclick={() => tap(paused ? 'stopwatch.resume' : 'stopwatch.pause')}
 			data-testid="clock-pause">{paused ? 'Resume the clock' : 'Pause the clock'}</MenuRow
 		>
-		{#if paused}
+		{#if paused && !run}
 			<MenuRow onclick={() => tap('stopwatch.reset')} data-testid="clock-reset"
 				>Reset the clock to 0:00</MenuRow
 			>
@@ -156,12 +165,11 @@
 			{#if !restDone(held, Date.now())}
 				<MenuRow
 					onclick={() => restTap(held.pausedAt === null ? 'rest.pause' : 'rest.resume')}
-					data-testid="menu-rest-pause"
-					>{held.pausedAt === null ? 'Pause the rest' : 'Resume the rest'}</MenuRow
+					data-testid="menu-rest-pause">{held.pausedAt === null ? rest.pause : rest.resume}</MenuRow
 				>
 			{/if}
 			<MenuRow onclick={() => restTap('rest.reset')} data-testid="menu-rest-reset"
-				>Start the rest again</MenuRow
+				>{rest.again}</MenuRow
 			>
 		{/if}
 		<MenuRow
