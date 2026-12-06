@@ -1,10 +1,18 @@
+import { error } from '@sveltejs/kit';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
 import type { Component, Snippet } from 'svelte';
 import type { PageLoad } from './$types';
 import type { CycleReviewData } from './cycle-data';
 import type { ReviewRow, WeeklyReviewData } from './load';
-import { importBody, servedBody, SERVED_IN_PLACE, type BodyProps } from './review-body';
+import {
+	importBody,
+	importParts,
+	servedBody,
+	SERVED_IN_PLACE,
+	type BodyProps,
+	type PartsView
+} from './review-body';
 
 /**
  * Each review kind's view as a string-literal relative import, awaited on the server and in the
@@ -34,23 +42,53 @@ type View = Component<{
 let hydrating =
 	browser && location.pathname.startsWith(resolve('/(app)/progress/reviews/[[key]]', {}));
 
-export const load: PageLoad = async ({ data }) => {
+/** What the page shows when it is not a part. */
+const WHOLE = { part: null, Parts: null } as const;
+
+export const load: PageLoad = async ({ data, url }) => {
 	const kept = hydrating;
 	hydrating = false;
-	if (data.failed || !data.selected) {
-		return { ...data, View: null, Body: undefined, body: undefined, served: undefined };
+	const part = url.searchParams.get('part');
+	if (data.failed) {
+		return { ...data, ...WHOLE, View: null, Body: undefined, body: undefined, served: undefined };
+	}
+	if (!data.selected) {
+		// A part on the list is a part of nothing.
+		if (part !== null) error(404, 'Not found');
+		return { ...data, ...WHOLE, View: null, Body: undefined, body: undefined, served: undefined };
 	}
 	const { selected } = data;
+	if (part !== null) {
+		// Only the parts the review has (a block's come with v2/17f); the server load does not run
+		// again to move between a review and its parts, as it reads nothing of the query.
+		if (selected.kind !== 'weekly' || !selected.parts.some((p) => p.id === part))
+			error(404, 'Not found');
+		// The part's code, awaited as the view is, only for a part; a failure is the page's to say
+		// (it stays on the review's way back, with Try again), never the (app) error boundary's.
+		const Parts = await importParts().catch((failed: unknown): PartsView | null => {
+			if (!browser) throw failed;
+			return null;
+		});
+		return {
+			...data,
+			part,
+			Parts,
+			View: null,
+			Body: undefined,
+			body: undefined,
+			served: undefined
+		};
+	}
 	const view = async () => (await VIEWS[selected.kind]()).default as unknown as View;
 	if (!browser) {
 		const View = await view();
 		const served = await servedBody({ review: selected });
-		return { ...data, View, Body: undefined, body: undefined, served };
+		return { ...data, ...WHOLE, View, Body: undefined, body: undefined, served };
 	}
 	// Started with the view's own import. A failed import is the view's to show (Retry).
 	const body = importBody(selected.kind);
 	body.catch(() => {});
 	const View = await view();
-	if (kept) return { ...data, View, Body: undefined, body, served: SERVED_IN_PLACE };
-	return { ...data, View, Body: await body, body: undefined, served: undefined };
+	if (kept) return { ...data, ...WHOLE, View, Body: undefined, body, served: SERVED_IN_PLACE };
+	return { ...data, ...WHOLE, View, Body: await body, body: undefined, served: undefined };
 };

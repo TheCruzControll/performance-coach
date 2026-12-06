@@ -32,14 +32,27 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
   e2e spec fakes its answer. Until `v2/17f` a block's review in the pane is M6's, with a
-  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's above the counts and
-  M6's below them until `v2/17d` and `v2/17e`. A load writes at
+  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's and v2/17d's, with
+  M6's next week's card below its facts until `v2/17e`. A load writes at
   most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
   Sunday after the last session) the load writes this week's review and the block's, and last week,
   if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/17d's defaults the owner has not confirmed shape a weekly review's pages (spec Q6, Q7).** No
+  chart is drawn on a weekly review: the diverging RPE bars and the hard-sets range bars are gone,
+  and their numbers are a table under 'See the numbers' on the section's page (Q6, where the old
+  review drew the charts). Each line of the week in detail opens its section's page (Q7, where
+  Paper's lines lead nowhere). A baseline week's Trends line says 'Baseline established' so its note
+  has a page, where spec 4.5 leaves the line out when there is no trend. Closed by: the owner's
+  answers, or each default confirmed when `v2/17` merges its last sub-row.
+- **The block review still draws what the weekly review no longer does (`v2/17d`).** `CycleBody`
+  keeps `ReviewSections` and `ChartBlock`, with the disclosures and the line charts, and `sections.ts`
+  keeps the chart data and heights both read, until `v2/17f` turns the block's sections into pages;
+  nothing in the weekly review draws a chart any more. The gallery has no shot of the week in
+  detail. Closed by: `v2/17f`, which deletes the two components and the unused fields, and adds
+  the gallery's `weekly-review-detail`.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -1349,9 +1362,9 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   (`src/routes/(app)/progress/reviews/[[key]]/next-week-actions.svelte.ts`). Closes when the review
   names the proposal that replaced its stale one, or the card reads that one.
 
-- **The weekly review's body-weight finding is not on the review page.** The page draws only the
-  sections in `SECTION_IDS` (`src/routes/(app)/progress/reviews/[[key]]/sections.ts`), so `goals` is
-  stored and read by the coach but not shown. Closes when the page draws it.
+- **The weekly review's body-weight finding is not on the review page.** The week's pages are only
+  the sections in `SECTION_IDS` (`src/routes/(app)/progress/reviews/[[key]]/sections.ts`; `Parts.svelte`
+  since v2/17d), so `goals` is stored and read by the coach but not a part. Closes when a page draws it.
 
 - **An edited weigh-in older than the review's eight weeks does not make the review stale.** The
   Sunday trend runs over every weigh-in, but the digest covers the window's weigh-ins and the goal,

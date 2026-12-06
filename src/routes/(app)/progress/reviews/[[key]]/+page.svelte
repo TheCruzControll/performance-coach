@@ -12,6 +12,10 @@
     readable column.
   - The review itself (the pane): a weekly review is v2/17c's statement, reading and facts; a block
     review is still M6's until v2/17f, with a temporary 'All reviews' link back on a phone.
+  - A part of a weekly review (`?part=`, v2/17d): the same route, read in +page.ts, which loads the
+    parts' code (Parts) for it, so moving between a review and its parts never runs the server load.
+    The page's first heading takes the focus on arriving, and the window scrolls to the top. If the
+    parts' code fails to load, the page says so with the way back and Try again.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -21,6 +25,7 @@
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ReviewList from './ReviewList.svelte';
 	import type { ReviewRow } from './load';
+	import { reviewHref } from './review-links';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -30,6 +35,14 @@
 	/** The list beside the review at a desk; an empty list stands alone, in one column. */
 	const split = $derived(ready !== null && !ready.empty);
 	let retrying = $state(false);
+	/** Each screen its own title (spec v2/17 4.9): a part's is its name, then the review's. */
+	const documentTitle = $derived.by(() => {
+		if (selected?.kind === 'weekly' && data.part !== null) {
+			const name = selected.parts.find((p) => p.id === data.part)?.title;
+			if (name) return `${name} · ${selected.title} · Performance Coach`;
+		}
+		return `${selected ? `${selected.title} · Reviews` : 'Reviews'} · Performance Coach`;
+	});
 
 	/**
 	 * Try again keeps the focus: the button stays enabled while it works (busy, not loading), so a
@@ -51,11 +64,20 @@
 		document.getElementById(listHidden ? 'review-title' : 'reviews-title')?.focus();
 	}
 
-	// On a phone the list is hidden once a review opens (its column has no box): focus moves to
-	// the review's title, at the top. On a desktop window the list keeps focus and scroll.
+	// On arriving at a part, or back at its review from one, at every width: the page's first
+	// heading takes the focus and the window scrolls to the top. Otherwise, on a phone the list is
+	// hidden once a review opens (its column has no box): focus moves to the review's title, at the
+	// top. On a desktop window the list keeps focus and scroll.
 	let list = $state<HTMLElement>();
-	afterNavigate(({ type }) => {
-		if (type === 'enter' || !selected || !list || list.getClientRects().length > 0) return;
+	afterNavigate(({ type, from }) => {
+		if (type === 'enter' || !selected) return;
+		const fromPart = from?.url.searchParams.has('part') && from.url.pathname === location.pathname;
+		if (data.part !== null || fromPart) {
+			window.scrollTo(0, 0);
+			document.getElementById(data.part !== null ? 'part-title' : 'review-title')?.focus();
+			return;
+		}
+		if (!list || list.getClientRects().length > 0) return;
 		window.scrollTo(0, 0);
 		document.getElementById('review-title')?.focus();
 	});
@@ -66,7 +88,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{selected ? `${selected.title} · Reviews` : 'Reviews'} · Performance Coach</title>
+	<title>{documentTitle}</title>
 </svelte:head>
 
 <div
@@ -122,7 +144,26 @@
 		</section>
 
 		<div class="pane">
-			{#if selected && data.View}
+			{#if selected?.kind === 'weekly' && data.part !== null}
+				{#if data.Parts}
+					<data.Parts review={selected} part={data.part} />
+				{:else}
+					<!-- The parts' code did not load: the way back, and one red line with Try again. -->
+					<section class="part-failed" data-testid="review-part-error">
+						<div class="top">
+							<a class="back-link" href={reviewHref(selected.key)} data-testid="part-back">
+								<Icon name="chevron-left" size={16} />Review
+							</a>
+						</div>
+						<p role="alert">
+							Couldn’t open this. Check your connection, then try again.
+							<button type="button" class="text-link" data-strong onclick={() => location.reload()}
+								>Try again</button
+							>
+						</p>
+					</section>
+				{/if}
+			{:else if selected && data.View}
 				<!-- A weekly review has its own way back (its top line); a block's follows v2/17f. -->
 				{#if selected.kind === 'cycle'}
 					<a
@@ -209,6 +250,40 @@
 
 	.to-list {
 		display: none;
+	}
+
+	.part-failed .top {
+		display: flex;
+		align-items: center;
+		min-height: var(--touch-target);
+	}
+
+	.part-failed .back-link {
+		margin-top: 0;
+	}
+
+	.part-failed p {
+		margin: 0;
+		padding-top: var(--space-4);
+		font: var(--type-body);
+		color: var(--color-danger);
+	}
+
+	/* A 44 px hit area through ::after, as Button variant="link". */
+	.part-failed .text-link {
+		position: relative;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+	}
+
+	.part-failed .text-link::after {
+		content: '';
+		position: absolute;
+		inset: -0.75rem -0.5rem;
 	}
 
 	/* The two states stand at the foot of the screen, one readable column. */

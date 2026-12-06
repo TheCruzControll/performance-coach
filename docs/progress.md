@@ -214,6 +214,22 @@ and updates milestones.md.
   card carries its own buttons, so Refresh is the strong link at the line's end while it is open).
   A weekly review has its own way back, so the temporary 'All reviews' link stays for a block only.
   The e2e specs, the budgets and the axe runs are CI's to prove.
+- **Instrument v2 the week in detail, and each section as a page (`v2/17d`), the fourth of eight for
+  `v2/17`.** A weekly review's facts gain a row, 'The week in detail', to `?part=detail`: the week's
+  days and a line for each section it has (Sessions, Trends, Effort, Hard sets, Running, Muay Thai,
+  Recovery, Clashes, Records), each with its value ('Bench press felt harder', '2 classes, 1 hard')
+  and each a link to its own page. A section's page says its statement, what its verdict adds, each
+  item with its figures, and the chart's numbers as a table under 'See the numbers'; no chart is
+  drawn. Sessions is planned, completed, skipped and missed as rows; Trends a row for each trend and
+  its method under 'How it's worked out'. The pages are one route (`?part=`), read in `+page.ts`, so
+  moving between a review and its pages sends no request for the server load; an unknown part, a
+  part the review has not, or one on the list is the 404 page; each page has its own title and takes
+  the focus on its heading. `Parts.svelte` loads only for a part (from `review-body.ts`), and if its
+  code fails to load the page says so with the way back and Try again. The weekly review's counts,
+  trends and sections are gone from the review itself, and `ReviewBody` is next week's card alone.
+  The block review keeps its sections and charts until `v2/17f`, so `ReviewSections` and
+  `ChartBlock` stay. Nothing stored changes. The e2e specs, the budgets and the axe runs are CI's
+  to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

@@ -118,13 +118,27 @@ async function storedReview(week: string) {
 	return row!;
 }
 
-/** Planned against completed and adherence on the screen equal the oracle and the snapshot. */
-async function expectFigures(page: Page, seeded: SeededReview) {
+/**
+ * Adherence on the review (the page it is on), then planned against completed on its Sessions page
+ * and the trends on its Trends page, equal the oracle and the snapshot. `open` visits a part's
+ * address (hydrated, or as the server sent it).
+ */
+async function expectFigures(
+	page: Page,
+	seeded: SeededReview,
+	open: (path: string) => Promise<unknown>
+) {
 	const week = weekOf(seeded);
 	const [oracle] = await adherence(week, addDays(week, 6), seeded.today);
 	const stored = await storedReview(week);
 	expect(oracle, 'the week plans sessions').toBeDefined();
 	await expect(page.getByTestId('review-summary')).toHaveText(stored.summary);
+	const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
+	expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
+	expect(pct, 'adherence: the snapshot').toBeCloseTo(stored.snapshot.adherence.pct!, 1);
+
+	// Planned, completed, skipped and missed are the Sessions page's rows.
+	await open(`${LIST}/w-${week}?part=sessions`);
 	for (const [label, value] of [
 		['planned', oracle!.planned],
 		['completed', oracle!.completed],
@@ -136,11 +150,9 @@ async function expectFigures(page: Page, seeded: SeededReview) {
 			String(value)
 		);
 	}
-	const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
-	expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
-	expect(pct, 'adherence: the snapshot').toBeCloseTo(stored.snapshot.adherence.pct!, 1);
 
-	// Every trend the review stored, in its words.
+	// Every trend the review stored, in its words, on the Trends page.
+	await open(`${LIST}/w-${week}?part=trends`);
 	const trends = stored.snapshot.brief.findings.filter(
 		(f) => f.section === 'verdicts' && f.metricId !== null
 	);
@@ -270,8 +282,8 @@ test.describe('week-complete', () => {
 		page
 	}) => {
 		await gotoHydrated(page, `${LIST}/w-${weekOf(seeded)}`);
-		await expectFigures(page, seeded);
 		await expect(page.getByTestId('review-write-up')).toBeAttached();
+		await expectFigures(page, seeded, (path) => gotoHydrated(page, path));
 	});
 
 	test.describe('without JavaScript', () => {
@@ -279,7 +291,7 @@ test.describe('week-complete', () => {
 
 		test('the server renders the summary, the figures and the verdict words', async ({ page }) => {
 			await page.goto(`${LIST}/w-${weekOf(seeded)}`);
-			await expectFigures(page, seeded);
+			await expectFigures(page, seeded, (path) => page.goto(path));
 		});
 	});
 

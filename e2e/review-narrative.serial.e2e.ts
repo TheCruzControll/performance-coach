@@ -136,6 +136,8 @@ test.describe('a weekly review', () => {
 			oracle!.completed,
 			oracle!.planned
 		]);
+		// The counts are the Sessions page's (spec v2/17 9.3); opening it asks the coach for nothing.
+		await gotoHydrated(page, `${url}?part=sessions`);
 		await expect(page.getByTestId('review-count-completed')).toHaveAttribute(
 			'data-value',
 			String(oracle!.completed)
@@ -275,7 +277,8 @@ test.describe('a weekly review', () => {
 			await expect(notice).toContainText('The numbers are here');
 			await expect(page.getByTestId('write-up-retry')).toHaveCount(0);
 			await expect(page.getByTestId('review-statement')).toBeVisible();
-			await expect(page.getByTestId('review-count-completed')).toBeVisible();
+			await expect(page.getByTestId('review-adherence')).toBeVisible();
+			await expect(page.getByTestId('review-detail-row')).toBeVisible();
 			expect(await runs()).toHaveLength(before);
 			expect(await narrative('weekly')).toBeNull();
 		});

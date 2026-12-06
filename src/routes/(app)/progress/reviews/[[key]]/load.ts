@@ -77,10 +77,17 @@ import {
 	sessionsValue,
 	recordsValue,
 	toRead,
+	trendWord,
+	weekSpan,
 	weekTitle,
+	weeklyDetailLines,
+	weeklyParts,
 	weeklyStatement,
 	writingWords,
+	type DetailLine,
+	type PartWords,
 	type SessionCounts,
+	type TrendWord,
 	type WritingSubject
 } from './review-words.ts';
 import { reviewSections, type SectionView } from './sections.ts';
@@ -147,6 +154,8 @@ export interface TrendView {
 	id: string;
 	label: string;
 	verdict: TileVerdict;
+	/** The word its row on the Trends page carries (review-words.ts trendWord). */
+	word: TrendWord;
 	/** The stored verdict's words ('Trending up, improving'). */
 	words: string;
 	/** The change over the weeks read, in plain words ('Up 5 kg so far'); null when none was measured. */
@@ -164,6 +173,8 @@ export interface WeeklyReviewData {
 	title: string;
 	/** 'Mon 2 Nov – Sun 8 Nov'. */
 	dates: string;
+	/** 'Monday 9 to Sunday 15 November' (review-words.ts weekSpan): the detail page's subline. */
+	span: string;
 	summary: string;
 	/** Written before M6: only the summary is shown. */
 	legacy: boolean;
@@ -205,6 +216,13 @@ export interface WeeklyReviewData {
 	narration?: Narration;
 	/** Next week's card; null for a review written before M6. */
 	nextWeek: NextWeekView | null;
+	/** The week in detail's lines (D1), each opening its part; none for a review written before M6. */
+	detail: DetailLine[];
+	/**
+	 * Every page of the review, the detail first (`?part=`): what +page.ts allows (any other is the
+	 * 404 page) and what each says (review-words.ts weeklyParts).
+	 */
+	parts: PartWords[];
 }
 
 /** One change the owner can take, change or leave out. */
@@ -656,11 +674,13 @@ export function weeklyReviewData(
 		if (f.metricId === null) return [];
 		const metric = METRICS[f.metricId];
 		const change = f.figures[0];
+		const verdict = findingVerdict(f);
 		return [
 			{
 				id: f.id,
 				label: f.label,
-				verdict: findingVerdict(f),
+				verdict,
+				word: trendWord({ verdict }),
 				words: f.verdict.words,
 				change: change && change.value !== null ? changeWords(change.value, change.words) : null,
 				context: {
@@ -674,6 +694,18 @@ export function weeklyReviewData(
 	});
 	const nextWeek = nextWeekView(view, offers, today);
 	const counts = view.snapshot?.adherence ?? null;
+	const notes = verdicts
+		.filter((f) => f.metricId === null)
+		.map((f) => ({ id: f.id, label: f.label, words: f.verdict.words }));
+	const words = {
+		legacy: view.legacy,
+		summary: view.review.summary,
+		snapshot: view.snapshot,
+		trends,
+		notes,
+		sections,
+		nextWeek
+	};
 	return {
 		kind: 'weekly',
 		id: view.review.id,
@@ -681,16 +713,10 @@ export function weeklyReviewData(
 		weekStartsOn,
 		title: weekTitle(weekStartsOn, today),
 		dates: `${shortDate(weekStartsOn)} – ${shortDate(addDays(weekStartsOn, 6))}`,
+		span: weekSpan(weekStartsOn),
 		summary: view.review.summary,
 		legacy: view.legacy,
-		statement: weeklyStatement({
-			legacy: view.legacy,
-			summary: view.review.summary,
-			snapshot: view.snapshot,
-			trends,
-			sections,
-			nextWeek
-		}),
+		statement: weeklyStatement(words),
 		counts: counts && { completed: counts.completed, planned: counts.planned },
 		sessions: sessionsValue(counts),
 		records: view.snapshot
@@ -712,13 +738,13 @@ export function weeklyReviewData(
 					}
 				: null,
 		trends,
-		notes: verdicts
-			.filter((f) => f.metricId === null)
-			.map((f) => ({ id: f.id, label: f.label, words: f.verdict.words })),
+		notes,
 		sections,
 		stale: view.stale ? staleNotice(changes, REFRESHABLE.includes(view.decision.state)) : null,
 		writeUp: view.writeUp.state === 'written' ? view.writeUp.text : null,
-		nextWeek
+		nextWeek,
+		detail: weeklyDetailLines(words),
+		parts: weeklyParts(words)
 	};
 }
 

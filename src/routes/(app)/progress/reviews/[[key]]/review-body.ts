@@ -1,6 +1,6 @@
 /**
  * Each review's body in a chunk of its own, so its code is not initial JS (scripts/check-budgets.ts
- * counts what +page.ts awaits): the weekly review's trends, sections and next week's card
+ * counts what +page.ts awaits): the weekly review's next week's card
  * (ReviewBody), and the cycle review's sections (CycleBody). The server renders the body as static
  * markup (`servedBody`), which the page keeps as sent while it hydrates, and the view hydrates that
  * markup in place once the chunk arrives (take-over.ts). Any other load waits for the chunk with
@@ -36,6 +36,17 @@ export const importBody = async <R extends Review>(
 	kind: R['kind']
 ): Promise<Component<BodyProps<R>>> =>
 	(await BODIES[kind]()).default as unknown as Component<BodyProps<R>>;
+
+/** A review's parts (spec v2/17 9.1): the page every `?part=` shows. */
+export type PartsView = Component<{ review: WeeklyReviewData; part: string }>;
+
+/**
+ * The parts' code, for a part only: a review's own page never asks for it, and it is not initial JS
+ * (here, not in +page.ts, as importBody is). Rejects if its chunk fails to load (offline, or gone
+ * after a deploy).
+ */
+export const importParts = async (): Promise<PartsView> =>
+	(await import('./Parts.svelte')).default as unknown as PartsView;
 
 /**
  * The body as static HTML for the server to send in its place, rendered whole (its hydration

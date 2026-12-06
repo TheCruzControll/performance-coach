@@ -1802,17 +1802,30 @@ const nextWeekItems = (page: Page) => page.getByTestId('review-next-item');
 const reviewNotice = (page: Page) => page.getByTestId('review-notice');
 
 /**
- * A weekly review's item `id` in its section, as the owner reads it: a phone shows each section
- * closed to its verdict line, so its summary is tapped open first; from 1024 px it shows in full.
+ * A weekly review's item `id` in its section, as the owner reads it: each section is a page of its
+ * own, `?part=` (the week in detail lists them), so the page is opened and the item read there. The
+ * review is open again when the page is left (`backToReview`).
  */
 async function reviewItem(page: Page, section: string, id: string) {
+	const review = new URL(page.url()).pathname;
+	// A section's part is its id with a hyphen: 'muay_thai' is 'muay-thai'.
+	await gotoHydrated(page, `${review}?part=${section.replace('_', '-')}`);
 	const scope = page.locator(`[data-testid="review-section"][data-section="${section}"]`);
 	const item = scope.locator(`[data-testid="review-item"][data-id="${id}"]`);
 	await expect(scope.getByTestId('section-verdict')).toBeVisible();
-	if (!(await item.isVisible()))
-		await scope.locator('summary', { has: page.getByTestId('section-verdict') }).click();
 	await expect(item).toBeVisible();
 	return item;
+}
+
+/** From a part of a weekly review back to the review: through the week in detail, as the links lead. */
+async function backToReview(page: Page) {
+	const review = new URL(page.url()).pathname;
+	if (new URL(page.url()).searchParams.get('part') !== 'detail') {
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${review}\\?part=detail$`));
+	}
+	await page.getByTestId('part-back').click();
+	await expect(page).toHaveURL(new RegExp(`${review}$`));
 }
 
 /** A review figure's canonical value (its data-value). */
@@ -1856,6 +1869,20 @@ async function createWeeklyReview(
 	expect(await weeklyReviews(week)).toHaveLength(1);
 
 	const [oracle] = await adherence(week, addDays(week, 6), today());
+	const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
+	expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
+	const writeUp = page.getByTestId('review-write-up');
+	await expect(writeUp).toHaveAttribute('data-state', 'written', { timeout: 30_000 });
+	const said = /Completed that week: (\d+)\D+(\d+)/.exec((await writeUp.textContent()) ?? '');
+	expect(said, 'the write-up says what was completed').not.toBeNull();
+	expect([Number(said![1]), Number(said![2])]).toEqual([oracle!.completed, oracle!.planned]);
+	await shoot(page, testInfo, `${shot}-review`, key);
+
+	// Planned, completed, skipped and missed are the Sessions page of the week in detail.
+	await page.getByTestId('review-detail-row').click();
+	await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${week}\\?part=detail$`));
+	await page.locator('[data-testid="detail-line"][data-part="sessions"]').getByRole('link').click();
+	await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${week}\\?part=sessions$`));
 	for (const [name, value] of [
 		['planned', oracle!.planned],
 		['completed', oracle!.completed],
@@ -1867,14 +1894,7 @@ async function createWeeklyReview(
 			String(value)
 		);
 	}
-	const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
-	expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
-	const writeUp = page.getByTestId('review-write-up');
-	await expect(writeUp).toHaveAttribute('data-state', 'written', { timeout: 30_000 });
-	const said = /Completed that week: (\d+)\D+(\d+)/.exec((await writeUp.textContent()) ?? '');
-	expect(said, 'the write-up says what was completed').not.toBeNull();
-	expect([Number(said![1]), Number(said![2])]).toEqual([oracle!.completed, oracle!.planned]);
-	await shoot(page, testInfo, `${shot}-review`, key);
+	await backToReview(page);
 	return oracle!;
 }
 
@@ -2108,6 +2128,7 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 			1
 		);
 		await shoot(page, testInfo, '3-week-1-disciplines');
+		await backToReview(page);
 	});
 
 	await test.step('3. next week’s card: week 1’s short runs hold week 2’s running back', async () => {

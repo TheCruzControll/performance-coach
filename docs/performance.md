@@ -1382,6 +1382,27 @@ budgets'), against main at `b367fdd8`:
 - **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
   `sessions`, `records`, `counts`, the reading's `writing` sentence).
 
+## The week in detail, and each section as a page (v2/17d) — estimated 2026-12-06
+
+Not measured: this machine builds nothing (8 GB), so the figures are CI's `pnpm budgets` on the
+row's head, which the pull request carries against main at `ff82393b` (292 files, 1,085.2 KB).
+What the row does to each, from compiling the components:
+
+- **Initial JS and awaited JS.** `Parts` (2.4 KB gzip, with `ChartTable`'s 1.0 KB) loads only for
+  `?part=`, and its import is in `review-body.ts`, beside the body's, not in `+page.ts`: the budget
+  script counts the dynamic imports written in a universal load's own source as awaited, and the
+  largest such import was already `WeeklyReview`'s 4.5 KB. The weekly view loses the counts' markup
+  and `ReviewBody` loses the trends and the sections, so initial JS and the awaited figure are
+  unchanged or lower.
+- **Route CSS.** About 0.9 KB gzip for `Parts` (and `ChartTable`'s 0.7 KB, which ChartFrame already
+  brought) comes in as a stylesheet SvelteKit links for the route's dynamic imports; the counts'
+  tiles, the trends' cards and their verdict badges go. The net is inside the 14.5 KB limit.
+- **Precache.** `ReviewSections` and `ChartBlock` stay for the block review until v2/17f, so the row
+  deletes no file, and adds none to the precache: the reviews route is in neither `OFFLINE_PAGES` nor
+  `TAB_PAGES`, so `Parts` is not reached from a precached page. Read the line CI prints.
+- **`pnpm db:explain`.** No query changes; the page's data gains the week's span, its detail lines
+  and its parts' words.
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
