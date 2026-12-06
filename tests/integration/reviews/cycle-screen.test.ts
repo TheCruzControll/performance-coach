@@ -83,6 +83,12 @@ describe('the review screen’s view', () => {
 			const { review } = await createCycleReview(owner, { ...target, today: TODAY }, deps);
 			const view = await getCycleReviewViewById(owner, review.id, TODAY, deps);
 			expect(view.review.id).toBe(review.id);
+			// The day of the owner's first completed workout, ever: where a figure said "a week" starts.
+			const { rows: first } = await db.execute<{ on: string }>(
+				sql`select to_char((min(started_at) at time zone ${TZ})::date, 'YYYY-MM-DD') as on
+					from workouts where owner_id = ${owner} and status = 'completed' and deleted_at is null`
+			);
+			expect(view.firstActivity).toBe(first[0]!.on);
 			const progression = view.progression!;
 			expect(progression.units).toEqual({ weight: 'kg', distance: 'km' });
 

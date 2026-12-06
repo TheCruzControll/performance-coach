@@ -167,6 +167,10 @@ const open = (parts: Record<string, unknown> = {}, programStartsOn: string | nul
 	nextCycleView(view(parts), { today: TODAY, programStartsOn })!;
 
 describe("the next block's card", () => {
+	it('open: each start names its block, for the words that say it (review-words.ts)', () => {
+		expect(open().previews.map((p) => p.name)).toEqual(['Build', 'Build']);
+	});
+
 	it('open: each start says when it starts, its block, and what a late start costs', () => {
 		const card = open();
 		expect(card).toMatchObject({ state: 'open', title: 'Your next block', folded: false });

@@ -14,6 +14,7 @@
  * - Loads read in the training profile's units, dates and times in its time zone.
  */
 import { error, isHttpError } from '@sveltejs/kit';
+import type { IsoDate } from '#lib/domain/calendar.ts';
 import { localDay } from '#lib/domain/dates.ts';
 import {
 	BODY_AREA_LABEL,
@@ -26,16 +27,25 @@ import {
 	RUN_SEGMENT_KIND_LABEL,
 	SUBSTITUTION_REASON_LABEL
 } from '#lib/domain/training/vocabulary.ts';
+import type { LoadType, Measure } from '#lib/domain/training/vocabulary.ts';
 import {
 	cleanFloat,
 	convertPace,
 	formatDuration,
 	formatWeight,
-	fromMetres
+	fromMetres,
+	roundEstimate
 } from '#lib/domain/units.ts';
 import { setValues } from '#lib/domain/workout/describe.ts';
-import type { CanonicalSet, KitUnits, PainAction } from '#lib/domain/workout/index.ts';
+import type {
+	CanonicalSet,
+	CanonicalWorkout,
+	KitUnits,
+	PainAction
+} from '#lib/domain/workout/index.ts';
+import { setFields } from '#lib/domain/workout/logging.ts';
 import { expandSegments } from '#lib/domain/workout/run.ts';
+import type { WorkoutSummary } from '#lib/domain/workout/summary.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { isUuid } from '#lib/server/services/ids.ts';
 import { getAthleteProfile } from '#lib/server/services/profile/index.ts';
@@ -48,6 +58,23 @@ import {
 	type WorkoutPage
 } from '#lib/server/services/workouts/history.ts';
 import { shortDate, longDate } from '#lib/ui/program/words.ts';
+import {
+	classRows,
+	dayLead,
+	durationWords as spokenDuration,
+	groupOf,
+	happenedRows,
+	loadWords,
+	plannedOtherWords,
+	runSentence,
+	setsWords,
+	strengthClause,
+	strengthSentence,
+	whenWords,
+	type PlannedOther,
+	type WhenInput,
+	type WorkoutGroup
+} from './past-words.ts';
 
 /** A completed workout as the list shows it: one link, everything it says in words. */
 export interface WorkoutRowView {
@@ -109,6 +136,75 @@ export interface WorkoutDetailView {
 	planned: { title: string; lines: (Labelled & { key: string })[] } | null;
 }
 
+/** A list row (spec v2/16 4.2): what the History list draws of one workout. Not used by the page yet. */
+export interface PastListRow {
+	id: string;
+	/** Its week or month (4.3). */
+	group: WorkoutGroup;
+	/** 'Today', 'Wed', 'Sat 3'. */
+	lead: string;
+	title: string;
+	/** '58 min', '1 h 02'; null when no duration is known. */
+	value: string | null;
+	/** The number that matters for its kind: '3 sets', '1.4 km', 'RPE 7'; read to screen readers only. */
+	figure: string | null;
+}
+
+/** A plain row (PastRows, 3.1): the list's, a session's exercises, segments, facts and What happened. */
+export interface PastRow {
+	key: string;
+	/** The day column (the list only). */
+	lead?: string;
+	/** Rendered in span.title. */
+	name: string;
+	/** 0 to 2 value columns. */
+	cols: string[];
+	/** Rendered as a visually hidden ', ' then span.figure. */
+	figure?: string;
+	/** A visually hidden tail: ', last times'. */
+	hidden?: string;
+	/** An <a> row. */
+	href?: string;
+	/** aria-current="page". */
+	current?: boolean;
+	/** aria-busy="true". */
+	busy?: boolean;
+	testid?: string;
+	/** data-exercise, data-kind and the like. */
+	data?: Record<string, string>;
+}
+
+/** A past session as rows (spec v2/16 5 to 7): what was done, one sentence, every number one tap away. */
+export interface PastDetailView {
+	id: string;
+	kind: 'strength' | 'run' | 'other';
+	title: string;
+	/** 5.2, 6.2 and 7.2. */
+	when: string;
+	sentence: string | null;
+	/** Strength: one per exercise done, with what its last-times sheet needs. */
+	exercises: (PastRow & { exerciseId: string; exerciseName: string })[];
+	/** A run's rows, one per segment. */
+	segments: PastRow[];
+	/** A class's rows. */
+	facts: PastRow[];
+	/** Record, swap, pain and the plan, one row each. */
+	happened: PastRow[];
+	notes: string[];
+	numbers: {
+		summary: 'Every set and number' | 'Every number';
+		/** Today's labels, and Started. */
+		stats: Labelled[];
+		/** Today's, the best estimate rounded. */
+		exercises: ExerciseView[];
+		prs: string[];
+		substitutions: string[];
+		pain: { key: string; title: string; note: string | null }[];
+		segments: (Labelled & { key: string })[];
+		planned: { title: string; lines: (Labelled & { key: string })[] } | null;
+	};
+}
+
 export type WorkoutHistoryData =
 	| {
 			state: 'ready';
@@ -134,7 +230,7 @@ export interface WorkoutHistoryDeps extends Pick<TrainingDeps, 'db'> {
 	errorsDb?: TrainingDeps['db'];
 }
 
-interface Context {
+export interface Context {
 	units: KitUnits;
 	timeZone: string;
 }
@@ -159,24 +255,28 @@ const paceWords = (perKm: number, { distance }: KitUnits) =>
 const known = <T>(value: T | null | undefined, words: (value: T) => string) =>
 	value === null || value === undefined ? null : words(value);
 
-function rowView(item: WorkoutListItem, { units, timeZone }: Context): WorkoutRowView {
-	// The list's duration already falls back to the time logged (countedLoad).
-	const seconds = item.durationSeconds;
+/** The number that matters for its kind: '12 sets', '8.02 km', 'RPE 7'; null when unknown. */
+function figureOf(item: WorkoutListItem, units: KitUnits): string | null {
 	const distance = item.run?.distanceMetres ?? null;
-	const figure = item.strength
+	return item.strength
 		? count(item.strength.sets, 'set')
 		: distance !== null
 			? distanceWords(distance, units)
 			: item.sessionRpe !== null
 				? `RPE ${item.sessionRpe}`
 				: null;
+}
+
+function rowView(item: WorkoutListItem, { units, timeZone }: Context): WorkoutRowView {
+	// The list's duration already falls back to the time logged (countedLoad).
+	const seconds = item.durationSeconds;
 	const date = shortDate(localDay(new Date(item.startedAt), timeZone));
 	return {
 		id: item.id,
 		tone: DISCIPLINE_INFO[item.discipline].tone,
 		title: item.title,
 		meta: seconds !== null ? `${date} · ${durationWords(seconds)}` : date,
-		figure
+		figure: figureOf(item, units)
 	};
 }
 
@@ -205,22 +305,15 @@ function timeOf(at: Date, timeZone: string) {
 	}).format(at);
 }
 
-/** The detail of one workout, in words. */
-export function detailView(detail: WorkoutDetail, { timeZone }: Context): WorkoutDetailView {
-	const { workout: canonical, summary, planned } = detail;
-	const { workout, exercises: catalogue } = canonical;
-	const units = summary.units;
-	const name = (id: string) => catalogue[id]?.name ?? 'Exercise';
-	const weight = (kg: number) => formatWeight(kg, units.weight);
-	const live = <R extends { deletedAt: string | null }>(rows: R[]) =>
-		rows.filter((row) => row.deletedAt === null);
-	const started = new Date(workout.startedAt);
-	const kind =
-		workout.kind === 'other' && canonical.other
-			? OTHER_SESSION_KIND_LABEL[canonical.other.kind]
-			: DISCIPLINE_INFO[workout.discipline].short;
+const live = <R extends { deletedAt: string | null }>(rows: R[]) =>
+	rows.filter((row) => row.deletedAt === null);
 
-	// Each slot's sets under the exercise they name, in slot then set order.
+/** An exercise's name in the workout's own catalogue. */
+const nameIn = (canonical: CanonicalWorkout) => (id: string) =>
+	canonical.exercises[id]?.name ?? 'Exercise';
+
+/** Each slot's sets under the exercise they name, in slot then set order. */
+function setGroups(canonical: CanonicalWorkout): [key: string, sets: CanonicalSet[]][] {
 	const groups = new Map<string, CanonicalSet[]>();
 	const sets = live(canonical.sets).toSorted(
 		(a, b) => a.position - b.position || a.setIndex - b.setIndex
@@ -229,14 +322,24 @@ export function detailView(detail: WorkoutDetail, { timeZone }: Context): Workou
 		const key = `${set.position}:${set.exerciseId}`;
 		groups.set(key, [...(groups.get(key) ?? []), set]);
 	}
-	const exercises = [...groups].map(([key, group]): ExerciseView => {
+	return [...groups];
+}
+
+/** Every exercise done, set by set; `best` words an exercise's best estimated 1RM. */
+function exerciseViews(
+	canonical: CanonicalWorkout,
+	summary: WorkoutSummary,
+	best: (e1rm: number) => string
+): ExerciseView[] {
+	const name = nameIn(canonical);
+	return setGroups(canonical).map(([key, group]): ExerciseView => {
 		const id = group[0]!.exerciseId;
 		const e1rm = summary.exercises.find((e) => e.exerciseId === id)?.best?.e1rm;
 		return {
 			key,
 			exerciseId: id,
 			name: name(id),
-			best: e1rm ? `Estimated 1RM · ${weight(e1rm.value)}` : null,
+			best: e1rm ? best(e1rm.value) : null,
 			sets: group.map((set) => ({
 				key: set.id,
 				label: set.isWarmup ? 'Warm-up' : `Set ${set.setIndex}`,
@@ -246,21 +349,141 @@ export function detailView(detail: WorkoutDetail, { timeZone }: Context): Workou
 			}))
 		};
 	});
+}
 
+/** 'Back squat → Leg press · Equipment busy or missing'. */
+const substitutionLines = (canonical: CanonicalWorkout) => {
+	const name = nameIn(canonical);
+	return live(canonical.substitutions).map(
+		(s) =>
+			`${name(s.fromExerciseId)} → ${name(s.toExerciseId)} · ${SUBSTITUTION_REASON_LABEL[s.reason]}`
+	);
+};
+
+const painViews = (canonical: CanonicalWorkout) => {
+	const name = nameIn(canonical);
+	return live(canonical.pain).map((p) => ({
+		key: p.id,
+		title: [
+			p.exerciseId !== null && name(p.exerciseId),
+			p.area && BODY_AREA_LABEL[p.area],
+			p.severity && SEVERITY_INFO[p.severity].label,
+			PAIN_ACTION_WORDS[p.action]
+		]
+			.filter(Boolean)
+			.join(' · '),
+		note: p.note
+	}));
+};
+
+/** A run's segments, each in one line: '1. Warm-up' and '1 km · 6:00 · 6:00 /km · 150 bpm'. */
+const segmentLines = (canonical: CanonicalWorkout, units: KitUnits) =>
+	(canonical.run?.segments ?? [])
+		.toSorted((a, b) => a.position - b.position)
+		.map((s) => ({
+			key: s.id,
+			label: `${s.position}. ${RUN_SEGMENT_KIND_LABEL[s.kind]}`,
+			value:
+				[
+					s.distanceMetres !== null && distanceWords(s.distanceMetres, units),
+					s.durationSeconds !== null && formatDuration(s.durationSeconds),
+					s.paceSecondsPerKm !== null && paceWords(s.paceSecondsPerKm, units),
+					s.avgHr !== null && `${s.avgHr} bpm`,
+					s.rpe !== null && `RPE ${s.rpe}`
+				]
+					.filter(Boolean)
+					.join(' · ') || 'Not recorded'
+		}));
+
+/** The workout's, the run's and the class's notes, each once. */
+const notesOf = (canonical: CanonicalWorkout) =>
+	[
+		...new Set(
+			[canonical.workout.notes, canonical.run?.notes, canonical.other?.notes].filter(Boolean)
+		)
+	] as string[];
+
+/** The planned session, exercise by exercise, against what was done. */
+function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['planned']> | null {
+	const { workout: canonical, planned } = detail;
+	if (!planned) return null;
+	const { workout } = canonical;
+	const name = nameIn(canonical);
+	const strength = planned.exercises.map((e) => {
+		const value =
+			e.state === 'missed'
+				? 'Missed'
+				: e.state === 'skipped' || e.state === 'stopped'
+					? `${e.state === 'skipped' ? 'Skipped' : 'Stopped'} · ${count(e.done, 'set')} done`
+					: e.performedId && e.performedId !== e.exerciseId
+						? `Done as ${name(e.performedId)} · ${count(e.done, 'set')}`
+						: `${e.done} of ${count(e.sets, 'set')}`;
+		return { key: `p${e.position}`, label: e.name, value };
+	});
+	const added = planned.added.map((a) => ({
+		key: `a${a.position}`,
+		label: name(a.exerciseId),
+		value: `Added · ${count(a.done, 'set')}`
+	}));
+	// A class logged as another type reads 'Done as' that type; a bike swapped in for a run
+	// reads 'Done as' its title.
+	const session = planned.other
+		? [
+				{
+					key: 'other',
+					label: OTHER_SESSION_KIND_LABEL[planned.other.kind],
+					value: [
+						`${planned.other.durationMinutes} min`,
+						planned.other.targetRpe !== null && `RPE ${planned.other.targetRpe}`,
+						canonical.other &&
+							canonical.other.kind !== planned.other.kind &&
+							`Done as ${OTHER_SESSION_KIND_LABEL[canonical.other.kind]}`
+					]
+						.filter(Boolean)
+						.join(' · ')
+				}
+			]
+		: planned.run
+			? [
+					{
+						key: 'run',
+						label: 'Run',
+						value: [
+							count(expandSegments(planned.run.segments).length, 'segment'),
+							workout.kind === 'other' && `Done as ${workout.title}`
+						]
+							.filter(Boolean)
+							.join(' · ')
+					}
+				]
+			: [];
+	return { title: planned.title, lines: [...strength, ...added, ...session] };
+}
+
+const labelled = (rows: [string, string | null][]): Labelled[] =>
+	rows.flatMap(([label, value]) => (value === null ? [] : [{ label, value }]));
+
+/** The stats of a workout, a label and its value where it has one; `duration` words a length. */
+function statRows(
+	{ workout: canonical, summary }: WorkoutDetail,
+	duration: (seconds: number) => string
+): [string, string | null][] {
+	const { workout } = canonical;
+	const units = summary.units;
 	const run = summary.run;
 	const other = summary.other;
-	const stats: [string, string | null][] = [
+	return [
 		[
 			'Duration',
 			known(
 				summary.durationSeconds ??
 					run?.durationSeconds ??
 					(other ? other.durationMinutes * 60 : null),
-				durationWords
+				duration
 			)
 		],
 		['Working sets', workout.kind === 'strength' ? String(summary.sets.done) : null],
-		['Volume', known(summary.volume, weight)],
+		['Volume', known(summary.volume, (kg) => formatWeight(kg, units.weight))],
 		['Distance', known(run?.distanceMetres, (m) => distanceWords(m, units))],
 		['Pace', known(run?.pace, (s) => `${formatDuration(s)} /${units.distance}`)],
 		['Avg HR', known(run?.avgHr, (hr) => `${hr} bpm`)],
@@ -268,103 +491,49 @@ export function detailView(detail: WorkoutDetail, { timeZone }: Context): Workou
 		// Minutes × RPE from a duration in seconds: a fraction, shown whole as everywhere else.
 		['Load', known(summary.sessionLoad, (load) => `${Math.round(load)} AU`)]
 	];
+}
 
-	const lines = (planned: NonNullable<WorkoutDetail['planned']>) => {
-		const strength = planned.exercises.map((e) => {
-			const value =
-				e.state === 'missed'
-					? 'Missed'
-					: e.state === 'skipped' || e.state === 'stopped'
-						? `${e.state === 'skipped' ? 'Skipped' : 'Stopped'} · ${count(e.done, 'set')} done`
-						: e.performedId && e.performedId !== e.exerciseId
-							? `Done as ${name(e.performedId)} · ${count(e.done, 'set')}`
-							: `${e.done} of ${count(e.sets, 'set')}`;
-			return { key: `p${e.position}`, label: e.name, value };
-		});
-		const added = planned.added.map((a) => ({
-			key: `a${a.position}`,
-			label: name(a.exerciseId),
-			value: `Added · ${count(a.done, 'set')}`
-		}));
-		// A class logged as another type reads 'Done as' that type; a bike swapped in for a run
-		// reads 'Done as' its title.
-		const session = planned.other
-			? [
-					{
-						key: 'other',
-						label: OTHER_SESSION_KIND_LABEL[planned.other.kind],
-						value: [
-							`${planned.other.durationMinutes} min`,
-							planned.other.targetRpe !== null && `RPE ${planned.other.targetRpe}`,
-							canonical.other &&
-								canonical.other.kind !== planned.other.kind &&
-								`Done as ${OTHER_SESSION_KIND_LABEL[canonical.other.kind]}`
-						]
-							.filter(Boolean)
-							.join(' · ')
-					}
-				]
-			: planned.run
-				? [
-						{
-							key: 'run',
-							label: 'Run',
-							value: [
-								count(expandSegments(planned.run.segments).length, 'segment'),
-								workout.kind === 'other' && `Done as ${workout.title}`
-							]
-								.filter(Boolean)
-								.join(' · ')
-						}
-					]
-				: [];
-		return [...strength, ...added, ...session];
-	};
+/**
+ * Each personal record, in a line: 'Back squat · Rep max (5 reps) 100 kg, was 95 kg'. An estimate
+ * is `estimate`d (rounded) where the caller asks.
+ */
+function prLines(summary: WorkoutSummary, estimate: (value: number) => number = (n) => n) {
+	const unit = summary.units.weight;
+	return summary.prs.map(({ name, label, reps, kind, value, previous }) => {
+		const amount = (n: number) =>
+			kind === 'most_reps'
+				? count(n, 'rep')
+				: formatWeight(kind === 'e1rm' ? estimate(n) : n, unit);
+		const what = reps !== null ? `${label} (${count(reps, 'rep')})` : label;
+		return `${name} · ${what} ${amount(value)}, was ${amount(previous)}`;
+	});
+}
+
+/** The detail of one workout, in words. */
+export function detailView(detail: WorkoutDetail, { timeZone }: Context): WorkoutDetailView {
+	const { workout: canonical, summary } = detail;
+	const { workout } = canonical;
+	const units = summary.units;
+	const weight = (kg: number) => formatWeight(kg, units.weight);
+	const started = new Date(workout.startedAt);
+	const kind =
+		workout.kind === 'other' && canonical.other
+			? OTHER_SESSION_KIND_LABEL[canonical.other.kind]
+			: DISCIPLINE_INFO[workout.discipline].short;
+
+	const other = summary.other;
 
 	return {
 		id: workout.id,
 		tone: DISCIPLINE_INFO[workout.discipline].tone,
 		title: workout.title,
 		eyebrow: `${kind} · ${longDate(localDay(started, timeZone))} · ${timeOf(started, timeZone)}`,
-		stats: stats.flatMap(([label, value]) => (value === null ? [] : [{ label, value }])),
-		prs: summary.prs.map(({ name: exercise, label, reps, kind, value, previous }) => {
-			const amount = (n: number) => (kind === 'most_reps' ? count(n, 'rep') : weight(n));
-			const what = reps !== null ? `${label} (${count(reps, 'rep')})` : label;
-			return `${exercise} · ${what} ${amount(value)}, was ${amount(previous)}`;
-		}),
-		exercises,
-		substitutions: live(canonical.substitutions).map(
-			(s) =>
-				`${name(s.fromExerciseId)} → ${name(s.toExerciseId)} · ${SUBSTITUTION_REASON_LABEL[s.reason]}`
-		),
-		pain: live(canonical.pain).map((p) => ({
-			key: p.id,
-			title: [
-				p.exerciseId !== null && name(p.exerciseId),
-				p.area && BODY_AREA_LABEL[p.area],
-				p.severity && SEVERITY_INFO[p.severity].label,
-				PAIN_ACTION_WORDS[p.action]
-			]
-				.filter(Boolean)
-				.join(' · '),
-			note: p.note
-		})),
-		segments: (canonical.run?.segments ?? [])
-			.toSorted((a, b) => a.position - b.position)
-			.map((s) => ({
-				key: s.id,
-				label: `${s.position}. ${RUN_SEGMENT_KIND_LABEL[s.kind]}`,
-				value:
-					[
-						s.distanceMetres !== null && distanceWords(s.distanceMetres, units),
-						s.durationSeconds !== null && formatDuration(s.durationSeconds),
-						s.paceSecondsPerKm !== null && paceWords(s.paceSecondsPerKm, units),
-						s.avgHr !== null && `${s.avgHr} bpm`,
-						s.rpe !== null && `RPE ${s.rpe}`
-					]
-						.filter(Boolean)
-						.join(' · ') || 'Not recorded'
-			})),
+		stats: labelled(statRows(detail, durationWords)),
+		prs: prLines(summary),
+		exercises: exerciseViews(canonical, summary, (e1rm) => `Estimated 1RM · ${weight(e1rm)}`),
+		substitutions: substitutionLines(canonical),
+		pain: painViews(canonical),
+		segments: segmentLines(canonical, units),
 		metrics: (other?.metrics ?? []).map((m) => ({
 			key: m.key,
 			label: m.label,
@@ -375,10 +544,220 @@ export function detailView(detail: WorkoutDetail, { timeZone }: Context): Workou
 						: 'No'
 					: `${m.value}${m.unit ? ` ${m.unit}` : ''}`
 		})),
-		notes: [
-			...new Set([workout.notes, canonical.run?.notes, canonical.other?.notes].filter(Boolean))
-		] as string[],
-		planned: planned ? { title: planned.title, lines: lines(planned) } : null
+		notes: notesOf(canonical),
+		planned: plannedView(detail)
+	};
+}
+
+/**
+ * A list row (spec v2/16 4.2): the day word, the title, the length, and the figure that is read
+ * out, in the owner's time zone. `today` is the owner's calendar day.
+ */
+export function pastRow(
+	item: WorkoutListItem,
+	{ units, timeZone }: Context,
+	today: IsoDate
+): PastListRow {
+	const day = localDay(new Date(item.startedAt), timeZone);
+	const group = groupOf(day, today);
+	// The list's duration already falls back to the time logged (countedLoad).
+	const seconds = item.durationSeconds;
+	return {
+		id: item.id,
+		group,
+		lead: dayLead(day, today, group.key),
+		title: item.title,
+		value: seconds === null ? null : spokenDuration(seconds),
+		figure: figureOf(item, units)
+	};
+}
+
+const PACE_UNIT = { km: 'per km', mi: 'per mile' } as const;
+
+/** What a past session says it was done as, against what the plan asked (7.2). */
+function plannedAgainstClass(detail: WorkoutDetail): string | null {
+	const { planned, summary } = detail;
+	const done = summary.other;
+	if (!planned || !done) return null;
+	const against: PlannedOther | null = planned.other
+		? {
+				label: OTHER_SESSION_KIND_LABEL[planned.other.kind],
+				minutes: planned.other.durationMinutes,
+				kind: planned.other.kind
+			}
+		: planned.run
+			? { label: 'Run', minutes: null, kind: null }
+			: null;
+	return against && plannedOtherWords(against, { kind: done.kind, minutes: done.durationMinutes });
+}
+
+/**
+ * A past session in words (spec v2/16 5 to 7): what was done as rows, one sentence, what
+ * happened, the notes, and every number under a disclosure. Units come from the summary; dates
+ * and times in the owner's time zone. Not used by the page yet.
+ */
+export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDetailView {
+	const { workout: canonical, summary, planned } = detail;
+	const { workout, exercises: catalogue } = canonical;
+	const units = summary.units;
+	const name = nameIn(canonical);
+	const started = new Date(workout.startedAt);
+	const day = localDay(started, timeZone);
+	const run = summary.run;
+	const other = summary.other;
+	const kind = workout.kind;
+	const seconds =
+		summary.durationSeconds ?? run?.durationSeconds ?? (other ? other.durationMinutes * 60 : null);
+
+	const when: WhenInput =
+		kind === 'run'
+			? {
+					kind: 'run',
+					distance: run?.distanceMetres == null ? null : distanceWords(run.distanceMetres, units),
+					seconds
+				}
+			: kind === 'other' && other
+				? { kind: 'other', minutes: other.durationMinutes, session: other.kind }
+				: { kind: 'strength', seconds };
+
+	// The plan, exercise by exercise, as the sentence and its row read it (strength only).
+	const plan =
+		kind === 'strength' && planned
+			? planned.exercises.map((e) => ({
+					name: e.name,
+					working: e.working,
+					done: e.done,
+					missed: e.state === 'missed'
+				}))
+			: null;
+	const working = summary.sets.done;
+
+	const exercises =
+		kind === 'strength'
+			? setGroups(canonical).map(([key, group]) => {
+					const id = group[0]!.exerciseId;
+					const exercise: { name: string; measure: Measure; loadType: LoadType } = catalogue[
+						id
+					] ?? {
+						name: name(id),
+						measure: 'reps',
+						loadType: 'none'
+					};
+					return {
+						key,
+						exerciseId: id,
+						exerciseName: exercise.name,
+						name: exercise.name,
+						cols: [
+							setsWords(group, exercise.measure),
+							loadWords(group, setFields(exercise.measure, exercise.loadType))
+						],
+						hidden: ', last times',
+						testid: 'exercise-history-open',
+						data: { exercise: id }
+					};
+				})
+			: [];
+
+	const happened =
+		kind === 'strength'
+			? happenedRows({
+					unit: units.weight,
+					records: summary.prs.map(({ kind, name, value, reps }) => ({ kind, name, value, reps })),
+					swaps: live(canonical.substitutions).map((s) => ({
+						performed: name(s.toExerciseId),
+						planned: name(s.fromExerciseId)
+					})),
+					pain: live(canonical.pain).map((p) => ({
+						exercise: p.exerciseId === null ? null : name(p.exerciseId),
+						area: p.area,
+						severity: p.severity
+					})),
+					plan: plan === null ? null : strengthClause({ plan, working })
+				}).map(({ key, name, value }): PastRow => ({
+					key,
+					name,
+					cols: [value],
+					testid: `happened-${key}`
+				}))
+			: [];
+
+	const segments =
+		kind === 'run'
+			? (canonical.run?.segments ?? [])
+					.toSorted((a, b) => a.position - b.position)
+					.map((s): PastRow => ({
+						key: s.id,
+						name: RUN_SEGMENT_KIND_LABEL[s.kind],
+						cols: [
+							s.distanceMetres !== null
+								? distanceWords(s.distanceMetres, units)
+								: s.durationSeconds !== null
+									? formatDuration(s.durationSeconds)
+									: '',
+							s.paceSecondsPerKm === null
+								? ''
+								: `${formatDuration(convertPace(s.paceSecondsPerKm, 'km', units.distance))} ${PACE_UNIT[units.distance]}`
+						],
+						testid: 'workout-segment'
+					}))
+			: [];
+
+	const facts =
+		kind === 'other' && other
+			? classRows({
+					rpe: other.rpe ?? summary.sessionRpe,
+					metrics: other.metrics,
+					planned: plannedAgainstClass(detail)
+				}).map(({ key, name, value }): PastRow => ({
+					key,
+					name,
+					cols: [value],
+					testid: 'workout-metric'
+				}))
+			: [];
+
+	const sentence =
+		kind === 'strength'
+			? strengthSentence({ plan, working, sessionRpe: summary.sessionRpe })
+			: kind === 'run'
+				? runSentence({
+						logged: canonical.run?.segments.length ?? 0,
+						planned: planned?.run ? expandSegments(planned.run.segments).length : null,
+						avgHr: run?.avgHr ?? null,
+						rpe: summary.sessionRpe ?? canonical.run?.rpe ?? null
+					})
+				: null;
+
+	const roundedEstimate = (kg: number) => roundEstimate(kg, units.weight);
+	return {
+		id: workout.id,
+		kind,
+		title: workout.title,
+		when: whenWords(day, when),
+		sentence,
+		exercises,
+		segments,
+		facts,
+		happened,
+		notes: notesOf(canonical),
+		numbers: {
+			summary: kind === 'strength' ? 'Every set and number' : 'Every number',
+			stats: labelled([
+				['Started', timeOf(started, timeZone)],
+				...statRows(detail, spokenDuration)
+			]),
+			exercises: exerciseViews(
+				canonical,
+				summary,
+				(e1rm) => `Estimated 1RM · ${formatWeight(roundedEstimate(e1rm), units.weight)}`
+			),
+			prs: prLines(summary, roundedEstimate),
+			substitutions: substitutionLines(canonical),
+			pain: painViews(canonical),
+			segments: segmentLines(canonical, units),
+			planned: plannedView(detail)
+		}
 	};
 }
 

@@ -7,7 +7,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../../src/lib/domain/calendar';
-import type { ProgramPlan } from '../../../src/lib/domain/training/types';
+import type { ProgramPlan, StrengthSessionPlan } from '../../../src/lib/domain/training/types';
 import { setE1rm } from '../../../src/lib/domain/training/metrics';
 import { sessionLoad } from '../../../src/lib/domain/load';
 import { paceSecondsPer } from '../../../src/lib/domain/units';
@@ -64,10 +64,14 @@ async function clientIdOf(db: Executor, workoutId: string): Promise<string> {
 	return row!.clientId;
 }
 
-/** The owner, the 'workout-day' program and today's three sessions (by order in the day). */
-async function seedWorkoutDay(db: Executor) {
+/**
+ * The owner, the 'workout-day' program and today's three sessions (by order in the day); `adjust`
+ * changes the plan before it is stored.
+ */
+async function seedWorkoutDay(db: Executor, adjust?: (plan: ProgramPlan) => void) {
 	const owner = await makeOwner(db);
 	const plan: ProgramPlan = programFixture('workout-day', { monday: MONDAY, today: TODAY });
+	adjust?.(plan);
 	const { programId } = await createProgramFromPlan(owner, plan, { source: 'rules' }, { db });
 	const v1 = await getProgramVersion(owner, programId, 1, { db });
 	const [strength, run, other] = v1.blocks[0]!.weeks[0]!.sessions as StoredSession[];
@@ -385,6 +389,45 @@ describe('getWorkoutDetail', () => {
 				'Pull-up',
 				'Plank'
 			]);
+		});
+	});
+
+	it('counts a planned exercise’s working sets apart from its warm-up and ramp lines', async () => {
+		await withRollback(async (db) => {
+			const { owner, strength, ids, pin } = await seedWorkoutDay(db, (plan) => {
+				// The back squat also asks for a warm-up of 2 and a ramp of 3 before its top set and
+				// back-offs; no other exercise has either.
+				const squat = (plan.blocks[0]!.weeks[0]!.sessions[0] as StrengthSessionPlan).exercises[0]!;
+				const [top] = squat.sets;
+				squat.sets.unshift(
+					{ ...top!, role: 'warm_up', sets: 2 },
+					{ ...top!, role: 'ramp', sets: 3 }
+				);
+			});
+			const { workoutId } = await logStrength(
+				db,
+				owner,
+				{ startedAt: utc(TODAY, '17:00'), planned: pin(strength), title: strength.title },
+				[
+					{ exercise: ids.back_squat, weight: 60, reps: 5, warmup: true },
+					{ exercise: ids.back_squat, weight: 100, reps: 5, rpe: 8 }
+				]
+			);
+			const { planned } = await detailOf(db, owner, workoutId);
+			const planSets = (index: number) =>
+				strength.kind === 'strength'
+					? strength.exercises[index]!.sets.reduce((n, line) => n + line.sets, 0)
+					: 0;
+			const [squat, legPress] = planned!.exercises;
+			// The stored plan asks for 9 sets of the squat: a top set and 3 back-offs, and the 2 warm-up
+			// and 3 ramp sets beside them. Only the 4 are working sets.
+			expect(squat).toMatchObject({ exerciseId: ids.back_squat, sets: planSets(0), working: 4 });
+			expect(squat!.sets).toBe(9);
+			// An exercise with no such line asks for working sets throughout.
+			expect(legPress).toMatchObject({ exerciseId: ids.leg_press, sets: planSets(1) });
+			expect(legPress!.working).toBe(legPress!.sets);
+			// Only the working set done counts toward done: the warm-up is not one.
+			expect(squat!.done).toBe(1);
 		});
 	});
 
