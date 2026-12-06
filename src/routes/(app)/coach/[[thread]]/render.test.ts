@@ -18,6 +18,7 @@ import {
 	type LastTurn
 } from '#lib/ui/coach/coach-notices.ts';
 import { outcomeTitle } from './proposal-thread.ts';
+import ArchivedFoot from './ArchivedFoot.svelte';
 import Thread from './Thread.svelte';
 import TopLine from './TopLine.svelte';
 
@@ -25,7 +26,11 @@ vi.mock('$app/state', () => ({
 	page: { url: new URL('http://app/coach/t1'), state: {} },
 	navigating: { to: null }
 }));
-vi.mock('$app/navigation', () => ({ pushState: vi.fn(), replaceState: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+	pushState: vi.fn(),
+	replaceState: vi.fn(),
+	invalidateAll: vi.fn()
+}));
 
 /** The text of an HTML fragment: no tags, no Svelte comments, whitespace collapsed. */
 const text = (fragment: string) =>
@@ -103,6 +108,85 @@ describe('TopLine’s name as a control (v2/20d)', () => {
 	});
 });
 
+describe('TopLine on an archived conversation (v2/20e)', () => {
+	const archived = () =>
+		render(TopLine, {
+			props: {
+				name: 'Bench block',
+				threadId: '0b6f6a52-1c55-4d2e-9a52-6d1f1e0c2a11',
+				archived: true
+			}
+		}).body;
+
+	it('is the way back to Archived, with no History link and no control on the name', () => {
+		const html = archived();
+		const back = element(html, /<a class="back-link/);
+		expect(text(back)).toBe('Archived');
+		expect(back).toContain('href="/coach/history/archived"');
+		expect(back).toContain('data-testid="back-to-archived"');
+		expect(html).not.toContain('coach-history');
+		expect(html).not.toContain('<button');
+		expect(html).not.toContain('manage-hint');
+	});
+
+	it('keeps the name as the page’s one heading, visually hidden', () => {
+		const html = archived();
+		const heading = element(html, /<h1/);
+		expect(text(heading)).toBe('Bench block');
+		expect(heading).toContain('id="thread-title"');
+		expect(heading).toContain('visually-hidden');
+		expect(html.match(/<h1/g)).toHaveLength(1);
+	});
+});
+
+describe('ArchivedFoot (v2/20e)', () => {
+	const foot = (archivedOn: string | null) =>
+		render(ArchivedFoot, { props: { id: 't1', archivedOn } }).body;
+
+	it('says when it was archived and offers one quiet button, with no failure yet', () => {
+		const html = foot('Archived on 12 Oct.');
+		expect(text(element(html, /<p class="when/))).toBe(
+			'Archived on 12 Oct. Bring it back to carry on.'
+		);
+		const button = element(html, /<button/);
+		expect(text(button)).toBe('Bring it back');
+		expect(button).toContain('data-testid="unarchive"');
+		expect(button).toContain('data-variant="secondary"');
+		expect(html).toContain('data-testid="archived-foot"');
+		expect(html).not.toContain('unarchive-failed');
+	});
+
+	it('is the bare invitation when the day is not known', () => {
+		expect(text(element(foot(null), /<p class="when/))).toBe('Bring it back to carry on.');
+	});
+});
+
+describe('Thread on an archived conversation (v2/20e)', () => {
+	const thread = (archived: boolean) => ({
+		id: 't9',
+		title: 'Bench block',
+		archived,
+		archivedOn: archived ? 'Archived on 12 Oct.' : null,
+		named: false,
+		messages: [{ id: 'o1', from: 'owner' as const, text: 'How is my bench?', clientId: 'c1' }]
+	});
+	const body = (archived: boolean) => render(Thread, { props: { thread: thread(archived) } }).body;
+
+	it('draws the foot after the conversation, and no banner', () => {
+		const html = body(true);
+		expect(html).toContain('data-testid="archived-foot"');
+		expect(html.indexOf('data-testid="archived-foot"')).toBeGreaterThan(html.indexOf('</article>'));
+		expect(text(element(html, /<p class="when/))).toBe(
+			'Archived on 12 Oct. Bring it back to carry on.'
+		);
+		expect(html).not.toContain('archived-banner');
+	});
+
+	it('draws no foot on an open conversation', () => {
+		expect(body(false)).not.toContain('archived-foot');
+	});
+});
+
 describe('Thread with a proposal', () => {
 	const words = (block: number, kind: CompletedBlock['kind'], said: string): CompletedBlock => ({
 		block,
@@ -131,6 +215,7 @@ describe('Thread with a proposal', () => {
 				id: 't1',
 				title: question,
 				archived: false,
+				archivedOn: null,
 				named: false,
 				messages: [
 					{ id: 'o1', from: 'owner', text: question, clientId: 'c1' },
@@ -193,6 +278,7 @@ describe('Thread with a proposal', () => {
 					id: 't1',
 					title: question,
 					archived: false,
+					archivedOn: null,
 					named: false,
 					messages: [
 						{ id: 'o1', from: 'owner', text: question, clientId: 'c1' },
@@ -226,6 +312,7 @@ describe('a practice build’s answers (v2/19b, section 3.7)', () => {
 					id: 't2',
 					title: 'Bench',
 					archived: false,
+					archivedOn: null,
 					named: false,
 					messages: [
 						{ id: 'o2', from: 'owner', text: 'Bench?', clientId: 'c2' },
@@ -266,6 +353,7 @@ describe('a stopped answer (v2/19c, section 5.4)', () => {
 					id: 't3',
 					title: 'Squat',
 					archived: false,
+					archivedOn: null,
 					named: false,
 					messages: [
 						{ id: 'o3', from: 'owner', text: 'How is my squat?', clientId: 'c3' },

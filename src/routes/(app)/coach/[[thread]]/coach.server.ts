@@ -29,6 +29,7 @@ import { CoachNotFoundError, type CoachDeps } from '#lib/server/services/coach/s
 import { getThreadView } from '#lib/server/services/coach/threads.ts';
 import { listThreadWeightLogs } from '#lib/server/services/weight/index.ts';
 import {
+	archivedOnWords,
 	prefillOf,
 	shownMessages,
 	type Prefill,
@@ -40,8 +41,10 @@ import {
 export interface ThreadView {
 	id: string;
 	title: string;
-	/** Archived: read-only, until Unarchive returns it to Recent. */
+	/** Archived: read-only, until Bring it back returns it to History. */
 	archived: boolean;
+	/** 'Archived today.', 'Archived on 12 Oct.': the foot's first words; null when it is open. */
+	archivedOn: string | null;
 	/** The owner gave it its name (renamed it): the top line shows it over a proposal's title. */
 	named: boolean;
 	messages: ShownMessage[];
@@ -90,12 +93,16 @@ export async function loadCoachScreen(
 		const runIds = view.messages.flatMap((row) => (row.runId ? [row.runId] : []));
 		const proposals = await listThreadProposals(ownerId, view.thread.id, runIds, { db });
 		const cards = proposals.map(({ runId, proposal }) => ({ runId, card: cardOf(proposal) }));
+		// The owner's zone is read once, and only when a word needs it: a weigh-in's day, or the
+		// day it was archived.
+		let zone: Promise<string> | undefined;
+		const timeZoneOf = () =>
+			(zone ??= getAthleteProfile(ownerId, { db }).then((profile) => profile.timeZone));
 		// The Undo card of each weigh-in a run logged, in the owner's day (weighInLabel's words).
 		const logged = await listThreadWeightLogs(ownerId, runIds, { db });
 		const weighIns: RunWeighIn[] = [];
 		if (logged.length > 0) {
-			const { timeZone } = await getAthleteProfile(ownerId, { db });
-			const today = localDay(now(), timeZone);
+			const today = localDay(now(), await timeZoneOf());
 			weighIns.push(
 				...logged.map(({ id, runId, ...entry }) => ({
 					runId,
@@ -104,6 +111,8 @@ export async function loadCoachScreen(
 				}))
 			);
 		}
+		const { archivedAt } = view.thread;
+		const archivedOn = archivedAt ? archivedOnWords(archivedAt, now(), await timeZoneOf()) : null;
 		return {
 			prefill,
 			failed: false,
@@ -111,6 +120,7 @@ export async function loadCoachScreen(
 				id: view.thread.id,
 				title: view.thread.title,
 				archived: view.thread.archived,
+				archivedOn,
 				named: view.thread.titleSource === 'owner',
 				messages: shownMessages(view.messages, cards, weighIns)
 			}

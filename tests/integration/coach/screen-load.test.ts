@@ -272,6 +272,7 @@ describe('the Coach screen', () => {
 				id: thread,
 				title: 'How is my bench?',
 				archived: false,
+				archivedOn: null,
 				named: false,
 				messages: [
 					{
@@ -341,7 +342,26 @@ describe('the Coach screen', () => {
 			const archived = (await ready(load(db, me, thread))).thread!;
 			expect([archived.archived, archived.messages.map((m) => m.from)]).toEqual([true, ['owner']]);
 			await unarchiveThread(me, thread, { db });
-			expect((await ready(load(db, me, thread))).thread!.archived).toBe(false);
+			const open = (await ready(load(db, me, thread))).thread!;
+			expect([open.archived, open.archivedOn]).toEqual([false, null]);
+		});
+	});
+
+	it('says when an archived conversation was archived, in the owner’s zone (v2/20e)', async () => {
+		await withRollback(async (db) => {
+			const me = await owner(db);
+			const thread = await ask(db, me, 'Old question', '2026-11-10T20:05:00Z');
+			const archivedOn = async (at: string) => {
+				await archiveThread(me, thread, { db, now: () => new Date(at) });
+				const view = (await ready(load(db, me, thread))).thread!;
+				await unarchiveThread(me, thread, { db });
+				return view.archivedOn;
+			};
+			// NOW is 09:30 on Wednesday 11 November in Sydney.
+			expect(await archivedOn('2026-11-10T21:00:00Z')).toBe('Archived today.');
+			expect(await archivedOn('2026-11-10T07:00:00Z')).toBe('Archived yesterday.');
+			expect(await archivedOn('2026-10-12T10:00:00Z')).toBe('Archived on 12 Oct.');
+			expect(await archivedOn('2025-10-21T10:00:00Z')).toBe('Archived on 21 Oct 2025.');
 		});
 	});
 

@@ -31,8 +31,8 @@
   offer Try again, which asks the same question again under the same id, in the turn's place, so
   the conversation keeps one copy of it; a rate limit says when it can be asked again (the
   composer counts down) and then offers Try again; an unavailable coach or the daily limit leads
-  to Today's workout and The week, which keep working. An archived conversation is read-only: its
-  banner (ArchivedBanner) offers Unarchive. While an answer streams the page follows it down,
+  to Today's workout and The week, which keep working. An archived conversation is read-only: the page
+  draws no composer, and its foot (ArchivedFoot) says when it was archived and brings it back. While an answer streams the page follows it down,
   unless the owner has scrolled up.
   A proposal shows as a card after the answer of the run that made it (a turn's, once the stored
   proposal is read), whether that answer completed or was cut short. Such an answer says things
@@ -100,7 +100,7 @@
 		waitUntilWords
 	} from '#lib/ui/coach/coach-notices.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import ArchivedBanner from './ArchivedBanner.svelte';
+	import ArchivedFoot from './ArchivedFoot.svelte';
 	import type { ThreadView } from './coach.server';
 	import { outcomeTitle, pitchFolded, proposalAnswer, proposalRuns } from './proposal-thread.ts';
 	import { conversation, newestOpen, proposalsOf, type Entry } from './thread-order.ts';
@@ -145,6 +145,7 @@
 		id: '',
 		title: 'New conversation',
 		archived: false,
+		archivedOn: null,
 		named: false,
 		messages: []
 	};
@@ -777,7 +778,6 @@
 	aria-busy={opening ? 'true' : undefined}
 	data-testid="thread"
 >
-	{#if thread.archived}<ArchivedBanner id={thread.id} />{/if}
 	<ol class="messages">
 		<!-- In the order they were asked: this visit's turns among the stored messages. -->
 		{#each order.entries as entry (entryKey(entry))}
@@ -790,6 +790,14 @@
 	</ol>
 	<p class="visually-hidden" role="status">{opening ? 'Opening its history…' : ''}</p>
 </article>
+
+<!-- An archived conversation is read-only: the page draws no composer, and its foot, here, in the
+     column after the conversation, says when it was archived and brings it back. -->
+{#if thread.archived}
+	{#key thread.id}
+		<ArchivedFoot id={thread.id} archivedOn={thread.archivedOn} />
+	{/key}
+{/if}
 
 {#if Sheet}
 	<Sheet request={page.state.coachExercise ?? null} onclose={() => history.back()} />

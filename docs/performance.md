@@ -1525,6 +1525,26 @@ route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread 
 KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
 main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
 
+## Archived as a page (v2/20e) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), against main's run
+47689552316:
+
+| Measure                                 |                  Main |                  Head | Limit or spec target |
+| --------------------------------------- | --------------------: | --------------------: | -------------------: |
+| Initial JS of `/(app)/coach/[[thread]]` |               60.9 KB |               61.1 KB |  62 KB (target 60.6) |
+| Route CSS of the same                   |               11.6 KB |               11.4 KB |              14.5 KB |
+| Initial JS of `/coach/history/archived` |                   new |               54.3 KB |                62 KB |
+| Route CSS of the same                   |                   new |                7.3 KB |              14.5 KB |
+| Precache                                | 286 files, 1,038.6 KB | 286 files, 1,039.6 KB |  300 files, 1,100 KB |
+
+- **Limits.** All hold. The Coach route gains **+0.2 KB** (the top line's archived branch and the
+  composer's switch), which replaces the compile estimate of +0.4 KB, and leaves **0.9 KB** under
+  62 KB. The spec's target of 60.6 KB is **missed by 0.5 KB** (known-issues). The foot is in
+  `Thread`'s lazy chunk, which is why the route does not carry it.
+- **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
+  +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
+
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 
 The precache stood at 289 files and 1,099.6 KB against the owner's 300 files and 1,100 KB, which

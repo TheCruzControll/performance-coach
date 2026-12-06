@@ -9,6 +9,8 @@
   intent so the top line ships without it). The heading's text stays the name, and a visually hidden
   line outside the heading says what the button does. History's link carries the conversation
   (`?from=`), so History can lead back to it.
+  On an archived conversation (`archived`, v2/20e) the top line is its way back, `‹ Archived`,
+  with no History link, and the name is the page's one heading, visually hidden (Paper draws none).
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';
@@ -24,9 +26,11 @@
 		threadId?: string;
 		/** The name opens Manage: an open, stored conversation, with nothing else moving. */
 		manage?: boolean;
+		/** An archived conversation: the way back to Archived, and the name only as the heading. */
+		archived?: boolean;
 	}
 
-	let { name, practice = false, threadId, manage = false }: Props = $props();
+	let { name, practice = false, threadId, manage = false, archived = false }: Props = $props();
 
 	type Sheet = Component<{
 		thread: { id: string; title: string };
@@ -35,6 +39,7 @@
 	}>;
 
 	const HISTORY = resolve('/(app)/coach/history');
+	const ARCHIVED = resolve('/(app)/coach/history/archived');
 	/** History's link names the conversation it was opened from. */
 	const from = $derived(threadId ? `?from=${threadId}` : '');
 
@@ -86,38 +91,45 @@
 </script>
 
 <header class="top">
-	<div class="left">
-		<h1 id="thread-title" class="heading" class:control={manage && threadId}>
-			{#if manage && threadId}
-				<button
-					type="button"
-					class="manage"
-					aria-haspopup="dialog"
-					aria-describedby="manage-hint"
-					bind:this={button}
-					onpointerdown={warm}
-					onclick={show}
-					data-testid="thread-name"
-				>
+	{#if archived}
+		<a class="back-link" href={ARCHIVED} data-testid="back-to-archived">
+			<Icon name="chevron-left" size={16} /> Archived
+		</a>
+		<h1 id="thread-title" class="visually-hidden">{name}</h1>
+	{:else}
+		<div class="left">
+			<h1 id="thread-title" class="heading" class:control={manage && threadId}>
+				{#if manage && threadId}
+					<button
+						type="button"
+						class="manage"
+						aria-haspopup="dialog"
+						aria-describedby="manage-hint"
+						bind:this={button}
+						onpointerdown={warm}
+						onclick={show}
+						data-testid="thread-name"
+					>
+						<span class="name">{name}</span>
+						<Icon name="chevron-down" size={18} />
+					</button>
+				{:else}
 					<span class="name">{name}</span>
-					<Icon name="chevron-down" size={18} />
-				</button>
-			{:else}
-				<span class="name">{name}</span>
+				{/if}
+			</h1>
+			{#if manage && threadId}
+				<span id="manage-hint" class="visually-hidden">Rename or archive this conversation</span>
 			{/if}
-		</h1>
-		{#if manage && threadId}
-			<span id="manage-hint" class="visually-hidden">Rename or archive this conversation</span>
-		{/if}
-		{#if practice}
-			<span class="practice" data-testid="mock-badge"
-				>· {MOCK_BADGE.label}<span class="visually-hidden">: {MOCK_BADGE.description}</span></span
-			>
-		{/if}
-	</div>
-	<!-- eslint-disable svelte/no-navigation-without-resolve -- History's resolved path and a query -->
-	<a class="history" href={`${HISTORY}${from}`} data-testid="coach-history">History</a>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{#if practice}
+				<span class="practice" data-testid="mock-badge"
+					>· {MOCK_BADGE.label}<span class="visually-hidden">: {MOCK_BADGE.description}</span></span
+				>
+			{/if}
+		</div>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- History's resolved path and a query -->
+		<a class="history" href={`${HISTORY}${from}`} data-testid="coach-history">History</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
 </header>
 {#if Manage && pressed && threadId}
 	{#key pressed}
@@ -135,6 +147,11 @@
 		padding-top: var(--space-3);
 		font: var(--type-secondary);
 		color: var(--color-text-secondary);
+	}
+
+	/* The page's own back link sits on the top line's row: its margin is the line's padding. */
+	.top .back-link {
+		margin-top: 0;
 	}
 
 	.left {
