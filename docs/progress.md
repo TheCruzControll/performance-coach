@@ -140,6 +140,14 @@ and updates milestones.md.
   set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
   `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
   specs written from Paper (`plan/queue.md`).
+- **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
+  chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
+  line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,
+  the live region or the table twin. A null breaks it and a lone point draws nothing; the plain
+  scale takes its values; it is ignored when the line is not plain. Nothing uses it yet: Body weight
+  (`v2/18b` to `v2/18f`) draws the goal's line with it. `/design` → Charts shows it ('Body weight
+  against its goal'). It adds only to the line body, a lazy chunk the precache does not hold. The
+  e2e run and the budgets are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

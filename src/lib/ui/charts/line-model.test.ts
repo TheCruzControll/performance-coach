@@ -326,3 +326,71 @@ describe('lineModel plain (the frame’s plain mode)', () => {
 		expect([framed.scale.min, framed.scale.max]).toEqual([bare.scale.min, bare.scale.max]);
 	});
 });
+
+describe('lineModel guide (a quiet line under a plain line)', () => {
+	const plain = (s: LineSeries[], extra: Partial<LineChartData> = {}) =>
+		chart(s, { plain: true, ...extra });
+	const one = [series('weight', [p(80), p(79), p(78)])];
+
+	it('draws a path through its points, one line for three of them', () => {
+		const model = lineModel(plain(one, { guide: [81, 80, 79] }));
+		expect(model.guide).toMatch(/^M[\d. ]+L[\d. ]+L[\d. ]+$/);
+		expect(model.guide.match(/[ML]/g)).toHaveLength(3);
+		// The same slots as the series, one x each.
+		const xs = model.guide.match(/[ML]([\d.]+) /g)!.map((m) => Number(m.slice(1)));
+		expect(xs).toEqual(model.xs.map((x) => +x.toFixed(3)));
+	});
+
+	it('is empty without a guide', () => {
+		expect(lineModel(plain(one)).guide).toBe('');
+		expect(lineModel(plain(one, { guide: [] })).guide).toBe('');
+	});
+
+	it('breaks at a null, so a missing slot is never bridged', () => {
+		const three = [series('weight', [p(80), p(79), p(78), p(77)])];
+		const model = lineModel(plain(three, { guide: [81, 80, null, 78] }));
+		// A pair, a gap and a lone point: one short line, the lone point not drawn.
+		expect(model.guide).toMatch(/^M[\d. ]+L[\d. ]+$/);
+		// A pair on each side of the gap: two lines, not one through it.
+		const four = lineModel(
+			plain([series('weight', [p(80), p(79), p(78), p(77), p(76)])], {
+				guide: [81, 80, null, 78, 77]
+			})
+		);
+		expect(four.guide.match(/M/g)).toHaveLength(2);
+		expect(four.guide.match(/L/g)).toHaveLength(2);
+	});
+
+	it('draws nothing for a lone point', () => {
+		expect(lineModel(plain(one, { guide: [null, 80, null] })).guide).toBe('');
+		expect(lineModel(plain(one, { guide: [81, null, 79] })).guide).toBe('');
+	});
+
+	it('takes its values into the plain scale, so it never leaves the plot', () => {
+		const bare = lineModel(plain(one));
+		const guided = lineModel(plain(one, { guide: [90, 85, 70] }));
+		expect(guided.scale.max).toBeGreaterThanOrEqual(90);
+		expect(guided.scale.min).toBeLessThanOrEqual(70);
+		expect(guided.scale.max).toBeGreaterThan(bare.scale.max);
+		// Every path coordinate is inside 0-100.
+		for (const n of guided.guide.match(/[\d.]+/g)!) expect(Number(n)).toBeLessThanOrEqual(100);
+	});
+
+	it('is ignored when the line is not plain: no path, and the scale is the series’', () => {
+		const bare = lineModel(chart(one));
+		const guided = lineModel(chart(one, { guide: [90, 85, 70] }));
+		expect(guided.guide).toBe('');
+		expect([guided.scale.min, guided.scale.max]).toEqual([bare.scale.min, bare.scale.max]);
+	});
+
+	it('adds no mark and no column to the table twin or the words', () => {
+		const data = plain(one, { guide: [81, 80, 79] });
+		const bare = plain(one);
+		expect(lineModel(data).marks).toEqual(lineModel(bare).marks);
+		expect(lineModel(data).hits).toEqual(lineModel(bare).hits);
+		expect(lineTable(data)).toEqual(lineTable(bare));
+		expect(lineTable(data).columns).toHaveLength(1);
+		expect(readout(data, 1)).toEqual(readout(bare, 1));
+		expect(announce(data, 1)).toBe(announce(bare, 1));
+	});
+});

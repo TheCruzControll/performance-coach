@@ -66,7 +66,7 @@ import {
 } from '../src/lib/ui/charts/bar-model';
 import { DIVERGING } from '../src/lib/ui/charts/palette';
 import { DIVERGING_FIXTURE, PLAIN_BARS, RANGE_FIXTURE } from '../src/routes/design/bar-fixture';
-import { PLAIN_LINE } from '../src/routes/design/line-fixture';
+import { PLAIN_LINE, PLAIN_LINE_GUIDE } from '../src/routes/design/line-fixture';
 import { announce } from '../src/lib/ui/charts/line-model';
 import { STACK_ORDER } from '../src/lib/ui/charts/palette';
 import { PERIODS, type Period } from '../src/lib/domain/analytics/periods';
@@ -1069,6 +1069,49 @@ test.describe('/design → Charts: the plain charts (Progress’s chart)', () =>
 		}
 		await page.keyboard.press('Escape');
 		await expect(body.getByTestId('line-tooltip')).not.toHaveAttribute('data-shown', '');
+	});
+
+	test('a plain line’s guide is the muted colour, 2 px, with no mark of its own', async ({
+		page
+	}) => {
+		const frame = page.getByTestId(PLAIN_LINE_GUIDE.id);
+		const guide = frame.getByTestId('line-guide');
+		const open = async () => {
+			await openCharts(page);
+			await expectLineCharts(page);
+			await frame.scrollIntoViewIfNeeded();
+		};
+		await gotoHydrated(page, '/design');
+		await open();
+		for (const [theme, stroke] of [
+			['dark', 'rgb(107, 107, 113)'],
+			['light', 'rgb(139, 139, 133)']
+		] as const) {
+			if (theme === 'light') {
+				await page.evaluate(() =>
+					localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: 'light' }))
+				);
+				await page.reload();
+				await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+				await open();
+			}
+			await expect(guide, theme).toHaveCount(1);
+			const style = await guide.evaluate((el) => {
+				const computed = getComputedStyle(el);
+				return { stroke: computed.stroke, width: computed.strokeWidth };
+			});
+			expect(style, theme).toEqual({ stroke, width: '2px' });
+		}
+		// The guide has no mark of its own: the one dot is the trend's end, and the other plain line,
+		// which has no guide, draws none.
+		await expect(frame.getByTestId('line-mark')).toHaveCount(1);
+		await expect(frame.getByTestId('line-mark')).toHaveAttribute('data-kind', 'end');
+		await expect(page.getByTestId(PLAIN_LINE.id).getByTestId('line-guide')).toHaveCount(0);
+		await expect(frame.getByTestId('line-path')).toHaveCount(1);
+		// The guide is in neither the readout nor the table twin.
+		await expect(frame.getByTestId('line-tooltip')).not.toContainText('goal');
+		await frame.getByText('Show as table').click();
+		await expect(frame.getByRole('table').locator('thead th')).toHaveCount(2);
 	});
 
 	test('a plain column is named by its week; the latest complete one is ink, the week so far outlined', async ({
