@@ -22,8 +22,18 @@ const { load: layoutLoad } = await import('./+layout.server.ts');
 const { load: pageLoad } = await import('./+page.server.ts');
 const { readsFor } = await import('./load.ts');
 
-const HOME = { list: { rows: [] }, screen: { view: 'overview' } } as unknown as HomeData;
-const SCREEN = { view: 'strength' } as unknown as ProgressScreen;
+/** What a screen's How is: it has a page of its own, so /progress is never sent it (detail.ts). */
+const HOW = {
+	method: [{ term: 'Up, level or down', text: 'Compared.' }],
+	figures: [],
+	lines: [],
+	twins: []
+};
+const HOME = { list: { rows: [] }, screen: { view: 'overview', how: HOW } } as unknown as HomeData;
+const SCREEN = { view: 'strength', how: HOW } as unknown as ProgressScreen;
+/** The same, as sent. */
+const HOME_SENT = { list: HOME.list, screen: { view: 'overview' } };
+const SCREEN_SENT = { view: 'strength' };
 const PROGRESS = '/(app)/progress';
 const DAY = '2026-12-05';
 
@@ -91,7 +101,7 @@ describe('the layout: the home, beside every view', () => {
 			today: DAY
 		} satisfies ProgressData);
 		const { event, reads, depends } = eventAt('/progress?view=strength&period=4w');
-		expect(await layoutLoad(event)).toEqual({ home: HOME, homeDay: DAY });
+		expect(await layoutLoad(event)).toEqual({ home: HOME_SENT, homeDay: DAY });
 		// The page asks for it again by this name alone (home-read.ts).
 		expect(depends).toEqual(['progress:home']);
 		expect(loadProgress).toHaveBeenCalledExactlyOnceWith(
@@ -125,7 +135,8 @@ describe('the layout: the home, beside every view', () => {
 		for (const id of [
 			'/(app)/progress/exercises/[id]',
 			'/(app)/progress/workouts/[[id]]',
-			'/(app)/progress/reviews/[[key]]'
+			'/(app)/progress/reviews/[[key]]',
+			'/(app)/progress/[view]/[detail]'
 		]) {
 			const { event, reads, depends } = eventAt('/progress/workouts?period=4w', id);
 			expect(await layoutLoad(event), id).toEqual({});
@@ -162,7 +173,7 @@ describe('the page: a view’s screen, and nothing on the home', () => {
 			view: 'strength',
 			period: '12w',
 			failed: false,
-			screen: SCREEN,
+			screen: SCREEN_SENT,
 			viewDay: DAY
 		});
 		expect(loadProgress).toHaveBeenCalledExactlyOnceWith(
@@ -172,6 +183,31 @@ describe('the page: a view’s screen, and nothing on the home', () => {
 			{}
 		);
 		expect(loadProgress.mock.calls[0]![1]).not.toHaveProperty('load');
+	});
+
+	it('sends no How, on the home or on a view: it is read on its own page', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'overview',
+			period: '12w',
+			home: HOME,
+			today: DAY
+		} satisfies ProgressData);
+		const layout = (await layoutLoad(eventAt('/progress').event)) as { home: HomeData };
+		expect(layout.home.screen).not.toHaveProperty('how');
+		expect(JSON.stringify(layout)).not.toContain('Up, level or down');
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'strength',
+			period: '12w',
+			screen: SCREEN,
+			today: DAY
+		} satisfies ProgressData);
+		const page = (await pageLoad(asPage(eventAt('/progress?view=strength').event))) as {
+			screen: object;
+		};
+		expect(page.screen).not.toHaveProperty('how');
+		expect(JSON.stringify(page)).not.toContain('Up, level or down');
 	});
 
 	it('says a view that failed, with no screen', async () => {

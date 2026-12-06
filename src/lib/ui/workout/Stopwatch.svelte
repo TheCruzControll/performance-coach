@@ -8,6 +8,8 @@
   Reset (onoptions), so the header never gains a control. The button lies over the time, 44 px
   tall and at least 44 px wide, so the time keeps its width and the header's row its height in both
   states.
+  With `onopen` (the strength workout's top line, v2/11a) the one button opens the clock's sheet in
+  both states instead, named 'Workout clock' ('…, paused'); Pause and Resume are rows of the sheet.
   `variant="plain"` (the strength workout's top line, v2/10d): the time alone, 15/22 tertiary, with
   no icon, pill or border; paused, it reads the same, and says so in its name.
 -->
@@ -24,11 +26,20 @@
 		onpause?: () => void;
 		/** Paused, the time opens Resume and Reset. */
 		onoptions?: () => void;
+		/** The time opens the clock's sheet, running or paused (it never pauses on a tap). */
+		onopen?: () => void;
 		/** A pill with its icon (the resume bar, the run and class pages), or the time alone. */
 		variant?: 'pill' | 'plain';
 	}
 
-	let { stopwatch, label = 'Workout time', onpause, onoptions, variant = 'pill' }: Props = $props();
+	let {
+		stopwatch,
+		label = 'Workout time',
+		onpause,
+		onoptions,
+		onopen,
+		variant = 'pill'
+	}: Props = $props();
 
 	let now = $state(Date.now());
 
@@ -59,7 +70,20 @@
 			{/if}
 			<span class="time">{elapsed}</span>
 		</span>
-		{#if onpause && onoptions}
+		{#if onopen}
+			<button
+				type="button"
+				class="toggle"
+				aria-label={paused ? 'Workout clock, paused' : 'Workout clock'}
+				aria-haspopup="dialog"
+				onclick={(event) => {
+					// Safari never focuses a tapped button: the sheet returns focus to what has it.
+					event.currentTarget.focus();
+					onopen();
+				}}
+				data-testid="workout-clock"
+			></button>
+		{:else if onpause && onoptions}
 			<!-- One button that changes, so the focus stays on it. -->
 			<button
 				type="button"

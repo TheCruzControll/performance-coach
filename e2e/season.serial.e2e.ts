@@ -1,7 +1,7 @@
 /**
- * The season (e2e/season-story.ts) on an iPhone. Nightly only until it has passed on all seven
- * weekdays: the story walks a different path each weekday, and a run crossing midnight in London
- * moves its today (the story's header says how). Its desktop twin is
+ * The season (e2e/season-story.ts) on an iPhone. Scheduled and manual CI runs only (on Chromium, and
+ * on WebKit for this iPhone file): the story walks a different path each weekday, and a run
+ * crossing midnight in London moves its today (the story's header says how). Its desktop twin is
  * e2e/season-desktop.serial.e2e.ts, a file of its own so a serial leg's two workers run both.
  *
  * Serial: the owner's profile, program, log and coach are the one owner's.

@@ -12,6 +12,10 @@ when a machine is taken, and finishes. The workout is then in History and Today 
 - `swap` replaces an exercise as "machine unavailable" without saving a preference or making a new
   program version.
 - `restore` brings back the exercise, every set, the rest and the stopwatch after a refresh.
+- `clock-sheet` opens from the top line's clock, running or paused: the workout's title, '12:40 on
+  the clock · everything saved', All exercises, Add an exercise, Pause or Resume the clock (Reset
+  when paused), the rest's Pause and Start again while one is held, and Rest and sounds over it.
+  Walk: `verify run e2e/workout-rest.e2e.ts` (its clock tests).
 - `finish` ends the workout and shows it in History and in the exercise's own history.
 - `this-hurts` offers Stop and gentler options, and never push-through wording.
 - `dislike` removes an exercise from next week and lists it in Profile.

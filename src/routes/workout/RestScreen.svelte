@@ -8,7 +8,7 @@
   seconds, in any phase. Below: how hard the set just done was (EffortRow, asked once, sent by the
   caller), the set at hand after this rest (the Next row), and the one button: 'Start next set'
   while the rest runs, 'Start set 3' or 'Start Bench press' once it is over. Pause, Resume and
-  Reset are the × menu's rows (WorkoutMenu.svelte), not this screen's. The bar is one CSS
+  Reset are the clock sheet's rows (ClockSheet.svelte), not this screen's. The bar is one CSS
   animation of transform on the compositor, restarted from the timestamps on each change, phase
   and return to the page; with motion reduced it steps once a second. Everything said is in
   set-screen-words.ts (restNext, restButton, restHint, restTimeName) and rest-words.ts.

@@ -9,12 +9,15 @@
   Reset, so the header holds one control and keeps its geometry in both states. The sheet loads
   once the first frame has painted, so the first paint waits for the stopwatch alone; a tap
   before then opens it as it arrives.
+  With `onopen` (the strength workout's top line, v2/11a) the time opens the clock's sheet instead
+  (ClockSheet.svelte, in the Shell): Pause, Resume and Reset are its rows, and this component
+  draws no sheet of its own; the acts it writes are stopwatchTap's (timers.ts).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { ChunkLoad, StoreWrite } from '#lib/client/workout/active.svelte.ts';
-	import type { LocalAction, WorkoutView } from '#lib/domain/workout/index.ts';
-	import { startStopwatch } from '#lib/domain/workout/timers.ts';
+	import type { WorkoutView } from '#lib/domain/workout/index.ts';
+	import { startStopwatch, stopwatchTap } from '#lib/domain/workout/timers.ts';
 	import type BottomSheetComponent from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Stopwatch from '#lib/ui/workout/Stopwatch.svelte';
@@ -28,18 +31,22 @@
 		load: ChunkLoad;
 		/** The header's pill, or the strength top line's plain time (v2/10d). */
 		variant?: 'pill' | 'plain';
+		/** The time opens the clock's sheet (the strength top line); no paused sheet of its own. */
+		onopen?: () => void;
 	}
 
-	let { view, write, load, variant = 'pill' }: Props = $props();
+	let { view, write, load, variant = 'pill', onopen }: Props = $props();
 
 	let BottomSheet = $state.raw<typeof BottomSheetComponent | null>(null);
-	onMount(() =>
+	onMount(() => {
+		// The clock's sheet (onopen) draws its own, in the menu's chunk.
+		if (onopen) return;
 		afterPaint(() => {
 			void load(() => import('#lib/ui/components/BottomSheet.svelte')).then((module) => {
 				if (module) BottomSheet = module.default;
 			});
-		})
-	);
+		});
+	});
 
 	const started = $derived(Date.parse(view.workout.startedAt));
 	const stopwatch = $derived(
@@ -47,11 +54,10 @@
 	);
 
 	function act(type: 'stopwatch.pause' | 'stopwatch.resume' | 'stopwatch.reset') {
-		const workoutId = view.workout.id;
-		const action: LocalAction = { type, workoutId, at: Date.now() };
+		const at = Date.now();
 		write((store) => {
-			if (view.device.stopwatch.startedAt !== null) store.dispatch(action);
-			else store.dispatch({ type: 'stopwatch.start', workoutId, at: started }, action);
+			const [action, ...followUps] = stopwatchTap(view, type, at);
+			store.dispatch(action!, ...followUps);
 		});
 	}
 
@@ -68,8 +74,9 @@
 	{variant}
 	onpause={() => act('stopwatch.pause')}
 	onoptions={() => (options = true)}
+	{onopen}
 />
-{#if BottomSheet}
+{#if BottomSheet && !onopen}
 	<BottomSheet bind:open={options} title="Workout time paused" data-testid="stopwatch-sheet">
 		{#snippet footer()}
 			<div class="actions">

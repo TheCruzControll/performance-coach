@@ -6,7 +6,7 @@
      set done started (resting.ts): how hard that set was (EffortRow, a set.edit of that set), the
      set the rest leads to, and Start next set, which clears it and, when that set is another
      exercise's (an extra set's rest), goes there (restCleared). Its time adds 30 seconds when
-     tapped; Pause, Resume and Start the rest again are the × menu's rows (ActiveWorkout.resting).
+     tapped; Pause, Resume and Start the rest again are the clock sheet's rows (ActiveWorkout.resting).
      At zero (feedback.ts, loaded after the first paint): a vibration and a tone as the device's
      settings allow, the screen kept awake during the rest when they ask for it;
   2. else the set at hand (SetScreen.svelte; set-screen.ts reads it from the view, prefilled by
@@ -49,7 +49,7 @@
     options (ExerciseActionsSheet: swap, dislike, pain, skip and Ask the coach); the hint, when it
     reads last time, the exercise's history (ExerciseHistorySheet; offline, the previous session
     this device holds). A chunk that cannot load turns the page to 'App updated'.
-  - The × menu (WorkoutMenu.svelte, in the Shell) gets this view's rows (ActiveWorkout.strength):
+  - The clock's sheet (ClockSheet.svelte, in the Shell) gets this view's rows (ActiveWorkout.strength):
     All exercises (ExercisesSheet: a goTo, stored with the workout) and Add an exercise
     (ExercisePicker, over the library cached on this device).
   - A substitute's or an added exercise's last session is not in the kit: when such a slot is
@@ -235,7 +235,7 @@
 	 */
 	const resting = $derived(restingOf(view, rest));
 
-	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest that is running.
+	// The clock sheet's rest rows (ClockSheet.svelte, in the Shell) follow the rest that is running.
 	$effect(() => {
 		active.resting = resting?.rest ?? null;
 	});
@@ -644,7 +644,7 @@
 		viewing = { exerciseId: current.exerciseId, name: nameOf(current.exerciseId), fallback };
 	}
 
-	// All exercises, from the × menu.
+	// All exercises, from the clock's sheet.
 	let Exercises = $state.raw<typeof ExercisesSheet | null>(null);
 	let going = $state(false);
 	function openExercises() {
@@ -671,7 +671,7 @@
 		picking = {};
 	}
 
-	// The × menu's rows for this view: All exercises and Add an exercise.
+	// The clock sheet's rows for this view: All exercises and Add an exercise.
 	$effect(() => {
 		active.strength = {
 			exercises: view.slots.length > 0,

@@ -13,9 +13,9 @@ import {
 	CHROMIUM_LEGS,
 	EVIDENCE_LEGS,
 	JOURNEYS_CHROMIUM,
-	JOURNEYS_WEBKIT,
 	type Leg,
-	legsFor
+	legsFor,
+	NIGHTLY_WEBKIT
 } from './ci-legs.ts';
 import { KEY_PATTERN, MIN_SCANNED_KEY_LENGTH } from './client-secret-scan.ts';
 import { CEILING_MINUTES } from './e2e-timing.ts';
@@ -286,7 +286,7 @@ const asEntry = (leg: Leg): Record<string, string> =>
 /** The legs of each kind of run: a scheduled run's, and a pull request's. */
 const RUNS = [legsFor('schedule'), legsFor('pull_request')];
 /** Every leg any run can get, for the checks that hold for each leg whatever its event. */
-const EVERY_LEG = [...CHROMIUM_LEGS, JOURNEYS_WEBKIT, JOURNEYS_CHROMIUM];
+const EVERY_LEG = [...CHROMIUM_LEGS, NIGHTLY_WEBKIT, JOURNEYS_CHROMIUM];
 
 /** `<group>/<engine>` of a leg, as e2e/projects.ts names its legs. */
 const legKey = (leg: { group: string; engine: string }) => `${leg.group}/${leg.engine}`;
@@ -316,7 +316,7 @@ describe('CI e2e legs', () => {
 		expect(value(strategy, 'matrix')).toBe('${{ fromJSON(needs.changes.outputs.legs) }}');
 	});
 
-	it('cover every Chromium group of e2e/projects.ts but alone, and WebKit only through the journeys', () => {
+	it('cover every Chromium group of e2e/projects.ts but alone, and WebKit only through its one leg: the journeys and the season’s iPhone file', () => {
 		// Performance is not tested in CI, by the owner's decision: the `alone` group (perf) runs
 		// locally only (E2E_GROUP=alone pnpm test:e2e), and so does pnpm lighthouse.
 		const covered = [...new Set(CHROMIUM_LEGS.map(legKey))].sort();
@@ -324,7 +324,7 @@ describe('CI e2e legs', () => {
 			.map(legKey)
 			.sort();
 		expect(covered).toEqual(expected);
-		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([JOURNEYS_WEBKIT]);
+		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([NIGHTLY_WEBKIT]);
 	});
 
 	it('run each leg to the end: its projects and shard, or its file filter unsharded', () => {
