@@ -1,7 +1,8 @@
 /**
  * The workout settings and Train's rest timer in a desktop window (1440 × 900): both sheets open
- * as dialogs centred in the window, every setting works from the keyboard, with hover and
- * :focus-visible states, and the rest timer's row sits in Train's tools column.
+ * as dialogs centred in the window, every setting works from the keyboard (a rest by its row and
+ * its sheet, a switch by Space), with hover and :focus-visible states, and the rest timer's row
+ * sits in Train's tools column.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll, layoutWidth } from './desktop';
@@ -10,7 +11,8 @@ import { captureScreen } from './support';
 import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
 
 const settings = (page: Page) => page.getByTestId('workout-settings');
-const panel = (dialog: Locator) => dialog.locator('.sheet');
+/** A dialog's own panel, the first: each rest row's sheet (StepperRow) nests inside its body. */
+const panel = (dialog: Locator) => dialog.locator('.sheet').first();
 
 const style = (target: Locator, property: string) =>
 	target.evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property);
@@ -59,15 +61,23 @@ test.describe('the workout settings on a desktop', () => {
 		await expectCentredDialog(page, settings(page));
 		await expectNoSideScroll(page);
 
-		// A rest: arrows change it by 15 s, and it is kept at once.
-		const main = settings(page).getByTestId('rest-main').getByRole('spinbutton');
+		// A rest: its row opens "Rest for main lifts"; arrows change it by 15 s, and Use keeps it.
+		const main = settings(page).getByTestId('rest-main');
 		await tabTo(page, main);
 		await expect.poll(() => style(main, 'outline-style')).toBe('solid');
-		await page.keyboard.press('Escape'); // leaves the edit, not the dialog
-		await expect(settings(page)).toBeVisible();
-		await main.focus();
+		await page.keyboard.press('Enter');
+		const length = page.getByRole('dialog', { name: 'Rest for main lifts' });
+		await expect(length).toBeVisible();
+		await expectCentredDialog(page, length);
+		const spinbutton = length.getByRole('spinbutton');
+		await spinbutton.focus();
 		await page.keyboard.press('ArrowUp');
-		await expect(main).toHaveAttribute('aria-valuenow', '195');
+		await expect(spinbutton).toHaveAttribute('aria-valuenow', '195');
+		await length.getByRole('button', { name: 'Use 3:15' }).focus();
+		await page.keyboard.press('Enter');
+		await expect(length).toBeHidden();
+		await expect(main).toBeFocused();
+		await expect(main).toContainText('3:15');
 		await expect
 			.poll(() => page.evaluate(() => localStorage.getItem('pc:workout:v1')))
 			.toContain('"main":195');
@@ -75,6 +85,7 @@ test.describe('the workout settings on a desktop', () => {
 		// A switch: Space flips it.
 		const autoStart = settings(page).getByTestId('setting-autoStartRest');
 		await tabTo(page, autoStart);
+		await expect.poll(() => style(autoStart, 'outline-style')).toBe('solid');
 		await expect(autoStart).toBeChecked();
 		await page.keyboard.press('Space');
 		await expect(autoStart).not.toBeChecked();
@@ -82,12 +93,9 @@ test.describe('the workout settings on a desktop', () => {
 			.poll(() => page.evaluate(() => localStorage.getItem('pc:workout:v1')))
 			.toContain('"autoStartRest":false');
 
-		// Hover: the stepper's buttons and the Close button change.
+		// Hover: the rows' tint and the Close button change.
 		await page.mouse.move(0, 0);
-		for (const target of [
-			settings(page).getByRole('button', { name: 'Increase Main lifts' }),
-			settings(page).getByRole('button', { name: 'Close' })
-		]) {
+		for (const target of [main, autoStart, settings(page).getByRole('button', { name: 'Close' })]) {
 			await target.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 			const rest = await style(target, 'background-color');
 			await target.hover();
