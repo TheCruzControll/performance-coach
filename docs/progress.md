@@ -29,7 +29,7 @@ and first live-suite run are open. M6 has evidence recorded per criterion, with 
 docs/performance.md; it is in progress because its performance slice was closed unmerged and one
 page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
 the history undercount. M7 has evidence recorded per criterion, with its numbers in
-docs/performance.md: the PRD §5 examples are tested as domain rules, and one of them through the
+docs/performance.md: the PRD §5 examples are tested as domain rules, and all three through the
 coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
 on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
 67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
@@ -141,6 +141,14 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **The coach's scripted turns cover all three PRD §5 clashes (`m7/57a`).** Beside S2, heavy
+  squats before hard Muay Thai, `tests/integration/coach/tools-periodisation.test.ts` now runs the
+  long run (S3, legs the day before it) and the intervals (S4, the day after hard sparring), each on
+  a week of its own through `runTurn` with the MockProvider. 'Does next week clash?' names the clash
+  as one grounded fact citing both sessions and offers the engine's fix; 'Fix next week' proposes
+  the engine's repair exactly as computed, and once accepted next week has no avoid finding. It
+  adds tests only: `tests/live/seed.ts` exports its session builders, and M7.1 and PRD rows 5.36
+  and 5.37 cite the four tests. Criterion 1 of M7 is met; `m7/57b` and `m7/57c` carry criterion 2.
 - **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
   chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
   line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,
