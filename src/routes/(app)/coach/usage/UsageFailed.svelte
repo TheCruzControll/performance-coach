@@ -3,9 +3,11 @@
   A usage page that did not load (v2/20, section 4.10): the page's back link, then at the foot of the
   screen one statement as the page's heading, what to do next, and Try again, which loads the page
   again. Its own words, not the title the page has when it loads. A red alert, so a screen reader
-  hears it.
+  hears it, and again when Try again fails again. When Try again loads the page this statement is
+  gone with its button, so `onrecovered` hands focus to the page's heading.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -17,9 +19,11 @@
 		back: 'history' | 'usage';
 		/** The screen's test id, on the whole page. */
 		screenTestId: string;
+		/** Try again loaded the page: this statement is gone, and focus with it. */
+		onrecovered?: () => void;
 	}
 
-	let { back, screenTestId }: Props = $props();
+	let { back, screenTestId, onrecovered }: Props = $props();
 
 	const BACK = {
 		history: {
@@ -31,21 +35,29 @@
 	} as const;
 
 	let retrying = $state(false);
+	let root = $state<HTMLElement>();
+	/** Counts the attempts that failed again: each says its statement afresh, so it is announced. */
+	let failedAgain = $state(0);
 	async function retry() {
 		retrying = true;
 		await invalidateAll();
+		await tick();
 		retrying = false;
+		if (root?.isConnected) failedAgain += 1;
+		else onrecovered?.();
 	}
 </script>
 
-<div class="page" data-layout="readable" data-testid={screenTestId}>
+<div class="page" data-layout="readable" data-testid={screenTestId} bind:this={root}>
 	<a class="back-link" href={BACK[back].href} data-testid={BACK[back].testId}>
 		<Icon name="chevron-left" size={16} />
 		{BACK[back].words}
 	</a>
 	<section class="failed" role="alert" data-testid="usage-failed">
-		<h1 class="statement">Your usage didn’t load</h1>
-		<p class="body">{CONVERSATION_FAILED.body}</p>
+		{#key failedAgain}
+			<h1 class="statement">Your usage didn’t load</h1>
+			<p class="body">{CONVERSATION_FAILED.body}</p>
+		{/key}
 		<div class="again">
 			<Button variant="secondary" size="lg" block loading={retrying} onclick={retry}
 				>Try again</Button

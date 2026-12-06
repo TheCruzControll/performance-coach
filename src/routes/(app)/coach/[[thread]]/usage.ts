@@ -1,8 +1,9 @@
 /**
- * The coach's usage view (PRD §12, §15): what GET /api/coach/runs answers, and the words the
- * usage sheet shows for it. Every cost is an estimate at domain/coach/pricing.ts's rates; a run
- * served by a model with no price is 'Not priced', never a guess. Loaded with the sheet only, so
- * none of it weighs on the Coach screen's initial JavaScript.
+ * The coach's usage words (PRD §12, §15): the shapes GET /api/coach/runs answers with, and the words
+ * the usage pages show for them. Only the server calls the functions here: coach/usage/usage.server.ts
+ * composes every word in its loads, so none of it reaches the Coach screen's JavaScript. Every cost
+ * is an estimate at domain/coach/pricing.ts's rates; a run served by a model with no price is 'Not
+ * priced', never a guess.
  */
 import {
 	formatCost,

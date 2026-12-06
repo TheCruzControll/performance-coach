@@ -457,8 +457,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Every answer adds a caption to each run (`v2/20a`, Q7).** Paper draws three columns per answer
   and four all-time rows; each run keeps its model and why it stopped as a 13/18 caption under its
   time (a 64 px row), and the totals' other numbers (cache writes, model calls, the slowest answers,
-  each ending and tool, the unpriced) sit under a closed 'Every number'. Closes when the owner
-  answers Q7.
+  each ending and tool, the unpriced) sit under a closed 'Every number'. A lookup's caption is
+  only 'No model call'. The row no longer shows a run's own tokens (in, out, cache read and
+  written) or tool calls, which the deleted sheet did; `GET /api/coach/runs` still returns them
+  and the totals are under 'Every number'. Closes when the owner answers Q7, or when a page for
+  one run (the trace, `plan/trace-evals/`) shows them.
+- **`BottomSheet`'s `wide` prop has no caller (`v2/20a`).** Only the deleted usage sheet set it
+  (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
+  code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
+  rule are removed.
 - **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
   today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
   `v2/20f`.

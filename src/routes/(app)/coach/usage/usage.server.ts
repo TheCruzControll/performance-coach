@@ -7,7 +7,8 @@
  *   it started in the owner's zone, its model and stop reason, how long it took or how it ended,
  *   and what it cost; the first page also carries the all-time rows and the numbers behind Every
  *   number. `?before=<run id>` reads the runs only, the cursor a page gives: 'Show older' reads
- *   it without navigating (preloadData). A malformed cursor is the first page.
+ *   it without navigating (preloadData). A cursor that is no run of the owner's (malformed,
+ *   unknown, another owner's) is the first page.
  * Every cost is an estimate at domain/coach/pricing.ts's rates; a model with no price is 'Not
  * priced'. Each load fails soft: a read that fails is recorded as a server error (kind 'load') and
  * the page shows its failed statement with Try again, inside the shell, instead of the 500 page.
@@ -18,7 +19,7 @@ import { DAILY_LIMITS, formatCost } from '#lib/domain/coach/index.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { isUuid } from '#lib/server/services/ids.ts';
 import { getAthleteProfile } from '#lib/server/services/profile/index.ts';
-import { listRuns, spentToday, usageSummary } from '#lib/server/services/coach/runs.ts';
+import { hasRun, listRuns, spentToday, usageSummary } from '#lib/server/services/coach/runs.ts';
 import type { CoachDeps } from '#lib/server/services/coach/shared.ts';
 import {
 	costWords,
@@ -69,7 +70,7 @@ export interface AnswerRowView {
 	id: string;
 	/** 'Today, 09:14'. */
 	when: string;
-	/** 'claude-opus-5-5 · Finished'. */
+	/** 'claude-opus-5-5 · Finished'; a lookup, which made no model call, 'No model call'. */
 	model: string;
 	/** A completed run's latency ('3.1 s'), else how it ended ('Stopped'). */
 	how: string;
@@ -161,14 +162,28 @@ export async function loadAnswers(
 ): Promise<AnswersData> {
 	try {
 		const cursor = search.get('before');
-		const before = cursor !== null && isUuid(cursor) ? cursor : undefined;
+		let before = cursor !== null && isUuid(cursor) ? cursor : undefined;
 		const { timeZone } = await getAthleteProfile(ownerId, { db });
-		const page = await listRuns(ownerId, { before }, { db });
+		let page = await listRuns(ownerId, { before }, { db });
+		if (
+			before !== undefined &&
+			page.runs.length === 0 &&
+			!(await hasRun(ownerId, before, { db }))
+		) {
+			// A bookmark to a run that is not the owner's: the page from the top, not a false
+			// 'No coach runs yet'.
+			before = undefined;
+			page = await listRuns(ownerId, {}, { db });
+		}
 		const at = now();
 		const runs = page.runs.map((run): AnswerRowView => ({
 			id: run.id,
 			when: runWhen(run.startedAt, at, timeZone),
-			model: `${run.servedModel ?? run.model} · ${stopWords(run)}`,
+			// A lookup records the model 'none': only its words are the caption.
+			model:
+				run.provider === 'direct'
+					? stopWords(run)
+					: `${run.servedModel ?? run.model} · ${stopWords(run)}`,
 			how: run.status === 'completed' ? latencyWords(run.latencyMs) : statusWords(run.status),
 			cost: costWords(run.costMicros)
 		}));

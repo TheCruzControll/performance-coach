@@ -7,6 +7,7 @@
   is composed in the load (usage.server.ts). A load that failed is the shared failed statement.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { preloadData } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -43,6 +44,11 @@
 	const cursor = $derived(ready ? (pages.at(-1) ?? ready).next : null);
 	let loadingOlder = $state(false);
 	let olderFailed = $state(false);
+	/** What the last 'Show older' loaded, said in the status line once it has. */
+	let status = $state('');
+	/** The rows, and the heading: where focus goes when the control it was on is gone. */
+	let items: HTMLElement[] = $state([]);
+	let heading = $state<HTMLElement>();
 	/** preloadData keeps its last result per URL, a soft failure too: each attempt is its own. */
 	let attempt = 0;
 
@@ -51,6 +57,7 @@
 		const after = first;
 		loadingOlder = true;
 		olderFailed = false;
+		status = '';
 		const result = await preloadData(`${ANSWERS}?before=${cursor}&attempt=${++attempt}`).catch(
 			() => null
 		);
@@ -58,7 +65,18 @@
 		if (first !== after) return; // the list was loaded again meanwhile
 		const next = result?.type === 'loaded' ? (result.data as PageData) : null;
 		if (next?.failed === false) {
+			const shown = rows.length;
 			older = { after, pages: [...pages, { runs: next.runs, next: next.next }] };
+			const added = rows.slice(shown);
+			if (added.length) {
+				const many = added.length === 1 ? 'answer' : 'answers';
+				status = `${added.length} older ${many} shown, the first from ${added[0]!.when}`;
+			}
+			// The last page takes its button away, and focus with it: it goes to the first new row.
+			if (next.next === null) {
+				await tick();
+				(items[shown] ?? heading)?.focus();
+			}
 		} else olderFailed = true; // offline, a failed request or the load's own failure
 	}
 </script>
@@ -68,19 +86,19 @@
 </svelte:head>
 
 {#if !ready}
-	<UsageFailed back="usage" screenTestId="answers-screen" />
+	<UsageFailed back="usage" screenTestId="answers-screen" onrecovered={() => heading?.focus()} />
 {:else}
 	<div class="answers" data-layout="readable" data-testid="answers-screen">
 		<a class="back-link" href={USAGE} data-testid="back-to-usage">
 			<Icon name="chevron-left" size={16} /> Usage
 		</a>
-		<h1 class="title">Every answer</h1>
+		<h1 class="title" tabindex="-1" bind:this={heading}>Every answer</h1>
 		{#if rows.length === 0}
 			<p class="none" data-testid="answers-empty">No coach runs yet</p>
 		{:else}
 			<ol class="runs">
-				{#each rows as run (run.id)}
-					<li class="run" data-testid="usage-run">
+				{#each rows as run, i (run.id)}
+					<li class="run" tabindex="-1" bind:this={items[i]} data-testid="usage-run">
 						<span class="when">
 							<span class="time">{run.when}</span>
 							<span class="model" data-testid="usage-run-model">{run.model}</span>
@@ -91,7 +109,7 @@
 				{/each}
 			</ol>
 		{/if}
-		<p class="visually-hidden" role="status">{loadingOlder ? 'Loading older answers…' : ''}</p>
+		<p class="visually-hidden" role="status">{loadingOlder ? 'Loading older answers…' : status}</p>
 		{#if cursor !== null}
 			<button
 				type="button"
@@ -184,6 +202,11 @@
 		color: var(--color-text);
 	}
 
+	/* A heading takes focus only from the page (after Try again), and is not a control. */
+	.title:focus {
+		outline: none;
+	}
+
 	.runs,
 	.list {
 		margin: 0;
@@ -215,12 +238,21 @@
 	.when {
 		flex: 1;
 		display: grid;
+		/* One column that can be narrower than its longest word (320 px: 66 px of the row). */
+		grid-template-columns: minmax(0, 1fr);
 		min-width: 0;
 	}
 
 	.time {
 		font: var(--type-row);
 		color: var(--color-text);
+		overflow-wrap: anywhere;
+	}
+
+	/* The first new row takes focus when Show older loads the last page. */
+	.run:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: -2px;
 	}
 
 	.model {

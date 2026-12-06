@@ -4,8 +4,9 @@
  *   the all-time cost, answers and usual wait, which equal usageSummary's; a fresh owner is empty
  * - /coach/usage/answers: each run as words (when it started in the owner's zone, model and stop
  *   reason, latency or how it ended, cost: $0.00 for a lookup, Not priced for an unpriced model),
- *   newest first, 20 a page; `?before` reads the runs only and a malformed cursor is the first
- *   page; the first page carries the all-time rows and the numbers behind Every number
+ *   newest first, 20 a page; `?before` reads the runs only and a cursor that is no run of the
+ *   owner's (malformed, unknown, another owner's) is the first page; a lookup, which
+ *   made no model call, is captioned 'No model call' alone; the first page carries the all-time rows and the numbers behind Every number
  * - another owner's runs are never read
  * - a read that fails is the page's failed state, recorded
  */
@@ -309,7 +310,7 @@ describe('Every answer (/coach/usage/answers)', () => {
 				{
 					id: seeded.ids.direct,
 					when: 'Today, 18:01',
-					model: 'none · No model call',
+					model: 'No model call',
 					how: '35 ms',
 					cost: '$0.00'
 				},
@@ -404,6 +405,33 @@ describe('Every answer (/coach/usage/answers)', () => {
 			// Another owner's run id as a cursor reads nothing of theirs.
 			const cursor = await readyAnswers(answersOf(db, me, `before=${theirs.ids.direct}`));
 			expect(cursor.runs).toEqual([]);
+		});
+	});
+
+	it('reads a cursor that is no run of the owner’s as the first page, with its totals', async () => {
+		await withRollback(async (db) => {
+			const me = await sydneyOwner(db);
+			const someone = await makeSecondOwner(db);
+			const mine = await seedRuns(db, me);
+			const theirs = await seedRuns(db, someone);
+			const top = await readyAnswers(answersOf(db, me));
+			expect(top.page).toBe('first');
+			expect(top.totals).not.toBeNull();
+			// An unknown run and another owner's both read as the top of the list, not as 'No coach
+			// runs yet': a bookmark to a run that is not there still opens the page.
+			for (const cursor of [crypto.randomUUID(), theirs.ids.direct]) {
+				const data = await readyAnswers(answersOf(db, me, `before=${cursor}`));
+				expect(data, cursor).toEqual(top);
+				expect(data.runs.map((each) => each.id)).toEqual([
+					mine.ids.declined,
+					mine.ids.direct,
+					mine.ids.tools
+				]);
+			}
+			// The owner's own oldest run as a cursor has nothing older: an older page with no rows,
+			// not the top again.
+			const last = await readyAnswers(answersOf(db, me, `before=${mine.ids.tools}`));
+			expect(last).toMatchObject({ page: 'older', runs: [], next: null, totals: null });
 		});
 	});
 });

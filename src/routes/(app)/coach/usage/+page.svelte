@@ -15,6 +15,8 @@
 	let { data }: PageProps = $props();
 
 	const HISTORY = resolve('/(app)/coach/history');
+	/** The heading: where focus goes once Try again has loaded the page. */
+	let heading = $state<HTMLElement>();
 </script>
 
 <svelte:head>
@@ -22,13 +24,13 @@
 </svelte:head>
 
 {#if data.failed}
-	<UsageFailed back="history" screenTestId="usage-screen" />
+	<UsageFailed back="history" screenTestId="usage-screen" onrecovered={() => heading?.focus()} />
 {:else}
 	<div class="usage" data-layout="readable" data-testid="usage-screen">
 		<a class="back-link" href={HISTORY} data-testid="back-to-history">
 			<Icon name="chevron-left" size={16} /> History
 		</a>
-		<h1 class="title">Usage</h1>
+		<h1 class="title" tabindex="-1" bind:this={heading}>Usage</h1>
 		<div class="today">
 			<p class="figure" data-testid="usage-today">{data.today}</p>
 			<p class="limit" data-testid="usage-limit">today, of a {data.limit} daily limit</p>
@@ -75,6 +77,11 @@
 		font: var(--type-title);
 		letter-spacing: var(--tracking-display);
 		color: var(--color-text);
+	}
+
+	/* A heading takes focus only from the page (after Try again), and is not a control. */
+	.title:focus {
+		outline: none;
 	}
 
 	.today {

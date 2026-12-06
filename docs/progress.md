@@ -152,6 +152,11 @@ and updates milestones.md.
   History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
   Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
   `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
+  Review fixes: a lookup's row says 'No model call' alone; a `before` that is no run of the
+  owner's opens the first page; Show older says what it loaded and, on the last page, hands focus
+  to the first new row; Try again, once it loads, focuses the page's heading, and says its
+  statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
+  design page's budget notice expects its third row.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

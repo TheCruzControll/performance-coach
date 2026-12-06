@@ -9,9 +9,12 @@
  *   lookup answered with no model call costs $0.00
  * - a fresh owner sees 'No coach runs yet'
  * - a run served by a model with no price is 'Not priced', with the daily cap's caption
- * - Show older pages the runs 20 at a time
- * - opening the page is the History row busy ('Opening…'); a load that fails is the statement
- *   'Your usage didn’t load', and Try again loads it
+ * - Show older pages the runs 20 at a time, says what it loaded, and on the last page hands focus
+ *   to the first new row; a page that fails keeps the earlier rows and Show older tries again
+ * - opening the page is the History row busy ('Opening…'); a load that fails, on either page, is
+ *   the statement 'Your usage didn’t load' with its back link, and Try again loads the page and
+ *   takes focus to its heading
+ * - at 320 px both pages stay on their grid: no side scroll, and a run's words stay in their column
  * - axe in both themes, on an iPhone and on a desktop window, where the page is the readable
  *   column with no table
  *
@@ -244,24 +247,6 @@ test('a run served by a model with no price is Not priced, with the cap’s capt
 	await expect(page.getByTestId('usage-more')).toContainText('1 answer');
 });
 
-test('Show older pages the runs 20 at a time, and is gone on the last page', async ({
-	page,
-	request
-}) => {
-	// 21 lookups, each a run with no model call: a full page and one more.
-	await setCoachFault(request, 'none');
-	for (let i = 0; i < 21; i++) expect((await postTurn(request, LOOKUP)).status).toBe(200);
-
-	await gotoHydrated(page, '/coach/usage/answers');
-	await expect(runs(page)).toHaveCount(20);
-	const older = page.getByTestId('usage-older');
-	await expect(older).toHaveText('Show older');
-	await older.click();
-	await expect(runs(page)).toHaveCount(21);
-	await expect(older).toHaveCount(0);
-	await expect(page.getByTestId('usage-older-failed')).toHaveCount(0);
-});
-
 test('the usage pages have no WCAG A/AA violations in either theme', async ({ page, request }) => {
 	await seedCoach(request, 'unpriced-run');
 	await auditBoth(page);
@@ -323,6 +308,101 @@ test.describe('with the network in the test’s hands', () => {
 		await failed.getByRole('button', { name: 'Try again' }).click();
 		await expect(page.getByTestId('usage-empty')).toContainText('No coach runs yet');
 		await expect(failed).toHaveCount(0);
+		// The statement and its button are gone: focus goes to the page's heading, not the body.
+		await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeFocused();
+	});
+
+	/** Fails the page data `matching` asks for with the load's own { failed: true }, while `on`. */
+	async function failWhile(
+		page: Page,
+		matching: (url: URL) => boolean,
+		on: { value: boolean }
+	): Promise<void> {
+		await page.route(matching, async (route) => {
+			if (!on.value) return route.continue();
+			const response = await route.fetch();
+			const body = (await response.json()) as { nodes: { data: unknown }[] };
+			body.nodes.at(-1)!.data = [{ failed: 1 }, true];
+			await route.fulfill({ response, json: body });
+		});
+	}
+	const answersData = (url: URL) => url.pathname.endsWith('/coach/usage/answers/__data.json');
+
+	test('Every answer that fails loading is the statement with a way back to Usage, and Try again loads it', async ({
+		page,
+		request
+	}) => {
+		await setCoachFault(request, 'none');
+		expect((await postTurn(request, LOOKUP)).status).toBe(200);
+		const failing = { value: true };
+		await failWhile(page, answersData, failing);
+
+		await openUsage(page);
+		await page.getByTestId('usage-details-link').click();
+		const failed = page.getByTestId('usage-failed');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(failed.getByRole('heading', { level: 1 })).toHaveText('Your usage didn’t load');
+		await expect(page.getByTestId('answers-screen')).toBeVisible();
+		await expect(runs(page)).toHaveCount(0);
+		await expectNoSideScroll(page);
+
+		// The back link is Usage's own: it leaves the failure for the page before it.
+		await expect(page.getByTestId('back-to-usage')).toHaveAttribute('href', '/coach/usage');
+		await page.getByTestId('back-to-usage').click();
+		await expect(page).toHaveURL(/\/coach\/usage$/);
+		await expect(page.getByTestId('usage-today')).toBeVisible();
+
+		// Failing again after Try again leaves the statement and its button in place, ready to press.
+		await page.getByTestId('usage-details-link').click();
+		const again = failed.getByRole('button', { name: 'Try again' });
+		const retried = page.waitForResponse((r) => answersData(new URL(r.url())));
+		await again.click();
+		await retried;
+		await expect(again).not.toHaveAttribute('aria-busy', 'true');
+		await expect(again).toBeEnabled();
+		await expect(failed).toBeVisible();
+
+		failing.value = false;
+		await again.click();
+		await expect(runs(page)).toHaveCount(1);
+		await expect(failed).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1, name: 'Every answer' })).toBeFocused();
+	});
+
+	test('Show older pages the runs 20 at a time, tries again after a failure, and hands focus on when the last page takes its button', async ({
+		page,
+		request
+	}) => {
+		// 21 lookups, each a run with no model call: a full page and one more.
+		test.setTimeout(90_000);
+		await setCoachFault(request, 'none');
+		for (let i = 0; i < 21; i++) expect((await postTurn(request, LOOKUP)).status).toBe(200);
+
+		// The older page's own load fails first: Show older reads `?before=` without navigating.
+		const failing = { value: true };
+		await failWhile(page, (url) => answersData(url) && url.searchParams.has('before'), failing);
+		await gotoHydrated(page, '/coach/usage/answers');
+		await expect(runs(page)).toHaveCount(20);
+		const older = page.getByTestId('usage-older');
+		await expect(older).toHaveText('Show older');
+		const status = page.getByRole('status').filter({ hasText: /older answer|Loading older/ });
+		await older.focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('usage-older-failed')).toHaveText('Couldn’t load older answers.');
+		await expect(page.getByTestId('usage-older-failed')).toHaveAttribute('role', 'alert');
+		// The rows before it stay, and so does the button, still focused: pressing it is the retry.
+		await expect(runs(page)).toHaveCount(20);
+		await expect(older).toBeFocused();
+
+		failing.value = false;
+		await page.keyboard.press('Enter');
+		await expect(runs(page)).toHaveCount(21);
+		await expect(older).toHaveCount(0);
+		await expect(page.getByTestId('usage-older-failed')).toHaveCount(0);
+		// The button went with the last page: focus is on the first new row, not the page's start,
+		// and the status line says what came in.
+		await expect(runs(page).nth(20)).toBeFocused();
+		await expect(status).toHaveText(/^1 older answer shown, the first from .+$/);
 	});
 });
 
@@ -369,5 +449,36 @@ test.describe('on a desktop window', () => {
 	}) => {
 		await seedCoach(request, 'unpriced-run');
 		await auditBoth(page);
+	});
+});
+
+test.describe('at 320 px', () => {
+	test('Usage and Every answer keep every run on its grid, with no side scroll', async ({
+		page,
+		request
+	}) => {
+		await seedCoach(request, 'unpriced-run');
+		await setCoachFault(request, 'none');
+		expect((await postTurn(request, LOOKUP)).status).toBe(200);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await openUsage(page);
+		await expectNoSideScroll(page);
+		await openAnswers(page);
+		await expectNoSideScroll(page);
+		await expect(runs(page)).toHaveCount(2);
+		// A run's time and model stay inside their column: none runs under the columns beside them.
+		const misplaced = await runs(page).evaluateAll((rows) =>
+			rows.flatMap((row, index) => {
+				const how = row.querySelector('[data-testid="usage-run-how"]')!.getBoundingClientRect();
+				return [...row.querySelectorAll('.when > span')]
+					.filter(
+						(el) =>
+							el.scrollWidth > el.clientWidth || el.getBoundingClientRect().right > how.left + 0.5
+					)
+					.map((el) => `run ${index}: ${el.textContent}`);
+			})
+		);
+		expect(misplaced).toEqual([]);
+		await expectNoSideScroll(page);
 	});
 });
