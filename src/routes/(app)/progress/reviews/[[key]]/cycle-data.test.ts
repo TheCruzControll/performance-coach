@@ -10,7 +10,7 @@ import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import type { Finding } from '#lib/domain/programming/review/brief.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
-import { cycleReviewData, cycleSections, cycleTitle } from './cycle-data.ts';
+import { cycleReviewData, cycleSections, cycleTitle, firstLoggedWeek } from './cycle-data.ts';
 import type { ReviewRow } from './load.ts';
 
 const ID = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
@@ -264,6 +264,82 @@ describe('the cycle review’s sections', () => {
 	});
 });
 
+describe('a figure said “a week” counts the block’s weeks from the first with anything logged', () => {
+	const week = (weekStartsOn: string, achieved: number) => ({
+		...{ weekStartsOn, group: 'quads', planned: 12, achieved, target: [10, 20] }
+	});
+	const metres = (...weeks: [string, number][]) =>
+		weeks.map(([weekStartsOn, m]) => ({ weekStartsOn, metres: m }));
+	const sections = (snapshot: object, distance: ReturnType<typeof metres>) => {
+		const data = view({ snapshot: { ...SNAPSHOT, ...snapshot } });
+		const progression = { ...data.progression!, distance };
+		return cycleSections({ ...data, progression } as CycleReviewView);
+	};
+	const DISTANCE = metres(
+		[FROM, 0],
+		['2026-11-02', 0],
+		['2026-11-09', 8046.72],
+		['2026-11-16', 32186.88]
+	);
+
+	it('firstLoggedWeek: the earliest week of a session, a hard set or a run; none when nothing was', () => {
+		const counts = { planned: 6, completed: 0, skipped: 0, missed: 6, pct: 0 };
+		const done = { ...counts, completed: 5, planned: 6 };
+		const snapshot = (weeks: object[], volume: object[]) =>
+			({ adherence: { weeks }, volume }) as unknown as CycleReviewSnapshot;
+		const wk = (weekStartsOn: string, c: typeof counts) => ({ weekStartsOn, ...c });
+		expect(firstLoggedWeek(snapshot([wk(FROM, counts), wk('2026-11-02', done)], []), null)).toBe(
+			'2026-11-02'
+		);
+		expect(
+			firstLoggedWeek(snapshot([], [week('2026-11-09', 4), week('2026-11-02', 2)]), DISTANCE)
+		).toBe('2026-11-02');
+		expect(firstLoggedWeek(snapshot([], [week(FROM, 0)]), DISTANCE)).toBe('2026-11-09');
+		expect(
+			firstLoggedWeek(snapshot([wk(FROM, counts)], [week(FROM, 0)]), metres([FROM, 0]))
+		).toBeNull();
+		expect(firstLoggedWeek(snapshot([], []), null)).toBeNull();
+	});
+
+	it('volume: the weekly mean leaves out the leading weeks with nothing logged', () => {
+		const volume = [week(FROM, 0), week('2026-11-02', 14), week('2026-11-09', 10)];
+		const rows = sections({ volume }, DISTANCE).find((s) => s.id === 'volume')!.chart!.data.rows;
+		// (14 + 10) / 2, not (0 + 14 + 10) / 3.
+		expect(rows).toMatchObject([{ key: 'quads', value: { value: 12 } }]);
+		// A week off after the first counts.
+		const later = [week(FROM, 14), week('2026-11-02', 0), week('2026-11-09', 10)];
+		const kept = sections({ volume: later }, DISTANCE).find((s) => s.id === 'volume')!.chart!.data
+			.rows;
+		expect(kept).toMatchObject([{ value: { value: 8 } }]);
+	});
+
+	it('distance: the chart starts at the first week with anything logged, whatever its value', () => {
+		const volume = [week(FROM, 0), week('2026-11-02', 14), week('2026-11-09', 10)];
+		const [chart] = sections({ volume }, DISTANCE).find((s) => s.id === 'endurance')!.charts!;
+		// The second week is a week off after training began: a 0 that counts.
+		expect(chart!.data.series[0]!.points.map((p) => p!.value)).toEqual([0, 5, 20]);
+		expect(chart!.data.slots).toHaveLength(3);
+		expect(chart!.table.rows).toHaveLength(3);
+		expect(chart!.summary).toBe('25 mi over the block: 0 mi in its first week, 20 mi in its last.');
+	});
+
+	it('a session done in the first week keeps every week; nothing logged leaves none out', () => {
+		const adherence = {
+			...SNAPSHOT.adherence,
+			weeks: [{ weekStartsOn: FROM, planned: 6, completed: 5, skipped: 0, missed: 1, pct: 83 }]
+		};
+		const volume = [week(FROM, 0), week('2026-11-02', 14)];
+		const kept = sections({ adherence, volume }, DISTANCE);
+		expect(kept.find((s) => s.id === 'endurance')!.charts![0]!.data.slots).toHaveLength(4);
+		const quiet = metres([FROM, 0], ['2026-11-02', 0]);
+		const none = sections({ volume: [week(FROM, 0), week('2026-11-02', 0)] }, quiet);
+		expect(none.find((s) => s.id === 'endurance')!.charts![0]!.data.slots).toHaveLength(2);
+		expect(none.find((s) => s.id === 'volume')!.chart!.data.rows).toMatchObject([
+			{ value: { value: 0 } }
+		]);
+	});
+});
+
 describe('a cycle review as the screen shows it', () => {
 	const row = (key: string, weekStartsOn: string): ReviewRow => ({
 		...{ state: 'reviewed', key, weekStartsOn },
@@ -307,7 +383,7 @@ describe('a cycle review as the screen shows it', () => {
 	it('written before M6: its summary and dates alone', () => {
 		const item = {
 			...{ kind: 'cycle' as const, id: ID, startsOn: FROM, endsOn: TO },
-			...{ revision: 1, summary: 'Old.', legacy: true }
+			...{ revision: 1, summary: 'Old.', legacy: true, counts: null, name: null }
 		};
 		const data = cycleReviewData(view({ legacy: true, snapshot: null }), [item], rows);
 		expect(data).toMatchObject({ title: 'Cycle review', dates: 'Mon 26 Oct – Sun 22 Nov' });

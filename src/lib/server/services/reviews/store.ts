@@ -315,6 +315,10 @@ export interface ReviewListItem {
 	summary: string;
 	/** Written before M6 (or by another release): only the summary can be shown. */
 	legacy: boolean;
+	/** The sessions done and planned, as the snapshot counted them; null for a legacy review. */
+	counts: { completed: number; planned: number } | null;
+	/** A block's name as the snapshot stored it; null for a week, or a block with none. */
+	name: string | null;
 }
 
 function checkKeyset(before: ReviewsKeyset): void {
@@ -344,16 +348,22 @@ export async function listReviews(
 		before,
 		limit: limit + 1
 	});
-	const items = rows.slice(0, limit).map((row) => ({
-		kind: row.kind,
-		id: row.id,
-		startsOn: row.startsOn,
-		endsOn: row.endsOn,
-		revision: row.revision,
-		summary: row.summary,
-		legacy:
-			row.snapshotVersion !== (row.kind === 'weekly' ? SNAPSHOT_VERSION : CYCLE_SNAPSHOT_VERSION)
-	}));
+	const items = rows.slice(0, limit).map((row): ReviewListItem => {
+		const legacy =
+			row.snapshotVersion !== (row.kind === 'weekly' ? SNAPSHOT_VERSION : CYCLE_SNAPSHOT_VERSION);
+		const { completed, planned } = row;
+		return {
+			kind: row.kind,
+			id: row.id,
+			startsOn: row.startsOn,
+			endsOn: row.endsOn,
+			revision: row.revision,
+			summary: row.summary,
+			legacy,
+			counts: legacy || completed === null || planned === null ? null : { completed, planned },
+			name: row.blockName
+		};
+	});
 	if (rows.length <= limit) return { items, next: null };
 	const next: ReviewsKeyset = { ...before };
 	for (const item of items) {

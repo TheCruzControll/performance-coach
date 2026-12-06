@@ -17,6 +17,7 @@
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import type { Finding, FindingLevel } from '#lib/domain/programming/review/brief.ts';
+import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import { directivesFrom } from '#lib/domain/programming/review/directives.ts';
 import { plural } from '#lib/domain/programming/review/weekly.ts';
 import { MUSCLE_GROUP_LABEL } from '#lib/domain/training/vocabulary.ts';
@@ -115,6 +116,25 @@ function section(
 
 const number = (n: number) => cleanFloat(n, 1).toLocaleString('en-US');
 
+/**
+ * The Monday of the block's first week with anything logged (v2/17a, 4.7): a session done, a hard
+ * set, a run. A figure said "a week" counts the block's weeks from it, as Progress does
+ * (countedWeeks): a week before it is before the block's training began, not a week off, so it is
+ * left out, and a week off after it counts. Null when nothing was logged in the block: no week is
+ * left out then. The stored snapshot is not changed.
+ */
+export function firstLoggedWeek(
+	snapshot: Pick<CycleReviewSnapshot, 'adherence' | 'volume'>,
+	distance: CycleProgression['distance']
+): IsoDate | null {
+	const logged = [
+		...snapshot.adherence.weeks.filter((w) => w.completed > 0).map((w) => w.weekStartsOn),
+		...snapshot.volume.filter((r) => r.achieved > 0).map((r) => r.weekStartsOn),
+		...(distance ?? []).filter((w) => w.metres > 0).map((w) => w.weekStartsOn)
+	];
+	return logged.length ? logged.reduce((a, b) => (b < a ? b : a)) : null;
+}
+
 /** One lift's estimated 1RM per session, in the profile's unit. */
 function liftChart(
 	name: string,
@@ -152,6 +172,12 @@ function liftChart(
 		table: lineTable(data, 'Session'),
 		height: '9rem'
 	};
+}
+
+/** The weeks from the first with anything logged on; all of them when none is, or none is left. */
+function countedFrom<W extends { weekStartsOn: IsoDate }>(weeks: W[], first: IsoDate | null): W[] {
+	const counted = first === null ? weeks : weeks.filter((w) => w.weekStartsOn >= first);
+	return counted.length ? counted : weeks;
 }
 
 /** Weekly distance over the block, in the profile's unit. */
@@ -264,6 +290,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 		);
 	}
 
+	const counted = firstLoggedWeek(snapshot, progression?.distance ?? null);
 	const mileage = starts('verdicts:mileage');
 	if (mileage.length || progression?.distance)
 		sections.push(
@@ -273,7 +300,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 				mileage.map((f) => item(f)),
 				{
 					charts: progression?.distance
-						? [distanceChart(progression.distance, progression.units)]
+						? [distanceChart(countedFrom(progression.distance, counted), progression.units)]
 						: []
 				}
 			)
@@ -297,7 +324,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 
 	const volume = starts('volume');
 	const groups = Map.groupBy(
-		snapshot.volume.filter((r) => r.target),
+		snapshot.volume.filter((r) => r.target && (counted === null || r.weekStartsOn >= counted)),
 		(r) => r.group
 	);
 	const mean = (values: number[]) =>

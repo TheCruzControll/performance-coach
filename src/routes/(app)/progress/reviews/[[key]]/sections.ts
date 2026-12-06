@@ -100,7 +100,7 @@ const valueOf = (f: Finding, label: string) => f.figures.find((g) => g.label ===
 const lead = (f: Finding) => `${f.label}: ${f.verdict.words}`;
 
 /** Lists 'a', 'a and b', 'a, b and c'. */
-const list = (words: string[]) =>
+export const list = (words: string[]) =>
 	words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 
 export function item(f: Finding, reasons: string[] = []): ItemView {

@@ -33,6 +33,16 @@ export const PROPOSAL_CHAIN_MAX = 64;
 const w = weeklyReviews;
 const c = cycleReviews;
 
+/**
+ * A count the review's snapshot holds under `adherence`, read in the statement so the list needs
+ * no second query. A row whose snapshot has no such number (one written before M6, or by another
+ * release) reads null instead of failing the cast.
+ */
+const adherenceCount = (snapshot: SQL, key: 'completed' | 'planned') =>
+	sql<
+		number | null
+	>`case when jsonb_typeof(${snapshot}->'adherence'->${sql.raw(`'${key}'`)}) = 'number' then (${snapshot}->'adherence'->>${sql.raw(`'${key}'`)})::numeric::int end`;
+
 /** The owner's live review of the week starting `weekStartsOn`. */
 export function liveWeeklyReview(db: Executor, ownerId: string, weekStartsOn: string) {
 	return db
@@ -92,6 +102,9 @@ export type ReviewKind = 'weekly' | 'cycle';
  * statement. Each side reads its own index from its own keyset, `limit` at most, and the merge
  * orders by period end (a week ends on its Sunday), a block's review before the week ending on
  * the same day. A cycle review written before M6 has no block dates: those come last, by id.
+ * Each row also carries what the list says of it, read from the snapshot already fetched with the
+ * row (no index is involved): the sessions completed and planned (null without them), and a
+ * block's name (null for a week).
  */
 export function reviewsPage(
 	db: Executor,
@@ -106,7 +119,10 @@ export function reviewsPage(
 			endsOn: sql<string | null>`(${w.weekStartsOn} + 6)::text`.as('ends_on'),
 			revision: sql<number>`${w.revision}`.as('revision'),
 			snapshotVersion: sql<number>`${w.snapshotVersion}`.as('snapshot_version'),
-			summary: sql<string>`${w.summary}`.as('summary')
+			summary: sql<string>`${w.summary}`.as('summary'),
+			completed: adherenceCount(sql`${w.snapshot}`, 'completed').as('completed'),
+			planned: adherenceCount(sql`${w.snapshot}`, 'planned').as('planned'),
+			blockName: sql<string | null>`null::text`.as('block_name')
 		})
 		.from(w)
 		.where(
@@ -133,7 +149,10 @@ export function reviewsPage(
 			endsOn: sql<string | null>`${c.blockEndsOn}::text`.as('ends_on'),
 			revision: sql<number>`${c.revision}`.as('revision'),
 			snapshotVersion: sql<number>`${c.snapshotVersion}`.as('snapshot_version'),
-			summary: sql<string>`${c.summary}`.as('summary')
+			summary: sql<string>`${c.summary}`.as('summary'),
+			completed: adherenceCount(sql`${c.snapshot}`, 'completed').as('completed'),
+			planned: adherenceCount(sql`${c.snapshot}`, 'planned').as('planned'),
+			blockName: sql<string | null>`${c.snapshot}->'block'->>'name'`.as('block_name')
 		})
 		.from(c)
 		.where(and(eq(c.ownerId, ownerId), isNull(c.supersededAt), cycleAfter))
