@@ -1,35 +1,53 @@
 <!--
   @component
-  Adjust a session's prescription, inside EditSheetHost, which loads it when the sheet opens. One
-  sheet of NumberSteppers, shaped by what it adjusts (`values`, adjustValues in session-words.ts):
-  - an exercise's set prescription (`exercise`): sets, reps, RPE, load and rest;
-  - a run segment: repeats (its whole repeat group's), distance, duration, pace range and RPE;
-  - another session (Muay Thai, a class): its length and target RPE.
-  An exercise or run with several prescriptions or segments picks one first. Only the values the
-  row has get a stepper: Adjust changes values, never what a set is measured in or how its load
-  is set. Each stepper stops at its lowest valid value; above, a typed or stepped value is never
-  silently changed: Save checks every value with the services' own schema (zod, loaded with the
-  sheet) and shows what is out of range on its stepper, announced, before anything is posted.
-  The server checks again, the row whole (reps low to high, a load in range for its unit).
+  Adjust a session's prescription, inside EditSheetHost, which loads it when the sheet opens.
+  Instrument v2 (Paper, 4 · Train "Shorter or easier", "Weight", "Another field", "Pace and
+  effort"; v2/08b2): one number to step, the other fields a row away. The fields are
+  adjust-fields.ts's for what it adjusts (`values`, adjustValues in session-words.ts): an
+  exercise's set prescription (`exercise`), a run segment (its whole repeat group's repeats too),
+  or another session's length and RPE. An exercise or run with several prescriptions or segments picks one first, as cards.
+  - One field is a NumberStepper, its label kept for assistive tech, with 'Planned 8 km' under it;
+    each other field is a row with its value as stepped so far. Tapping a row makes it the stepper,
+    its input focused; the steps taken on the others are kept, and so is a number half typed in the
+    stepper it replaces. A reload that brings the same values keeps them too; a new version,
+    another prescription or segment, or other values stored start them again from what is stored.
+  - The host titles the sheet from `title()`: the exercise's name, or for a run or a class the
+    stepper's question ('How far instead'). Its one button is `action()`: 'Save 75 kg', 'Run 6 km
+    instead', 'Save changes', or 'Save' with nothing changed (the service then says so); its Add a
+    reason takes the reason, posted with the adjustment.
+  - Save checks every value with the services' own schema (zod, loaded with the sheet) before
+    anything is posted: a refused value makes its field the stepper, its error in place of
+    'Planned', announced and focused. The server checks again, the row whole (reps low to high, a
+    load in range for its unit). A save refused under the host's 'Why' step draws its red line
+    once the body shows again, so it is announced. A version conflict is the host's to say: this
+    sheet reports it and drops what it stepped.
+  Each stepper stops at its lowest valid value; above, a typed or stepped value is never silently
+  clamped, only refused. A typed value rounds to its field's step, which holds every value the
+  planner writes (adjust-fields.ts). Only the values the row has get a field, so nothing is ever
+  posted as 0 for a value the row does not have.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { applyAction, type ActionResult } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { focusFirstError, post } from '#lib/client/profile-form.ts';
-	import {
-		convertPace,
-		DEFAULT_LOAD_INCREMENT,
-		formatDuration,
-		parseDuration
-	} from '#lib/domain/units.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
-	import Button from '../components/Button.svelte';
 	import ChoiceGroup from '../components/ChoiceGroup.svelte';
+	import ListRow from '../components/ListRow.svelte';
 	import Notice from '../components/Notice.svelte';
 	import NumberStepper from '../components/NumberStepper.svelte';
-	import TextArea from '../components/TextArea.svelte';
+	import {
+		adjustFields,
+		adjustRows,
+		defaultRow,
+		draftFrom,
+		draftOrigin,
+		leadField,
+		saveLabel,
+		storedValues,
+		type AdjustField
+	} from './adjust-fields';
 	import type { EditAction } from './EditSheetHost.svelte';
-	import type { AdjustSegment, AdjustSet, AdjustValues } from './session-words';
+	import type { AdjustValues } from './session-words';
 
 	interface Props {
 		/** The session, by lineage, on the version the screen shows. */
@@ -38,11 +56,13 @@
 		values: AdjustValues;
 		/** The planned exercise adjusted, by lineage: a strength session's sheet is about one. */
 		exercise?: string;
-		/** What the toast names: the exercise, or the session. */
+		/** What the toast names, and a strength sheet's title: the exercise, or the session. */
 		name: string;
+		/** The plan changed since the screen loaded: the host says so, and loads the latest. */
+		onconflict?: () => void;
 	}
 
-	let { sessionLineage, version, values, exercise, name }: Props = $props();
+	let { sessionLineage, version, values, exercise, name, onconflict }: Props = $props();
 
 	const UNREACHABLE = 'Can’t reach the server. Check your connection, then try again.';
 	const NOT_SAVED = 'That didn’t save. Try again.';
@@ -65,198 +85,145 @@
 	);
 	checker.catch(() => {});
 
-	/** One stepper: the payload fields it writes (two for reps held equal) and how it steps. */
-	interface Field {
-		keys: string[];
-		label: string;
-		min: number;
-		step: number;
-		bigStep?: number;
-		unit?: string;
-		hint?: string;
-		format?: (value: number) => string;
-		parse?: (text: string) => number | null;
-	}
+	const id = $props.id();
+	const rows = $derived(adjustRows(values, exercise));
 
-	type Row = AdjustSet | AdjustSegment;
-	const rows = $derived<Row[]>(
-		values.kind === 'strength'
-			? (values.exercises[exercise ?? ''] ?? [])
-			: values.kind === 'run'
-				? values.segments
-				: []
-	);
-
-	/** The row adjusted: by default a run's first repeated segment, whose repeats change most. */
+	/** The row adjusted, by position: by default a run's first repeated segment. */
 	let picked = $state<string | null>(null);
-	const row = $derived(
-		rows.find((r) => String(r.position) === picked) ??
-			rows.find((r) => 'repeats' in r && r.repeats !== null) ??
-			rows[0]
-	);
+	const row = $derived(rows.find((r) => String(r.position) === picked) ?? defaultRow(rows));
+	const fields = $derived(adjustFields(values, row));
+	/** The row's values as stored: what 'Planned' says, and what Save compares with. */
+	const stored = $derived(storedValues(values, row, fields));
 
-	const clock = { format: formatDuration, parse: parseDuration };
-	const rpe = (min: number): Field => ({
-		keys: ['targetRpe'],
-		label: 'Target RPE',
-		min,
-		step: 0.5,
-		hint: 'How hard it should feel, 10 the hardest.'
-	});
+	/**
+	 * The values as stepped: the row's stored ones until changed. They start again from what is
+	 * stored only when the version, the row or a stored value changes (draftOrigin): a reload that
+	 * brings the same values, in new objects, keeps every step.
+	 */
+	const origin = $derived(draftOrigin(version, row, stored));
+	let draft = $derived<Record<string, number>>(draftFrom(origin));
 
-	function setFields(set: AdjustSet): Field[] {
-		const fields: Field[] = [{ keys: ['sets'], label: 'Sets', min: 1, step: 1 }];
-		if (set.repsMin !== null && set.repsMin === set.repsMax) {
-			fields.push({ keys: ['repsMin', 'repsMax'], label: 'Reps', min: 1, step: 1 });
-		} else if (set.repsMin !== null) {
-			fields.push({ keys: ['repsMin'], label: 'Reps, at least', min: 1, step: 1 });
-			fields.push({ keys: ['repsMax'], label: 'Reps, at most', min: 1, step: 1 });
-		}
-		if (set.targetRpe !== null) fields.push(rpe(5));
-		const load = set.load;
-		if (load?.unit === '%') {
-			fields.push({
-				keys: ['loadValue'],
-				label: 'Load',
-				unit: '% of 1RM',
-				min: 0.01,
-				step: 0.01,
-				bigStep: 0.05,
-				format: (v) => String(Math.round(v * 1000) / 10),
-				parse: (text) => Number(text.replace(',', '.')) / 100
-			});
-		} else if (load) {
-			const step = DEFAULT_LOAD_INCREMENT[load.unit];
-			fields.push({ keys: ['loadValue'], label: 'Load', unit: load.unit, min: step, step });
-		}
-		if (set.restSeconds !== null) {
-			fields.push({
-				keys: ['restSeconds'],
-				label: 'Rest',
-				min: 0,
-				step: 15,
-				bigStep: 60,
-				...clock
-			});
-		}
-		return fields;
-	}
+	/** The field that is the stepper, by key: the row's leading field until a row is tapped. */
+	let activeKey = $state<string | null>(null);
+	const active = $derived(fields.find((f) => f.key === activeKey) ?? leadField(values, fields));
+	/** The other fields, as rows, in the fields' order. */
+	const others = $derived(fields.filter((f) => f.key !== active?.key));
 
-	function segmentFields(s: AdjustSegment, unit: 'km' | 'mi'): Field[] {
-		const fields: Field[] = [];
-		if (s.repeats !== null) {
-			const hint = 'Every segment of the repeat group runs this many times.';
-			fields.push({ keys: ['repeats'], label: 'Repeats', min: 2, step: 1, hint });
-		}
-		if (s.distanceMetres !== null) {
-			const step = s.distanceMetres < 1000 ? 50 : 100;
-			fields.push({ keys: ['distanceMetres'], label: 'Distance', unit: 'm', min: step, step });
-		}
-		if (s.durationSeconds !== null) {
-			const step = s.durationSeconds < 600 ? 15 : 60;
-			fields.push({ keys: ['durationSeconds'], label: 'Duration', min: step, step, ...clock });
-		}
-		// Paces are kept per km and shown per the owner's unit.
-		const pace = {
-			min: 120,
-			step: 5,
-			unit: `/${unit}`,
-			format: (v: number) => formatDuration(convertPace(v, 'km', unit)),
-			parse: (text: string) => {
-				const seconds = parseDuration(text);
-				return seconds === null ? null : Math.round(convertPace(seconds, unit, 'km'));
-			}
-		};
-		if (s.paceMinSecondsPerKm !== null) {
-			fields.push({ keys: ['paceMinSecondsPerKm'], label: 'Pace, fastest', ...pace });
-		}
-		if (s.paceMaxSecondsPerKm !== null) {
-			fields.push({ keys: ['paceMaxSecondsPerKm'], label: 'Pace, slowest', ...pace });
-		}
-		if (s.targetRpe !== null) fields.push(rpe(1));
-		return fields;
-	}
-
-	const fields = $derived.by((): Field[] => {
-		if (values.kind === 'other') {
-			const length: Field = {
-				keys: ['durationMinutes'],
-				label: 'Duration',
-				unit: 'min',
-				min: 10,
-				step: 5,
-				bigStep: 15
-			};
-			return values.targetRpe === null ? [length] : [length, rpe(1)];
-		}
-		if (!row) return [];
-		return values.kind === 'run'
-			? segmentFields(row as AdjustSegment, values.paceUnit)
-			: setFields(row as AdjustSet);
-	});
-
-	/** The row's values as posted: each field's keys, from the row as stored. */
-	function initial(): Record<string, number> {
-		const source: Record<string, unknown> =
-			values.kind === 'other'
-				? values
-				: values.kind === 'strength'
-					? { ...row, loadValue: (row as AdjustSet | undefined)?.load?.value }
-					: { ...row };
-		const out: Record<string, number> = {};
-		for (const key of fields.flatMap((f) => f.keys)) out[key] = source[key] as number;
-		return out;
-	}
-
-	/** The values as stepped: the row's stored ones until changed, and again on another row. */
-	let draft = $derived<Record<string, number>>(initial());
-	let reason = $state<string | null>('');
 	let errors = $state<FieldErrors>({});
 	let failure = $state<string | null>(null);
-	/** The page's version is no longer the current one: nothing can be saved from it. */
-	let conflict = $state(false);
-	let reloading = $state(false);
 	let form = $state<HTMLElement>();
 
-	/** Another row: its stored values, with nothing to fix. */
+	/** Another prescription or segment: its stored values, its leading field, nothing to fix. */
 	function pick(position: string | null) {
 		picked = position;
+		activeKey = null;
 		errors = {};
-		failure = null;
+		raise(null);
 	}
 
-	function payload() {
+	/**
+	 * A row becomes the stepper, and its input takes the focus. A number being typed in the stepper
+	 * it replaces is committed first, by that input's blur, while it is still that field's: a tap that
+	 * leaves the focus where it was (iOS Safari does not focus a tapped button) loses nothing.
+	 */
+	async function activate(field: AdjustField) {
+		const typing =
+			active && form?.querySelector<HTMLInputElement>(`[data-testid="adjust-${active.key}"] input`);
+		if (typing && typing === document.activeElement) typing.blur();
+		activeKey = field.key;
+		await tick();
+		form?.querySelector<HTMLInputElement>(`[data-testid="adjust-${field.key}"] input`)?.focus();
+	}
+
+	/** A stepped value, written to each payload field the stepper holds (both ends of equal reps). */
+	function setDraft(field: AdjustField, value: number) {
+		draft = { ...draft, ...Object.fromEntries(field.keys.map((k) => [k, value])) };
+	}
+
+	function payload(reason: string) {
 		const target =
 			values.kind === 'strength'
 				? { plannedExerciseLineage: exercise, position: row?.position }
 				: values.kind === 'run'
 					? { position: row?.position }
 					: {};
-		return { sessionLineage, ...target, ...draft, reason: reason?.trim() || undefined };
+		return { sessionLineage, ...target, ...draft, reason: reason || undefined };
 	}
 
 	/** After a refused Save, each change checks again, so a fixed value loses its error. */
 	async function recheck() {
 		if (!Object.keys(errors).length) return;
-		const checked = (await checker.catch(() => null))?.(payload());
+		const checked = (await checker.catch(() => null))?.(payload(''));
 		errors = checked && !checked.ok ? checked.errors : {};
 	}
 
-	const errorOf = (field: Field) => field.keys.map((k) => errors[k]).find(Boolean) ?? null;
+	const errorOf = (field: AdjustField) => field.keys.map((k) => errors[k]).find(Boolean) ?? null;
 
-	/** EditSheetHost's button. */
-	export function action(): EditAction {
-		return { label: 'Save', variant: 'primary' };
+	/** The last red line asked for: one asked for after it replaces it, or clears it. */
+	let raised = 0;
+
+	/**
+	 * The red line, or none. Under the host's 'Why' step the body is hidden, and an alert inserted
+	 * there is not announced when it shows: the line is drawn in the frame after, once the host has
+	 * shown the body again (it does as soon as the save comes back refused).
+	 */
+	function raise(message: string | null) {
+		const asked = ++raised;
+		failure = null;
+		if (message === null) return;
+		if (!form?.closest('[hidden]')) failure = message;
+		else
+			requestAnimationFrame(() => {
+				if (asked === raised) failure = message;
+			});
 	}
 
-	/** EditSheetHost's Save: validate, then post the adjustment with the version shown. */
-	export async function submit(): Promise<string | null> {
-		failure = null;
-		const adjustment = payload();
+	/**
+	 * Field errors: the first refused field becomes the stepper, its error in place of 'Planned', and
+	 * takes the focus; the session's, the row's, a form's or the reason's (kept by the host's Add a
+	 * reason, its length capped there) is the red line.
+	 */
+	function showErrors(found: FieldErrors) {
+		errors = found;
+		const first = fields.find((f) => errorOf(f));
+		if (first) activeKey = first.key;
+		raise(
+			found.sessionLineage ??
+				found.plannedExerciseLineage ??
+				found.position ??
+				found.reason ??
+				found[''] ??
+				null
+		);
+		focusFirstError(form);
+	}
+
+	/** The plan changed: the host says so; what was stepped goes, to be stepped again on the latest. */
+	function conflicted() {
+		picked = null;
+		activeKey = null;
+		errors = {};
+		draft = { ...stored };
+		onconflict?.();
+	}
+
+	/** EditSheetHost's title: the exercise's name, or the stepper's question for a run or a class. */
+	export function title(): string {
+		return values.kind === 'strength' ? name : (active?.question ?? name);
+	}
+
+	/** EditSheetHost's button: what Save would save. */
+	export function action(): EditAction {
+		return { label: saveLabel(fields, draft, stored), variant: 'primary' };
+	}
+
+	/** EditSheetHost's save: validate, then post the adjustment with the version shown and its reason. */
+	export async function submit(reason: string): Promise<string | null> {
+		raise(null);
+		const adjustment = payload(reason);
 		const checked = (await checker.catch(() => null))?.(adjustment);
 		if (checked && !checked.ok) {
-			errors = checked.errors;
-			focusFirstError(form);
+			showErrors(checked.errors);
 			return null;
 		}
 		errors = {};
@@ -264,7 +231,7 @@
 		try {
 			result = await post(`?/${ACTION[values.kind]}`, { ...adjustment, version });
 		} catch {
-			failure = UNREACHABLE;
+			raise(UNREACHABLE);
 			return null;
 		}
 		if (result.type === 'success') {
@@ -273,95 +240,122 @@
 		if (result.type === 'failure') {
 			const data = result.data;
 			const found = (data?.errors ?? {}) as FieldErrors;
-			if (data?.reason === 'version') conflict = true;
-			else if (Object.keys(found).length) {
-				errors = found;
-				failure = found.sessionLineage ?? found.position ?? found[''] ?? null;
-				focusFirstError(form);
-			} else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+			if (data?.reason === 'version') conflicted();
+			else if (Object.keys(found).length) showErrors(found);
+			else raise(typeof data?.message === 'string' ? data.message : NOT_SAVED);
 		} else await applyAction(result);
 		return null;
-	}
-
-	async function reload() {
-		reloading = true;
-		await invalidateAll();
-		reloading = false;
-		conflict = false;
 	}
 </script>
 
 <div class="adjust" bind:this={form} data-testid="adjust-form">
 	{#if rows.length > 1}
-		<ChoiceGroup
-			legend={values.kind === 'run' ? 'Segment' : 'Prescription'}
-			variant="card"
-			options={rows.map((r) => ({ value: String(r.position), label: r.label }))}
-			bind:value={() => (row ? String(row.position) : null), pick}
-			data-testid="adjust-rows"
-		/>
-	{/if}
-
-	<div class="steppers">
-		{#each fields as field (field.keys[0])}
-			<NumberStepper
-				label={field.label}
-				bind:value={
-					() => draft[field.keys[0]!] ?? 0,
-					(v) => (draft = { ...draft, ...Object.fromEntries(field.keys.map((k) => [k, v])) })
-				}
-				min={field.min}
-				step={field.step}
-				bigStep={field.bigStep}
-				unit={field.unit}
-				hint={field.hint}
-				format={field.format}
-				parse={field.parse}
-				error={errorOf(field)}
-				onchange={recheck}
-				data-testid={`adjust-${field.keys[0]}`}
+		<div class="pick">
+			<ChoiceGroup
+				legend={values.kind === 'run' ? 'Segment' : 'Prescription'}
+				variant="card"
+				options={rows.map((r) => ({ value: String(r.position), label: r.label }))}
+				bind:value={() => (row ? String(row.position) : null), pick}
+				data-testid="adjust-rows"
 			/>
-		{/each}
-	</div>
-
-	<TextArea
-		label="Reason"
-		optional
-		bind:value={reason}
-		error={errors.reason}
-		hint="Kept with the change, so you can see later why it changed."
-		placeholder="Feeling strong, short on time…"
-		maxlength={200}
-		rows={2}
-		data-testid="adjust-reason"
-	/>
-
-	{#if conflict}
-		<Notice tone="warning" title="Your plan changed" data-testid="adjust-conflict">
-			It changed after you opened this session, so nothing was adjusted. Reload to see the latest,
-			then adjust it again.
-			<div class="reload">
-				<Button variant="secondary" size="sm" loading={reloading} onclick={reload}>Reload</Button>
-			</div>
-		</Notice>
+		</div>
 	{/if}
-	{#if failure}<Notice tone="danger" data-testid="adjust-failure">{failure}</Notice>{/if}
+
+	{#if active}
+		{@const field = active}
+		{@const error = errorOf(field)}
+		<div class="active" class:invalid={!!error}>
+			<!-- A new field is a new stepper: nothing half-typed carries from one field to the next. -->
+			{#key field.key}
+				<NumberStepper
+					size="md"
+					hideLabel
+					label={field.label}
+					bind:value={() => draft[field.key] ?? 0, (v) => setDraft(field, v)}
+					min={field.min}
+					step={field.step}
+					bigStep={field.bigStep}
+					unit={field.unit?.(draft[field.key] ?? 0)}
+					format={field.format}
+					parse={field.parse}
+					{error}
+					onchange={recheck}
+					data-testid={`adjust-${field.key}`}
+				/>
+			{/key}
+			{#if !error && stored[field.key] !== undefined}
+				<p class="planned">Planned {field.words(stored[field.key]!)}</p>
+			{/if}
+		</div>
+	{/if}
+
+	{#if others.length}
+		<ul class="fields" role="list">
+			<!-- Keyed by the field's payload key, which no other field of a row has (adjust-fields.test.ts). -->
+			{#each others as field (field.key)}
+				{@const error = errorOf(field)}
+				<li>
+					<ListRow
+						title={field.title}
+						value={field.words(draft[field.key] ?? 0)}
+						aria-invalid={error ? 'true' : undefined}
+						aria-describedby={error ? `${id}-${field.key}` : undefined}
+						onclick={() => activate(field)}
+						data-testid={`adjust-row-${field.key}`}
+					/>
+					{#if error}<p class="error" id={`${id}-${field.key}`}>{error}</p>{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	{#if failure}
+		<div class="failure"><Notice tone="danger" data-testid="adjust-failure">{failure}</Notice></div>
+	{/if}
 </div>
 
 <style>
 	.adjust {
 		display: grid;
-		gap: var(--space-5);
 		padding-bottom: var(--space-2);
 	}
 
-	/* The steppers on one quiet panel, rules between them, as Profile → Schedule lays them out. */
-	.steppers {
+	.pick {
+		padding-bottom: var(--space-5);
+	}
+
+	/* The one number: the stepper, 'Planned …' centred under it (or its error, in its place). */
+	.active {
 		display: grid;
-		gap: var(--space-4);
-		padding: var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-surface-2);
+	}
+
+	.active.invalid {
+		padding-bottom: var(--space-3);
+	}
+
+	.planned {
+		padding-block: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+		text-align: center;
+	}
+
+	/* The other fields, a hairline above each (Paper): the list's own line, then each row's. */
+	.fields {
+		display: grid;
+		margin: 0;
+		padding: 0;
+		border-top: 1px solid var(--color-hairline);
+		list-style: none;
+	}
+
+	.error {
+		padding-bottom: var(--space-2);
+		font: var(--type-secondary);
+		color: var(--color-danger);
+	}
+
+	.failure {
+		padding-top: var(--space-4);
 	}
 </style>

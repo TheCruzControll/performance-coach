@@ -213,6 +213,10 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'journey-onboarding-strength');
 	await moveOn(page, 'skip', 'specifics');
+	// Running and Muay Thai are a question each: Running's skip goes on to Muay Thai's, whose skip,
+	// with nothing told, skips the step (below), as its one Skip did.
+	await page.getByTestId('step-skip').click();
+	await expect(page.locator('.step[data-question="muay-thai"]')).toBeVisible();
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],
@@ -487,10 +491,11 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 
 		await exercise(page, main).click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
-		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
+		// Titled by what it swaps (v2/08b2): 'Swap back squat for'.
+		const swap = page.getByRole('dialog', { name: `Swap ${main.toLowerCase()} for` });
 		const options = swap.getByRole('radio');
 		await expect(options.first()).toBeVisible();
-		await expect(swap.getByRole('switch', { name: /^Never prescribe/ })).not.toBeChecked();
+		await expect(swap.getByRole('switch', { name: /^Never give me/ })).not.toBeChecked();
 		swappedTo = await options
 			.first()
 			.evaluate((el) => el.closest('label')?.querySelector('.label')?.textContent?.trim() ?? '');

@@ -13,6 +13,7 @@ import {
 	type Discipline,
 	type RaceDistance
 } from '#lib/domain/profile/catalog.ts';
+import type { FieldErrors } from '#lib/domain/profile/schemas.ts';
 import type {
 	HeartRate,
 	MuayThaiProfile,
@@ -46,7 +47,10 @@ export interface RunningDraft {
 	easyPace: string;
 	/** Max, resting and threshold heart rate in whole bpm, each null while blank. */
 	heartRate: HeartRate;
-	/** Whether a heart rate was saved when editing began: blanking all three then clears them. */
+	/**
+	 * Whether a heart rate is stored: when editing began, or since a save that stays on the draft
+	 * (specificsStored). Blanking all three then clears them.
+	 */
 	heartRateSaved: boolean;
 	races: RaceDraft[];
 	/** Not edited on this screen, but kept. */
@@ -86,6 +90,40 @@ export function timeSeconds(text: string): number | string | null {
 /** A time field's error: how to type a time while the text is not one, else the schema's. */
 export function timeError(text: string, error: string | undefined, format: string) {
 	return error && typeof timeSeconds(text) !== 'number' ? format : error;
+}
+
+/** How a race's time is typed: a race's time error while what was typed is not a time. */
+export const TIME_FORMAT = 'Type it as h.mm.ss or m.ss, like 1.45.30';
+
+/**
+ * A race's errors as its fields show them. A save's errors are keyed by each race's place when it
+ * answered (`places`: the races' keys then), so they stay with the races they were for when one
+ * above is removed, and a race added since has none. The time's says how to type one.
+ */
+export function raceErrors(errors: FieldErrors, places: readonly string[], race: RaceDraft) {
+	const i = places.indexOf(race.key);
+	const at = (field: string) => (i === -1 ? undefined : errors[`running.races.${i}.${field}`]);
+	return {
+		distance: at('distance'),
+		time: timeError(race.time, at('timeSeconds'), TIME_FORMAT),
+		customDistance: at('customDistance'),
+		racedOn: at('racedOn')
+	};
+}
+
+/** The first thing wrong with a race, for the line under its row. */
+export function raceRowError(errors: FieldErrors, places: readonly string[], race: RaceDraft) {
+	const e = raceErrors(errors, places, race);
+	return e.distance ?? e.time ?? e.customDistance ?? e.racedOn;
+}
+
+/** Something about the races needs fixing: the row that opens them says so, in words. */
+export function racesErred(
+	errors: FieldErrors,
+	places: readonly string[],
+	races: readonly RaceDraft[]
+): boolean {
+	return !!errors['running.races'] || races.some((race) => raceRowError(errors, places, race));
 }
 
 let added = 0;
@@ -183,6 +221,17 @@ export function runningPayload(running: RunningDraft) {
 /** What Save posts. A part that is not shown goes as none, which keeps what is saved. */
 export function specificsPayload({ running, muayThai }: SpecificsDraft) {
 	return { running: running && runningPayload(running), muayThai };
+}
+
+/**
+ * The draft once `sent`, a copy of it, is stored and editing goes on (onboarding's Continue on
+ * Running, before Muay Thai): a heart rate is stored now exactly when one was sent, so blanking all
+ * three afterwards clears them, as in a draft built from what is stored. Profile builds its draft
+ * again from what a save stored (SectionScreen), so it does not call this.
+ */
+export function specificsStored(draft: SpecificsDraft, sent: SpecificsDraft): void {
+	if (!draft.running || !sent.running) return;
+	draft.running.heartRateSaved = Object.values(sent.running.heartRate).some((bpm) => bpm !== null);
 }
 
 /** A race's name on its row: its distance, or how far an "Other" one was. */

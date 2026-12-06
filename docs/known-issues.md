@@ -8,14 +8,32 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Onboarding asks one question per step, and only the first of a multi-question step's (v2/05a).**
-  Specifics asks running when running is in play and Muay Thai otherwise; equipment asks where you
-  train; the schedule asks which days, above the whole schedule editor (days, session length, times,
-  classes). Every optional step's skip link but strength's (v2/05c) reads "Skip" for the whole
-  step. The owner's words for the other questions, the review's gap states ("Pick your days", "Add
-  a goal") and the question skips wait for v2/05d to v2/05g, each of which replaces one group of
-  bodies. Found while building the frame: `src/routes/onboarding/questions.ts` lists one question
-  per step. Closed by: the v2/05 sub-rows.
+- **The schedule asks one question, which days, above the whole schedule editor (v2/05a).**
+  Specifics (Running, Muay Thai) and equipment (Where, Kit) ask theirs since v2/05d; the schedule's
+  four (days, session length, times, classes) wait for v2/05e. The skip links of injuries,
+  exercises and body read "Skip" for the whole step until v2/05f, and the review's gap states
+  ("Pick your days", "Add a goal") wait for v2/05g. Found while building the frame:
+  `src/routes/onboarding/questions.ts` lists one question for those steps. Closed by: the v2/05
+  sub-rows.
+- **v2/05d defaults the owner has not confirmed change what running, Muay Thai and equipment store
+  (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
+  Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
+  the generator adds a gym type's usual kit to what is ticked anyway (`buildProgrammingInput`), so
+  unticking one of them changes no plan, in onboarding or in Profile. The list stays when the gym
+  type changes later in Profile, which ticks nothing over it: the old gym's kit is still assumed
+  with the new one's (a commercial gym's machines after a switch to minimal, say). With no gym type
+  picked, or No gym, nothing is ticked and Kit's lede is "Tick what you can use." (derived). An
+  empty number row's stepper starts at a suggestion, stored only by Use: In a week 20 km (12 mi),
+  Runs a week 3, Longest run 10 km (6 mi), Easy pace 6:00 a km (9:40 a mile), max, resting and
+  threshold heart rate 185, 60 and 165 bpm, Muay Thai sessions 2 and sparring 1 a week, fights 0.
+  Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
+  decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
+  the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
+  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
+  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
+  it keeps what is stored and drops what changed since. Where's skip after its own Continue
+  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
+  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
@@ -30,9 +48,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Onboarding's strength skip link, "Skip, week one will find them", is the answer "I don't know my
   numbers": it stores `baselines_unknown` and completes the step, where the old Skip stored nothing
   and marked the step skipped. It shows only while no lift is in the step, and the "I don't know"
-  row is not shown in onboarding (Profile keeps it). A main lift opened and left without an answer
-  leaves the step, and one half-entered is dropped with it (§4.4: nothing half-filled is posted). A
-  row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
+  row is not shown in onboarding (Profile keeps it). A main lift the step added, opened and left
+  without an answer, leaves the step, and one half-entered is dropped with it (§4.4: nothing
+  half-filled is posted); a saved lift stays, and a save refuses blank numbers on its row (v2/05d).
+  A row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
@@ -141,11 +160,32 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **Adjust and Swap repeat the session's line until they are rebuilt.** Their sheets' description
-  repeats the whole line under the title ('Saturday 21 November · Morning · moved from Mon · week 1
-  · about 60 min') after the exercise or session name. The page itself (`v2/08a3`) says it once,
-  and Move and Skip have no description (`v2/08b1`). Adjust and Swap also keep their own Reason
-  field and their own 'Your plan changed' notice with Reload. Closes when `v2/08b2` rebuilds them.
+- **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
+  a target effort as RPE in halves, as a plan stores it, where Paper's weight sheet draws reps in
+  reserve ('2 reps left'); a run's Fastest pace, Slowest pace and Effort stay three rows, where
+  Paper's 'Pace and effort' is one choice of named paces (Easy, Steady, Tempo) the app does not
+  store. Paper's 'Last week 70 for 5, 5, 5, 4' and 'This is about 35 min' under the stepper are not
+  built: the sheet has no last week's sets and no length for a changed run, so it says 'Planned
+  8 km'. Adjust's two old hints ('How hard it should feel, 10 the hardest', 'Every segment of the
+  repeat group runs this many times') go with the steppers' panel. Closes on the owner's answers.
+- **Adjust steps a value cut to fit a shorter session onto its step (`v2/08b2`).** Adjust's steps
+  hold what the planner writes (`src/lib/ui/program/adjust-fields.ts`), but a session cut to fit
+  a shorter window (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds
+  (5818 m), and a class an owner enters can last any whole minute, where Distance steps by 50 or
+  100 m, Time by 15 or 30 s and Length by 5 min. Such a value is shown and posted as stored while
+  it is only looked at, once `NumberStepper` commits only what was typed; its first step lands on
+  the step (5900 m, or 5700 m down), and a number typed between steps is rounded to one. Closes if
+  the owner wants steps counted from the value stored.
+- **Move's red line raised under 'Why' may go unannounced (`v2/08b1`).** A save Move cannot make
+  from Add a reason's step (no connection, a refused day) inserts its `move-error` alert while the
+  body is hidden, and a screen reader may not read an alert that is only revealed. Adjust and Swap
+  draw theirs in the frame after the body shows again (`v2/08b2`). Closes when Move does the same.
+- **Move reads a day's sessions from one joined line (`v2/08b1`).** `getMoveTargets`
+  (`src/lib/server/services/programs/edits.ts`) words a day's sessions as one string joined with
+  ' · ', and `moveOption` (`src/lib/ui/program/session-words.ts`) splits it again to say 'with Easy
+  run and Muay Thai class', so a session whose own title holds ' · ' reads as two. Found by the
+  review of `v2/08b1`; `v2/08b2` leaves it, since the spec allows no service change. Closes when
+  the service also returns the titles as a list and `moveOption` reads that.
 - **Move lists only the days it can reach (`v2/08b1`; spec D7).** Paper's Move draws a passed day
   as a quiet 'Friday · already gone' row. The services offer only the days a session can move to,
   and `ChoiceGroup` has no disabled option, so passed days are left out, as before. Closes on the
@@ -651,6 +691,19 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **Swap's streaming and failed lines are checked by a server render only (`v2/08b2`).** While
+  the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be
+  read, 'Couldn’t find the alternatives.' and Try again. No e2e holds or fails the session load's
+  streamed alternatives, so `src/lib/ui/program/SwapSheet.test.ts` checks both lines' words and
+  roles as the server renders them, and no browser drives Try again, sees it hand the focus to the
+  first alternative, or audits either line with axe. Closes when an e2e can hold or fail the
+  stream.
+
+- **No test hears a red line raised under 'Why' (`v2/08b2`).** Adjust and Swap draw a failure
+  raised while the host's 'Why' step hides their body in the frame after the body shows, so its
+  alert is inserted where a screen reader reads it; Playwright cannot tell an announced alert from
+  one that is not, so only the code says so. Closes with a screen-reader run in `verify-coach`.
 
 - **Move's 'No day left this week' is checked on `/design` only (`v2/08b1`).** The seeded programs
   start next week, so every session has a day left to move to; `e2e/design-program.e2e.ts` checks

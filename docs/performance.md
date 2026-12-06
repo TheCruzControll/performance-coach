@@ -1380,6 +1380,28 @@ assets are cached on first use. `pnpm budgets` caps it at **300 files and 1,100 
 above the measured size like the route budgets (owner, 2026-11-11). Home-screen icons are
 excluded; the OS fetches them once at install.
 
+The latin-ext font files are excluded too (2026-12-05): Mona Sans 15.2 KB and Hubot Sans 18.1 KB,
+matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-precache.ts`, which the
+worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
+`unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
+caches it on first use like any build file; offline that character draws in the metric-matched
+fallback. `pnpm budgets` fails when the rule matches no file of the build, so a rename cannot
+quietly put the fonts back. On production at 504ee6b the precache was 289 files and 1,097.8 KB
+decoded; without the two files it is expected at **287 files and 1,064.5 KB**, until CI's
+`pnpm budgets` measures it.
+
+Under its precache line `pnpm budgets` prints where those bytes go, in the log and in CI's job
+summary (`scripts/lib/precache-breakdown.ts`): the 25 largest precached files by decoded size,
+each with the `src/` modules bundled into it (from `.vite/chunk-modules.json`: five named, the
+rest counted; "none from src/" for a chunk of dependency or framework code), then the files and
+decoded size of each kind (HTML, CSS, JS, fonts, other).
+
+More room, not taken (measured on production at 504ee6b): zod and the validators (6 files,
+54.9 KB) are in the precache only because the walk reaches them from
+`src/routes/workout/SyncIssuesSheet.svelte`, which loads them on demand and already carries on when
+their chunk is missing; leaving them out of the walk would save that. Leaving out the RUM chunk
+(2 files, about 9.7 KB) would save a little more.
+
 A stylesheet a prerendered page renders with is inlined into it and precached once more as its
 file. The workout Shell's is inlined into all three workout pages, so a byte of it costs four in
 the install download, and a byte of one route's page CSS two. Since v2/10d each workout route
@@ -1387,7 +1409,7 @@ passes the Shell the line at its top (`TopLine` from `/workout`, `WorkoutHeader`
 class pages), and focus mode's layout is `/workout`'s page CSS: in the Shell they took the
 precache to 292 files and 1,103.7 KB (run 47578153805). Moved, it is **293 files, 1,099.7 KB**
 decoded (484.3 KB gzip) in CI on the row's head 0803a3c8 (run 47584038926), against main's 289
-files and 1,097.8 KB. The set's sheets, precached since v2/10d so an offline workout opens them, are about
+files and 1,097.8 KB (both measured before the latin-ext fonts left the precache). The set's sheets, precached since v2/10d so an offline workout opens them, are about
 10 KB of it. The empty page's static import (`EmptyWorkout`, which brings `ListRow`) inlines about
 3.4 KB of CSS into each workout page; loading it lazily would take back about 10 KB
 (known-issues.md).

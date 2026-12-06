@@ -299,7 +299,9 @@ Specs:
   message on screen. TextArea: label, Optional marker, `maxlength` (growth with `field-sizing` is
   asserted on Chromium only). The date TextField takes `fill('2027-03-14')` and stays 56 px tall
   blank or filled. Errors set `aria-invalid`, are announced (`role=alert`) and replace the hint,
-  and every id in `aria-describedby` exists. ChoiceGroup: the legend names the group, a single
+  and every id in `aria-describedby` exists. StepperRow: an empty row's stepper opens at its
+  suggestion, which Escape leaves untold; a typed number is said on Use and stored by it; I don't
+  know clears an answer. ChoiceGroup: the legend names the group, a single
   choice is one tab stop that arrow keys move, Space toggles each of several, the value keeps the
   options' order whatever order they were tapped in, an optional choice's "Any" stores `null`, a
   selected pill shows its tick and a selected card its filled mark, every option is ≥ 44 px, and
@@ -565,8 +567,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Back at the window's top left and Finish later at its top right (48 px in, 40 px down), Continue
   260 px wide under the form and in view on every step, the review included, with the page at
   scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, an
-  interim until 05g): on the specifics step and on the review, whose bodies are taller than the room
-  left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
+  interim until 05g): on Running (eight lines) and on the review, whose bodies are taller than the
+  room left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
   page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
   control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
   notice in the column above Continue, taking focus; with no goal yet Continue disabled under the
@@ -575,11 +577,24 @@ The desktop specs (most also run axe and take screenshots in both themes):
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
   Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
-  `onboarding.serial.e2e.ts` (on a phone) holds the welcome's and the goals' body chunks and checks
-  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`). It
-  also adds a discipline from Experience's last line, and on strength opens a main lift and leaves
-  it (it says Add again, the skip back), enters a set and another lift (the skip gone), stores them
-  and edits them in Profile → Strength; with "I don't know" saved, a lift looked at changes nothing.
+  Running's easy pace from the keyboard: its number sheet is the 480 px dialog, the arrow keys step
+  the stepper and Use hands the focus back to the row. `onboarding.serial.e2e.ts` (on a phone)
+  holds the welcome's and the goals' body chunks and checks that their arrival moves neither the
+  question, the segments nor Continue (`expectNoShift`). It also adds a discipline from
+  Experience's last line, and on strength opens a main lift and leaves it (it says Add again, the
+  skip back), enters a set and another lift (the skip gone), stores them and edits them in Profile →
+  Strength; with "I don't know" saved, a lift looked at changes nothing; a saved lift cleared is
+  refused on its row, not set aside; a skip with no connection leaves the step as it was. Running
+  and Muay Thai: a line per number whose stepper's suggestion is stored only by Use, I don't know,
+  a race through Recent races, Continue storing a question and Back to it, each question's skip
+  skipping it alone (the step skipped with nothing told), and Profile reading and editing what was
+  told; a heart rate Continue stored cleared by I don't know on the same visit; Running's skip,
+  double-tapped, keeping what Continue stored and skipping Muay Thai's not; a refused heart rate
+  closing Recent races over its line; a number Profile saved with a decimal kept by its stepper;
+  and, with no connection, a refusal from the server opening Running at its line and Muay Thai's
+  skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
+  home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
+  tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -1293,19 +1308,34 @@ The Train week, the whole plan, session detail and the edit sheets.
     at its field (400), a page with no version (404), and a session whose day has passed by the
     owner's clock.
 - **Swap** (`e2e/swap-exercise.serial.e2e.ts`): this-session-only and never-again swaps with
-  database checks, the empty state, the busy state while the swap posts, focus return to Swap, axe
-  in dark and light, and a desktop window. `tests/integration/training/session-swap.test.ts` covers
+  database checks (the sheet's title, 'Swap for …', the switch's words once on, the reason in Add a
+  reason's step), Nothing fits, the busy state while the swap posts, focus return to Swap, axe in
+  dark and light, and a desktop window. A swap from a page another tab changed is 'Your plan
+  changed', and Load the latest brings the alternatives back with nothing picked and the switch
+  off. `src/lib/ui/program/SwapSheet.test.ts` renders its streaming, failed, Nothing fits and
+  choice bodies on the server, and `src/lib/ui/program/names.test.ts` keeps a word in capitals in
+  a name ('Swap RDL for'). `tests/integration/training/session-swap.test.ts` covers
   the session's swap load and actions on real Postgres.
 - **Adjust and skip** (`e2e/adjust-skip.serial.e2e.ts`, serial, Chromium + WebKit + a desktop
-  describe, `PROGRAM_TZ`, hybrid seeded `next_week`): adjust a strength set (sets and RPE), an
-  interval's repeats and a Muay Thai class's length, and skip with a reason. Each is a new version
-  with its decision in the database and survives a reload. RPE 11 is shown on its stepper,
-  announced, and nothing is posted (service worker blocked). Save is busy and posts once; Close and
+  describe, `PROGRAM_TZ`, hybrid seeded `next_week`): every field Adjust offers is stepped and
+  saved once per kind (a set's sets, effort, weight, reps, rest and a range's two ends; a run part's
+  repeats, distance, paces, time and effort; a class's length and effort), each from its row made
+  the stepper, with each sheet's title and Save's words; and skip with a reason. Each is a new version with
+  its decision in the database and survives a reload. RPE 11 brings its field back as the
+  stepper, shown, announced, and nothing is posted (service worker blocked); with Adjust's code
+  held, its title is its question and its loading line passes axe. Save is busy and posts once; Close and
   Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
   stays on Change while the reload is held, and goes to Back when the reload takes Change away.
-  Adjust left open while another tab skips the session closes onto the skipped state. axe in dark
-  and light on every sheet variant and on the skipped state, and in a test of its own on the
-  Change menu's three steps.
+  Adjust left open while another tab skips the session says 'Your plan changed', and Load the
+  latest closes it onto the skipped state. A load the planner set at 72.5 % reads so and stays so
+  when its row is only looked at, and steps by half a percent; a number typed, then another row
+  tapped with the focus left in it, is kept. A distance between its steps (1609 m, another tab's),
+  only looked at, posts as stored: 'Nothing has changed' (this one needs `NumberStepper` to commit
+  only what was typed). axe in dark and light on every sheet variant (strength
+  with a row made the stepper) and on the skipped state, and in a test of its own on the Change
+  menu's three steps. `src/lib/ui/program/adjust-fields.test.ts` covers every field's row, unit,
+  question and Save words, that each step holds what the planner writes, and when a draft starts
+  again; `AdjustSheet.test.ts` the body each kind opens on.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,
@@ -2155,9 +2185,9 @@ Authentication guards it):
     deload. On a Monday its headline reads 'This week becomes a deload week from today' or 'Next week
     becomes a deload week'; mid-week, only the sessions still ahead are listed under 'What changes'.
     'Why' lists the signals. Tap 'Accept the deload' or 'Keep the plan' and check Train's week.
-22. Onboarding and Profile (M7), heart rate: in onboarding's 'Running & Muay Thai' step, and in
-    Profile → Running & Muay Thai, enter max, resting and threshold heart rate on the numeric
-    keypad; an out-of-range or out-of-order value shows its error at the field. Save, build or
+22. Onboarding and Profile (M7), heart rate: in onboarding's Running question (each a stepper),
+    and in Profile → Running & Muay Thai (on the numeric keypad), enter max, resting and threshold
+    heart rate; an out-of-range or out-of-order value shows its error at the field or the row. Save, build or
     regenerate a plan, and open a run session: its segments read 'Zone 2 · 134–148 bpm' style
     ranges.
 

@@ -38,6 +38,11 @@ and updates milestones.md.
 
 ## Recently merged
 
+- The service worker no longer downloads the latin-ext font files at install (33.3 KB): the
+  precache is expected at 287 files and 1,064.5 KB, under the owner's 300 files and 1,100 KB, until
+  CI measures it. Online such a font is fetched when a character needs it; offline that character
+  draws in the fallback. `pnpm budgets` now lists the 25 largest precached files with their source
+  modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
   in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
   re-plan stay as they were and the new weeks follow them. The plan lists it once, Today counts all
@@ -376,6 +381,19 @@ and updates milestones.md.
   answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
   Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
   `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, running, Muay Thai and equipment (`v2/05d`).** Running and Muay Thai
+  are a question each, asked only for a part in play or saved: a line per number (a week's
+  distance and runs, the longest run, the easy pace, the three heart rates; Muay Thai's sessions,
+  sparring and fights), each opening the gym's stepper at a suggestion that is stored only by
+  'Use', with 'I don't know' to clear it; then 'Add a recent race', Profile's Recent races. Each
+  question's skip skips it alone, keeping what a Continue already stored, and with nothing told the
+  step is skipped as before. Equipment asks where you train, then what's there, the gym's usual kit
+  ticked while nothing is, with the home kit and a note as rows. Every answer is saved as Profile
+  saves it, and Profile edits it.
+  From the review of `v2/05c`: a saved lift whose number is cleared stays in the step and is
+  refused on its row instead of being set aside, and a strength skip that cannot save leaves the
+  step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. The e2e run is CI's to
+  prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -503,6 +521,30 @@ and updates milestones.md.
   review: Try again on a failed load is never left busy and hands the focus to the session's title,
   the tab is titled with the error, a done session never offers Resume, and `?edit=exercise` opens
   only a row the page draws. No service, route or toast changes. The e2e run is CI's to prove.
+- **Instrument v2 Adjust and Swap (`v2/08b2`), the sixth of `v2/08`'s seven.** Adjust is one
+  stepper and rows: the field it opens on (a set's weight, else its sets; a run's distance, else
+  its time, else its repeats; a class's length) is a `NumberStepper` with 'Planned 8 km' under it,
+  and every other field is a row with its value, a tap away from being the stepper. A strength
+  sheet is titled by its exercise and a run's or a class's by the stepper's question ('How far
+  instead'); its button says what it saves ('Save 75 kg', 'Run 6 km instead', 'Save changes'). The
+  fields and their words live in `src/lib/ui/program/adjust-fields.ts`. Swap is titled 'Swap bench
+  press for', with 'Each does the same job. Best fit first.', its alternatives as a choice list,
+  'Never give me bench press again' (explained once on) and 'Swap for dumbbell bench press'; while
+  the alternatives stream it says so in one line, a failed read is one red line with Try again,
+  and with none it is 'Nothing fits' with why and Update your equipment. Both lose their own reason
+  field and conflict notice to the host's 'Why' step and 'Your plan changed', which finishes
+  `EditSheetHost`. From 08b1's review: Today's Resume never replaces a done session's link,
+  `beside`'s label column is a fixed 100 px that a picked Wednesday fits (on `/design` with every
+  weekday), so its hint starts 108 px in where Paper's starts at 96, and the desktop audits wait on
+  the document's animations. From this row's review: Adjust's steps hold what the planner writes
+  (a share of a 1RM by 0.5 %, a pace by 1 s, a time from 10 min by 30 s), a number half typed is
+  committed before another row takes the stepper, a reload that brings the same values keeps the
+  steps, and a red line raised under 'Why' is drawn once the body shows; Swap's conflict clears
+  its switch too, Try again hands the focus to the first alternative, and a name keeps a word in
+  capitals ('Swap RDL for'). A value only looked at is posted as stored once `NumberStepper`
+  commits only what was typed (`fix/stepper-untouched-value`, on main first). Every field Adjust
+  and Swap post keeps its name and action; no service, route or toast changes. The e2e run is CI's
+  to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its
