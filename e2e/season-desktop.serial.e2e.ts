@@ -1,7 +1,7 @@
 /**
  * The season (e2e/season-story.ts) in a 1440 × 900 desktop window: the rail for the tab bar, the
- * panels and split views for the sheets. Nightly only until it has passed on all seven weekdays,
- * as its iPhone twin, e2e/season.serial.e2e.ts, says.
+ * panels and split views for the sheets. Scheduled and manual CI runs only (on Chromium; no desktop
+ * WebKit), as its iPhone twin, e2e/season.serial.e2e.ts, says.
  *
  * Serial: the owner's profile, program, log and coach are the one owner's.
  */

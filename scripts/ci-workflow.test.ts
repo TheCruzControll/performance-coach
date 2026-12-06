@@ -13,9 +13,9 @@ import {
 	CHROMIUM_LEGS,
 	EVIDENCE_LEGS,
 	JOURNEYS_CHROMIUM,
-	JOURNEYS_WEBKIT,
 	type Leg,
-	legsFor
+	legsFor,
+	NIGHTLY_WEBKIT
 } from './ci-legs.ts';
 import { KEY_PATTERN, MIN_SCANNED_KEY_LENGTH } from './client-secret-scan.ts';
 import { CEILING_MINUTES } from './e2e-timing.ts';
@@ -286,7 +286,7 @@ const asEntry = (leg: Leg): Record<string, string> =>
 /** The legs of each kind of run: a scheduled run's, and a pull request's. */
 const RUNS = [legsFor('schedule'), legsFor('pull_request')];
 /** Every leg any run can get, for the checks that hold for each leg whatever its event. */
-const EVERY_LEG = [...CHROMIUM_LEGS, JOURNEYS_WEBKIT, JOURNEYS_CHROMIUM];
+const EVERY_LEG = [...CHROMIUM_LEGS, NIGHTLY_WEBKIT, JOURNEYS_CHROMIUM];
 
 /** `<group>/<engine>` of a leg, as e2e/projects.ts names its legs. */
 const legKey = (leg: { group: string; engine: string }) => `${leg.group}/${leg.engine}`;
@@ -324,7 +324,7 @@ describe('CI e2e legs', () => {
 			.map(legKey)
 			.sort();
 		expect(covered).toEqual(expected);
-		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([JOURNEYS_WEBKIT]);
+		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([NIGHTLY_WEBKIT]);
 	});
 
 	it('run each leg to the end: its projects and shard, or its file filter unsharded', () => {

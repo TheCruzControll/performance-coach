@@ -438,14 +438,19 @@ the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/
   (known-issues.md). Fight week's strength (S10) is asserted plainly: none after the fight's day
   less five, in the first build and in the re-plan's version. The re-plan
   from a priority change is also tested on real Postgres
-  (`tests/integration/periodisation/priority-replan.test.ts`, #568).
+  (`tests/integration/periodisation/priority-replan.test.ts`, #568). Both files run in every
+  scheduled or manual CI run, on Chromium, and the phone file on WebKit too
+  (`scripts/ci-legs.ts` `NIGHTLY_WEBKIT`); each run logs and annotates its weekday. Both passed in
+  CI on `main` on a Saturday (run 47555666151, 5 December) and a Sunday (run 47640140168,
+  6 December). The plan does not depend on the weekday
+  (`tests/integration/periodisation/fight-week-strength.test.ts`, seven days of previews); only the
+  screens do.
 
 Still open:
 
-- Criterion 2: the season's path differs by weekday, and it has run only on a Saturday in London
-  so far, locally on the production build: the other six weekdays, WebKit and a CI run are
-  unproven. S9 (heavy lower-body work the day before a class of unknown intensity) waits on the
-  owner.
+- Criterion 2: the season has passed in CI on a Saturday and a Sunday (the two runs above); Monday
+  to Friday wait for their nightlies, WebKit waits for its first scheduled run, and S9 (heavy
+  lower-body work the day before a class of unknown intensity) waits on the owner.
 - Criterion 1: the long-run and intervals examples through the MockProvider.
 - The M7 items of the real-device checklist (docs/testing.md, items 18 to 22) have not been run on
   a device.

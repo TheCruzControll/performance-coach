@@ -2,7 +2,7 @@
  * The Playwright runs of CI's e2e job (.github/workflows/ci.yml, job `e2e-legs`), one job each.
  * legsFor picks them by event: a pull request or a push runs the PRD journeys on Chromium
  * (JOURNEYS_CHROMIUM). A scheduled or manual run runs every Chromium leg (CHROMIUM_LEGS) and the
- * journeys on WebKit (JOURNEYS_WEBKIT), the only WebKit run in CI.
+ * journeys and the season's phone file on WebKit (NIGHTLY_WEBKIT), the only WebKit run in CI.
  *
  * A manual run with the `evidence` input (ci.yml's workflow_dispatch) runs only the failure paths
  * (FAILURE_PATHS) instead, keeping every test's trace, video and screenshot (EVIDENCE_LEGS).
@@ -71,7 +71,11 @@ export const JOURNEYS_CHROMIUM: Leg = {
 	only: 'e2e/journey-'
 };
 
-/** The PRD journeys on WebKit: the iPhone's engine on its main paths, in a scheduled or manual run. */
+/**
+ * The PRD journeys on WebKit: the iPhone's engine on its main paths. No run takes it as a leg of
+ * its own any more (NIGHTLY_WEBKIT is the journeys and the season); an evidence run selects its
+ * WebKit files by its filter (EVIDENCE_LEGS).
+ */
 export const JOURNEYS_WEBKIT: Leg = {
 	group: 'serial',
 	engine: 'webkit',
@@ -79,6 +83,27 @@ export const JOURNEYS_WEBKIT: Leg = {
 	of: 1,
 	minutes: 15,
 	only: 'e2e/journey-'
+};
+
+/** The season's phone file (e2e/season-story.ts), the one season file that runs on WebKit. */
+export const SEASON_PHONE = 'e2e/season.serial.e2e.ts';
+
+/**
+ * The PRD journeys and the season on an iPhone: the only WebKit run in CI, in a scheduled or manual
+ * run. The season's desktop twin (e2e/season-desktop.serial.e2e.ts) stays on Chromium, because
+ * there is no desktop WebKit project (the one user's desktop browser is Chrome,
+ * playwright.config.ts). The journeys' step measured 245 s (run 47643467510) and the season's
+ * estimate on WebKit is 200 to 350 s, so the step takes 7.5 to 10 minutes. It is one leg, because
+ * a second serial·webkit leg would share its artifact name (`playwright-<run>-serial-webkit-1`,
+ * which scripts/e2e-timings.ts legOf parses).
+ */
+export const NIGHTLY_WEBKIT: Leg = {
+	group: 'serial',
+	engine: 'webkit',
+	shard: 1,
+	of: 1,
+	minutes: 15,
+	only: `(?:e2e/journey-|${fileFilter([SEASON_PHONE])})`
 };
 
 /**
@@ -182,19 +207,19 @@ export const EVIDENCE_LEGS: readonly Leg[] = [
 ];
 
 /**
- * The legs a run of this event tests. A scheduled or manual run tests every Chromium leg and the
- * journeys on WebKit; every other event (pull requests and pushes) runs the journeys on Chromium.
+ * The legs a run of this event tests. A scheduled or manual run tests every Chromium leg and, on
+ * WebKit, the journeys and the season's phone file (NIGHTLY_WEBKIT); every other event (pull requests and pushes) runs the journeys on Chromium.
  * A manual run with `evidence` (ci.yml's workflow_dispatch input) runs EVIDENCE_LEGS alone; no
  * other event has the input, so it changes nothing there.
  *
  * Artifact names (`playwright-<run>-<group>-<engine>-<shard>`) stay unique within each run: the
  * journeys jobs and serial·chromium shard 1 never run in the same run (a pull request runs only the
- * journeys, a scheduled run runs serial·chromium and the WebKit journeys), so no two of a run's
+ * journeys, a scheduled run runs serial·chromium and the WebKit leg), so no two of a run's
  * legs share a name. An evidence run's legs differ in group or engine.
  */
 export function legsFor(event: string, evidence = false): Leg[] {
 	if (event === 'workflow_dispatch' && evidence) return [...EVIDENCE_LEGS];
 	return event === 'schedule' || event === 'workflow_dispatch'
-		? [...CHROMIUM_LEGS, JOURNEYS_WEBKIT]
+		? [...CHROMIUM_LEGS, NIGHTLY_WEBKIT]
 		: [JOURNEYS_CHROMIUM];
 }

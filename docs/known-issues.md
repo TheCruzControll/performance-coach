@@ -1162,9 +1162,12 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
   its warnings, a priority change, a re-plan proposal, Accept and a new version. The season
   journey (`e2e/season-story.ts`) runs the chain on the iPhone viewport and in a desktop window,
-  in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
-  passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
-  seven weekdays.
+  in scheduled and manual CI runs only, not on pull requests, and on WebKit too for the iPhone
+  file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`). Each run logs the weekday it ran on
+  (`[season] today:`). Its path differs by weekday and it has passed in CI on `main` on a Saturday
+  (run 47555666151) and a Sunday (run 47640140168); Monday to Friday wait for their nightlies and
+  WebKit for its first scheduled run. Closes when it has passed on all seven weekdays and once on
+  WebKit.
 
 - **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
   hard Muay Thai runs through `runTurn` with the MockProvider
@@ -1221,7 +1224,7 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 - **Tests that leave their case to WebKit never run in CI.** Eight tests of the main group skip on
   Chromium for WebKit to cover, among them `e2e/signout.e2e.ts`'s sign-out,
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for
-  the PRD journeys only (`JOURNEYS_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
+  the PRD journeys and the season's phone file only (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
   each in every project that has it, so the traceability matrix holds row M2.6 unproven. Found
   recording that run's per-test outcomes. `e2e/reauth.e2e.ts`'s device test, the step-up prompt
   over a device's sheet, is WebKit-only too, so no CI leg runs it; the same file's Chromium test of a
