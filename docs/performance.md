@@ -1309,6 +1309,7 @@ Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before
 - **The explain cases time a load whose review is already written** (`scripts/explain/analytics.cases.ts`
   hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
   reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
