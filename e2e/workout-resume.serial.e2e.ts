@@ -110,28 +110,6 @@ const offlineDatabases = (page: Page) =>
 		DB_NAME
 	);
 
-/** Moves the device to exercise `position`, as Next does. */
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
-
 /** A workout finished on this device: its workout.finish queued and its record completed. */
 async function finishHere(page: Page, workoutId: string) {
 	await injectMutation(
@@ -537,8 +515,7 @@ test.describe('the app started offline', () => {
 		});
 		// The device goes offline before the bar could send anything: the workout is seeded then.
 		await context.setOffline(true);
-		const workoutId = await seedWorkout(page, strength, { startedMinutesAgo: 23 });
-		await setPosition(page, workoutId, 2);
+		const workoutId = await seedWorkout(page, strength, { startedMinutesAgo: 23, position: 2 });
 		await injectMutation(page, firstSetOf(workoutId, 2));
 
 		await page.goto('/today');

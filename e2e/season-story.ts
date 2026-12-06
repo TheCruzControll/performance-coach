@@ -141,6 +141,7 @@ import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
 import {
 	answerWeek,
 	captureScreen,
+	expectReview,
 	gotoHydrated,
 	openProfile,
 	query,
@@ -550,12 +551,23 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await shoot(page, testInfo, '1-onboarding-body');
 	await moveOn(page, 'continue', 'review');
 
-	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
-		'Week one'
-	);
-	await expect(page.getByTestId('summary-schedule')).toContainText(
-		`${OPEN_DAYS.length} days a week`
-	);
+	// The review, a line per answer: six days ticked (Profile sets five, below), every 1RM blank,
+	// the weight and its target told; Running and Muay Thai, where and the rest skipped. Training
+	// reads in the catalogue's order, which the services sort experience into (toExperienceList).
+	await expectReview(page, [
+		['goals', `Goals ${FIGHT}, then ${MARATHON}, then 1 more`],
+		['experience', 'Training Strength, Half / marathon, Muay Thai'],
+		['schedule', 'Week Six days, about an hour'],
+		['welcome', 'Name Niko · kg, km'],
+		['strength', 'Lifts Week one finds them'],
+		[
+			'body',
+			new RegExp(
+				`^\\s*Body ${START_WEIGHT} kg · target ${TARGET_WEIGHT} kg by \\d+ \\w+ \\d{4}\\s*$`
+			)
+		],
+		['not-told', 'Not told Running and Muay Thai, where you train, injuries, favourites']
+	]);
 	await shoot(page, testInfo, '1-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');
@@ -1233,6 +1245,20 @@ async function logShort(page: Page, missed: number) {
 	await expect(sheet).toBeHidden();
 }
 
+/**
+ * A timed set held (v2/10f): its Start, the hold on screen for a second (a Stop within half a
+ * second of Start is a double tap's second, no Stop), then Stop, which logs it.
+ */
+async function holdAndStop(page: Page) {
+	const button = setScreen(page).getByTestId('complete-set');
+	await expect(button).toHaveText('Start');
+	await button.click();
+	await expect(setScreen(page).getByTestId('hold')).toBeVisible();
+	await expect(button).toHaveText('Stop');
+	await expect(setScreen(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
+	await button.click();
+}
+
 /** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
 const nameOnScreen = async (page: Page) =>
 	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]+\d+ /, '');
@@ -1262,14 +1288,16 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 		const first = before.startsWith('Exercise ');
 		const forced = log.force && log.loads[name] !== undefined;
 		// A weight the plan leaves to the owner reads a dash: typed into the numbers' sheet. A
-		// hold's numbers would log it (nothing was held), so a hold is logged as it stands.
+		// hold's numbers would log it (nothing was held), so a hold is held as it stands: its Start,
+		// then its Stop, which logs the seconds held (v2/10f).
 		const blank = (await setScreen(page).getByTestId('set-xl-value').textContent())?.trim() === '—';
 		const hold = /^Hold/.test(
 			(await setScreen(page).getByTestId('set-m').allTextContents()).join()
 		);
 		if (!hold && forced) await enterNumbers(page, { load: String(log.loads[name]) });
 		else if (!hold && blank) await enterNumbers(page, { load: String(log.loads[name] ?? 40) });
-		if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
+		if (hold) await holdAndStop(page);
+		else if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
 		else await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
 		logged.set(name, logged.get(name)! + 1);

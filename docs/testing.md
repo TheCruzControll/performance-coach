@@ -570,13 +570,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
   window and anchored at its top under the header, walked welcome → review with the keyboard alone;
   Back at the window's top left and Finish later at its top right (48 px in, 40 px down), Continue
   260 px wide under the form and in view on every step, the review included, with the page at
-  scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, an
-  interim until 05g): on Running (eight lines) and on the review, whose bodies are taller than the
-  room left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
-  page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
-  control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
-  notice in the column above Continue, taking focus; with no goal yet Continue disabled under the
-  two ways in; the review's Edit returning to it. The welcome's "Which units?" is the 480 px dialog:
+  scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, which
+  v2/05g keeps): on Running (eight lines), whose body is taller than the room left, the body
+  scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the page still
+  at 0, the actions' bottom in the window), and the keyboard reaches the body's last control, the
+  focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline notice in
+  the column above Continue, taking focus; with no goal yet Continue disabled under the two ways
+  in. The review (v2/05g) is one column of lines, each lead column 112 px, its seven lines
+  fitting the room left; a line returns to it through the week; a line has a hover state; with
+  nothing told both missing lines are red, the lede counts two and the button is 'Add a goal'. The
+  welcome's "Which units?" is the 480 px dialog:
   an arrow moves the pair with it open, Enter closes it and the focus returns to Change; the goal
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
@@ -618,7 +621,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
   injury', then 'Add another'), an injury told on Profile's injury screen, stored by Continue and
   read by Profile, axe in both themes; the exercises as More and Less lines, each added through
   Profile's search and taken out by its ×, stored as Profile stores them and read by Profile, axe
-  in both themes. The desk walk goes on from injuries by its Continue.
+  in both themes. The desk walk goes on from injuries by its Continue. From the v2/05f review: a
+  save refused with the search open closes it and says why under the list, and the × of a list's
+  only exercise hands the focus to its add line.
+  The review (v2/05g): a line per answer in order with its words, each line opening its step (the
+  week, Not told, the name) and coming back, the lifts by name with an estimate marked; `?q=`
+  opening Muay Thai in the server's HTML, saving nothing, Back there to the review (saving a
+  change first, as an edit), and a question the step does not ask passed over; no days a week as
+  the Week line's red line in `--color-danger`, not an alert, the button 'Pick your days' to Days;
+  a Start coaching refused since the review loaded turning the line red and focusing the button,
+  which the lede describes; axe in both themes.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -1594,6 +1606,7 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-sets`                                          | Edit, delete, skip, missed reps and extra sets, the outbox in order                     |
 | `workout-flow`                                          | On by itself after a last set, said; All exercises kept on reload (phone only)          |
 | `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plate calculator from a set, settings, Train's timer |
+| `workout-hold`                                          | A timed set held: Start, Stop's seconds, a double tap, a reload, leaving (phone only)   |
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
 | `workout-run`, `workout-other`                          | A run segment by segment and a Muay Thai class, corrections after sync, audited once    |

@@ -155,6 +155,26 @@ describe('setScreenOf (4)', () => {
 		expect(s.plannedReps).toBeNull();
 	});
 
+	it('holds a timed set against its time, under the set’s count even on its first set (W6, 8.2)', () => {
+		const first = screen(at(started(), 5), 5)!;
+		// Its first set's line counts the exercises; the hold's counts the set (B4).
+		expect(first.line).toBe('Exercise 5 of 5 · set 1 of 3');
+		expect(first.hold).toEqual({ line: 'A2 Plank · set 1 of 3', target: 45 });
+		// The next set is held against its own time, as its screen shows it.
+		const next = screen(log(at(started(), 5), 5, 1, set({ seconds: 40 })), 5)!;
+		expect(next.hold).toEqual({ line: 'A2 Plank · set 2 of 3', target: next.values.seconds });
+		expect(next.hold!.target).toBeGreaterThan(0);
+	});
+
+	it('holds no set but a timed one, and not one this device could not save (W8)', () => {
+		expect(screen(started(), 1)!.hold).toBeNull();
+		expect(screen(at(started(), 4), 4)!.hold).toBeNull();
+		const state = log(at(started(), 5), 5, 1, set({ seconds: 45 }));
+		const id = viewOfState(state).slots[4]!.sets[0]!.id;
+		const unsaved = screen(state, 5, { unsaved: { sets: new Set([id]), reason: 'quota' } })!;
+		expect(unsaved).toMatchObject({ unsaved: true, setIndex: 1, hold: null });
+	});
+
 	it('shows no set once every planned set is done, and an extra set once asked for (W7)', () => {
 		let state = started();
 		for (const index of [1, 2, 3, 4]) state = log(state, 1, index, set({ reps: 5, weight: 100 }));

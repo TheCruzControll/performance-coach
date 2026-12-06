@@ -13,7 +13,6 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { captureScreen } from './support';
 import {
@@ -39,28 +38,6 @@ const PULL_UP = 4;
 
 /** The leg press at 120 kg (its kit has no weight for it: the set screen shows a dash). */
 const AT_120 = { load: '120' };
-
-/** Keeps `position` as the device's place in the workout, as All exercises does. */
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
 
 /** The set screen (v2/10d): its exercise (a superset's with its label: 'A2 Plank'), its label line. */
 const heading = exerciseName;
@@ -102,8 +79,7 @@ async function open(
 	{ pause = true, load }: { pause?: boolean; load?: string } = {}
 ): Promise<string> {
 	await page.clock.install();
-	const workoutId = await seedWorkout(page, kit);
-	if (position !== BACK_SQUAT) await setPosition(page, workoutId, position);
+	const workoutId = await seedWorkout(page, kit, { position });
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();
@@ -357,6 +333,12 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await logger(page).getByTestId('complete-set').click();
 		await expect(heading(page)).toHaveText('A2 Plank');
 		await expect(pill(page)).toHaveCount(0);
+		// The plank is held (v2/10f): Start, a second on (a Stop within half a second of Start is a
+		// double tap's second, no Stop), then Stop, which logs it.
+		await logger(page).getByTestId('complete-set').click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expect(pill(page)).toHaveCount(0);
+		await page.clock.runFor(1_000);
 		await logger(page).getByTestId('complete-set').click();
 		await expect(time(page)).toHaveText('1:30');
 		await startNext(page).click();

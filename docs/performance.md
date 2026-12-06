@@ -456,10 +456,11 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   from AppShell (at most 0.15 KB on every app route).
 - **Prepaint.** /workout paints the set at hand before the app starts, from the set screen it
   keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410;
-  its `v` is 2 since v2/10d, so a kept v1 card is ignored). With a rest shown it paints nothing
-  and the restoring skeleton waits for the app. The inline script is allowed by its CSP hash and
-  is 1,064 B gzipped since v2/10d (1.34 KB as the card; a unit test caps it at 1.5 KB). The store
-  drops the copy on every change; a 401 blocks it; sign-out deletes it.
+  its `v` is 2 since v2/10d, so a kept v1 card is ignored). With a rest shown, or a timed set
+  held (v2/10f), it paints nothing and the restoring skeleton waits for the app. The inline script
+  is allowed by its CSP hash and is 1,083 B gzipped since v2/10f, which paints a timed set's Start
+  (1,064 B at v2/10d, 1.34 KB as the card; a unit test caps it at 1.5 KB). The store drops the copy
+  on every change; a 401 blocks it; sign-out deletes it.
 - **Svelte runtime rules.** A runtime feature the app does not already use joins the runtime
   chunk every route loads, so none goes onto a workout page without a measured reason (one
   `$state.snapshot` measured 230 B). In a component that calls `$state()`, a prop named `state`
@@ -1447,9 +1448,15 @@ files and 1,097.8 KB (both measured before the latin-ext fonts left the precache
 289 files and 1,067.4 KB, above). The set's sheets, precached since v2/10d so an offline workout
 opens them, are about 10 KB of it. The empty page's static import (`EmptyWorkout`, which brings
 `ListRow`) inlines about 3.4 KB of CSS into each workout page; loading it lazily would take back
-about 10 KB, room no row needs while the fonts' 33 KB stay out. v2/10e's desk column (the
-column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) adds about
-0.25 KB of route CSS, so about 0.5 KB of the install download, until CI's budgets measure it.
+about 10 KB, room no row needs while the fonts' 33 KB stay out. With v2/10e's desk column (the
+column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) CI measured
+**289 files and 1,068.1 KB** decoded on the row's head 46a294b9 (run 47592532649). v2/10f adds no
+file: `HoldClock` joins the set screen's chunk and stylesheet, `hold.ts` the strength view's, and
+the desk rule for 'Your plan changed' is `/workout`'s page CSS. CI measured **289 files and
+1,074.9 KB** decoded on its head 9c61de4f (run 47602073761), 5.4 KB over main's 1,069.5 KB at
+ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. Its review's
+fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet, await the
+next run.
 
 ### Headroom and the M4 workout-screen plan
 

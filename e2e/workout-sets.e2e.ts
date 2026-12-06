@@ -13,7 +13,6 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { Mutation, MutationType, StrengthKit } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { captureScreen } from './support';
 import {
 	afterDone,
@@ -48,36 +47,14 @@ const BACK_SQUAT = 1;
 const LEG_PRESS = 2;
 const PLANK = 5;
 
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
-
 /** Seeds the workout at `position` (with `before` run on it first), opens /workout. */
 async function open(
 	page: Page,
 	position = BACK_SQUAT,
 	before?: (workoutId: string) => Promise<void>
 ): Promise<string> {
-	const workoutId = await seedWorkout(page, kit);
+	const workoutId = await seedWorkout(page, kit, { position });
 	await before?.(workoutId);
-	if (position !== 1) await setPosition(page, workoutId, position);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();

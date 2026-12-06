@@ -136,11 +136,11 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Two are open pull requests in review: `v2/05g` (the
-  review) and `v2/14g` (at a desk the list sits beside the picked view). `v2/10g` is being built,
-  and `v2/10h` follows it. Merged before them: `v2/05a` to `v2/05f`, `v2/08`, `v2/10a` to `v2/10f`,
-  `v2/14a` to `v2/14f` and `v2/19`. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
-  specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** `v2/14g` (at a desk the list sits beside the picked
+  view) is an open pull request in review. `v2/10g` is being built, and `v2/10h` follows it.
+  Merged before them: every `v2/05`, `v2/08` and `v2/19` row, `v2/10a` to `v2/10f` and `v2/14a` to
+  `v2/14f`. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on specs written from Paper
+  (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -439,6 +439,19 @@ and updates milestones.md.
   Profile edits it. From the review of `v2/05e`: a Continue on Days that cannot save leaves the
   days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
   the stored days again while they save. Next: `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, the review (`v2/05g`).** The last step is one line per answer, each
+  a link to the step that asks it and back: Goals, Training, Week ('Six days, about an hour') and
+  Where first, as drawn, then the name, lifts, running, Muay Thai, injuries, exercises and body
+  where answered, then Not told, the optional steps with nothing stored (of running and Muay
+  Thai, only the parts in play). With no goal or no days a week, that line is the one red line
+  ('Add a goal', 'Pick your days'), the lede says how many things are left, and the button says
+  the first and goes to it (Days through `?q=days`, which only opens a question, from the
+  server's render on; Back there returns to the review). A Start coaching refused for a change
+  made elsewhere turns its line red and moves the focus to the button, which the lede describes
+  for a screen reader. The old block per step is gone. From the review of `v2/05f`:
+  a pick that fills a list of favourites to 30 leaves the focus on the list's last × (in Profile
+  too), and the cap's note reads as Profile's. The desk frame stays bounded (Kit's whole list is
+  taller than a window). The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -688,6 +701,23 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 timed sets held (`v2/10f`), the sixth of eight for `v2/10`.** A timed set's
+  Done reads Start, the owner's decision: the set screen becomes the hold (`HoldClock`, in
+  `src/lib/ui/workout`), the time counting up from 0:00 on the screen's one clock over a bar
+  filling to the set's time, 'of 0:45' under it, and Stop logs the whole seconds held, at least 1,
+  as Done logs a set. At the time, a pulse and the tone as the settings allow and a polite 'Time';
+  the count goes on, and the screen stays awake while it is held when the settings ask. Start
+  writes nothing: the tab keeps the hold (`src/lib/client/workout/hold.ts`), so a reload resumes it
+  and logging, skipping or leaving the set drops it. The numbers sheet's Log still logs a time
+  typed in. The prepaint reads Start for a timed set. From its review: a Stop within half a
+  second of Start, a double tap's second, is no Stop; Stop logs at most a day; a hold is its
+  exercise's alone and ends when the workout is left in the app (Minimise), a reload still
+  resuming it; the focus follows to Stop after any Start; from an hour the time steps down a
+  size. Carried from v2/10e's review: at a desk
+  'Your plan changed' sits under the × out of the centred set's flow, so it moves nothing;
+  `seedWorkout` takes the exercise's `position`, and the eight copies of `setPosition` in the e2e
+  specs are one helper (`e2e/workout-support.ts`). The e2e run, the nightly specs and the budgets
+  are CI's to prove.
 - **Instrument v2 set at a desk (`v2/10e`), the fifth of eight for `v2/10`.** From 1024 px the set,
   the resting screen and the exercise's state sit alone in a 390 px column (`--workout-focus`),
   centred across the window and down the room under the top line, 40 px above its foot, each block

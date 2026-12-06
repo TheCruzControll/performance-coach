@@ -8,11 +8,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Onboarding's review is still one block per step under the v2 frame (v2/05a).** Every other
-  step asks its own questions since v2/05f. The review's gap states ("Pick your days", "Add a
-  goal") and its "Six days, about an hour" line wait for v2/05g: until then it says "6 days a
-  week". Found while building the frame: `src/routes/onboarding/[[step]]/Step.svelte` renders
-  `ProfileSummary` on the review. Closed by: v2/05g.
+- **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
+  The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
+  line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
+  then Not told. Not told is read from what is stored, not from the steps skipped: injuries has no
+  skip, and a skipped step Profile filled is told. Specifics' word there names only the parts in
+  play, "running", "Muay Thai" or both, where the spec's word is "running and Muay Thai" (the
+  deployed journey's half marathon reads "Running"). Three goals read "A, then B, then 1 more",
+  and each goal past the second adds one; injuries all better now read "Nothing to work around";
+  a lift's line is its 1RM by name, an estimate marked ≈. A Start coaching refused for a change
+  made elsewhere is said by the red line and the focus on the button, which the lede describes
+  for a screen reader, with no alert. Rows in `docs/decisions.md`. Closed by: the owner's answer,
+  or a change to the rows.
 - **v2/05f defaults the owner has not confirmed change what injuries and the exercises offer
   (spec Q6, Q9, Q21).** Injuries has no skip link: with none told, Continue stores none and marks
   the step completed, where the old Skip marked it skipped (a crafted skip is still taken); the
@@ -82,12 +89,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
   window; the build anchors it under the header, so the segments and title stay put while a body
   loads. Found in the first fix round of v2/05a: the centred column moved the segments and title
-  when an editor arrived, and the review's Start coaching sat below the window. Until 05g the desk
-  column is also the window's height (v2/05a's amendment, spec §3.6): a body taller than the room
-  left scrolls inside the column, and the page does not scroll at a desk. That is an interim, not
-  Paper's frame. The decision is a row in `docs/decisions.md`. Closed by: 05g, whose short bodies
-  let the frame be §3.6 as drawn, and the owner's answer to Q-A (centred both ways, or anchored at
-  the top).
+  when an editor arrived, and the review's Start coaching sat below the window. The desk column is
+  also the window's height (v2/05a's amendment, spec §3.6): a body taller than the room left
+  scrolls inside the column, and the page does not scroll at a desk. That is not Paper's frame.
+  v2/05g kept it: Kit's whole list, many classes or 30 favourites are still taller than a window,
+  and a body arriving under an unbounded column moves Continue (the CLS limit). The decisions are
+  rows in `docs/decisions.md`. Closed by: the owner's answer to Q-A (centred both ways, or anchored
+  at the top), and a row that replaces the bounded frame.
 - **At 200 % text, onboarding's bounded desk frame leaves its body little room (v2/05a).**
   Everything in the column but the body is fixed: 32.25 rem on a step with a two-line title, a lede
   and a skip link (518 px at 100 %; the welcome 24.125 rem). At 200 % zoom a 2560 × 1440 screen's
@@ -96,7 +104,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   200 % text size): in a window shorter than that and the rest (36 rem, 576 px at 100 %) the step
   outgrows the window and the page scrolls, Continue below the fold, rather than the body shrinking
   to nothing. Computed from the CSS, not measured. Found in the review of v2/05a's frame. Closed
-  by: 05g, whose short bodies let the frame be §3.6 as drawn.
+  by: the row that replaces the bounded frame (v2/05g kept it; the entry above).
 
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
@@ -321,6 +329,33 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Zero reps cannot be typed into the numbers sheet when no reps were given (v2/10d).** The
   reps' stepper already draws 0, so typing 0 changes nothing and nothing is stored: Use still asks
   for the reps. Pressing + and then − stores 0. Closes when typing the drawn value stores it.
+- **A hold lasts as long as its tab (Q12, the default built by v2/10f).** A timed set's Start
+  keeps the hold in the tab's sessionStorage (`src/lib/client/workout/hold.ts`), so a reload
+  resumes its count; closing the tab, or a phone closing the app, ends it with nothing logged, and
+  the set is to Start again. A hold the device keeps would be a device action in the store, which
+  the offline sync's model check covers. Closes on the owner's answer to Q12.
+- **A weighted hold with no weight set cannot be held (v2/10f).** Start asks for the weight in the
+  numbers sheet, whose button for a timed set logs it at once ('Log 20 × 0:45', spec 5.1) rather
+  than keeping the weight for a hold. A hold with an added weight, or with none, is not affected.
+  Closes when a timed set's numbers sheet keeps its numbers for the hold that follows.
+- **A hold's 'Time' is not heard under a sheet (v2/10f).** The polite status that says 'Time' as a
+  hold reaches its target is in the set screen (`HoldClock`), so while a modal sheet is open over
+  it (What happened? and the sheets it opens) a screen reader hears nothing; the pulse and the
+  tone still come as the settings allow. Found in v2/10f's review. Closes when the target is said
+  from a region a modal sheet leaves heard (the page's `up-next-said`, or one the sheets share),
+  with an e2e that hears 'Time' with What happened? open.
+- **A hold of more than an hour logs more than the set editor's time reaches (v2/10f).** Stop
+  logs up to a day (86,400 s, the log's limit), while the numbers sheet's and the set editor's
+  time stop at 1:00:00 (`AMOUNT_STEPS.seconds.max`, 3,600 s); how the editor shows a longer set
+  is unchecked. Found in v2/10f's review. Closes when the editor's bound and a hold's agree, or an
+  e2e shows a longer set editing cleanly.
+- **What v2/10f's tests do not prove.** Stop keeping an added weight with the seconds (every hold
+  tested has none); the screen kept awake while a set is held; the prepaint painting Start at a
+  timed set, and nothing on a reload mid-hold (unit-tested only); the hold's boxes across Start,
+  Stop and the ticks (the time's text is tabular; an hour on, its box is checked); 'Your plan
+  changed' at a desk, checked at 1440 px only (1024 and 1280 by arithmetic); and no focus ring on
+  Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
+  heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or

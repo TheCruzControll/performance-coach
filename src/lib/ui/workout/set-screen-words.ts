@@ -1,7 +1,8 @@
 /**
  * The words of the set screen (v2/10, the live workout one set at a time): the label line, the
- * dashes, the numerals, the hint under them, the set's sheets' buttons, the resting screen's rest
- * and Next words, the effort scale, and the last set's count. Each function takes plain data and returns strings; nothing
+ * dashes, the numerals, the hint under them, its filled button, the hold of a timed set, the set's
+ * sheets' buttons, the resting screen's rest and Next words, the effort scale, and the last set's
+ * count. Each function takes plain data and returns strings; nothing
  * here reads the store or the DOM. Pure and Intl-free, so it loads with the set screen's first
  * render. Change the words here, and the test beside it says each one.
  */
@@ -349,6 +350,59 @@ export const notSavedLine = (reason: 'quota' | 'other'): string =>
 	reason === 'quota'
 		? 'This device is out of space, so that set wasn’t saved.'
 		: 'This device couldn’t save that set.';
+
+// ---------------------------------------------------------------------------------------------
+// The filled button (4.2) and the hold of a timed set (8)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The set screen's one filled button (4.2): `Try again` for a set this device could not save; for
+ * a timed set `Start` (8.1), then `Stop` while it is held (8.2); else `Done`.
+ */
+export function doneWord({
+	unsaved,
+	timed,
+	holding
+}: {
+	unsaved: boolean;
+	timed: boolean;
+	holding: boolean;
+}): string {
+	if (unsaved) return 'Try again';
+	if (timed) return holding ? 'Stop' : 'Start';
+	return 'Done';
+}
+
+/** The hold's time is a timer named this (8.2). */
+export const HOLD_NAME = 'Held';
+/** Said politely as the hold reaches its target (8.2). */
+export const HOLD_REACHED = 'Time';
+
+/** Under the hold's time (8.2): what it is held against, `of 0:45`. */
+export const holdHint = (target: number): string => `of ${formatDuration(target)}`;
+
+/** A hold as its clock shows it at a moment (8.2). */
+export interface HoldReading {
+	/** m:ss held, in whole seconds, counting up from 0:00. */
+	time: string;
+	/** How far to the target, 0 to 1: full at it, and past it. */
+	progress: number;
+	/** The target is reached; the count goes on. */
+	reached: boolean;
+}
+
+/**
+ * The hold begun at `startedAt` (epoch ms), read at `now` against `target` seconds (8.2): the
+ * whole seconds held, never below 0:00, so the time reads the target as it is reached.
+ */
+export function holdReading(startedAt: number, target: number, now: number): HoldReading {
+	const held = Math.max(0, Math.floor((now - startedAt) / 1000));
+	return {
+		time: formatDuration(held),
+		progress: target > 0 ? Math.min(1, held / target) : 1,
+		reached: held >= target
+	};
+}
 
 // ---------------------------------------------------------------------------------------------
 // The target of a set, in words (the Next row, 6.3)

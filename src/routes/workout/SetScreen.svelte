@@ -15,16 +15,23 @@
     last time it is a button that opens the exercise's history; in W8 it is the one red line;
   - Done (Try again in W8), aria-busy while its handlers load, and the one link: 'Something went
     differently' (What happened?), or 'Not now' for an extra set.
+  A timed set's Done reads Start (v2/10f, 8.1). Held (`hold`, its start), the block is the hold
+  (HoldClock: the label line, the time counting up, the bar to the target), the name stays the
+  region's for assistive tech, and the filled button reads Stop, which logs the time held.
   Screen changes are instant: the view keys each screen, so a new set is a new subtree and nothing
-  slides (15.2). The only motion is Done's press, none with reduced motion.
+  slides (15.2). The only motion is Done's press, none with reduced motion, and a hold's bar.
 -->
 <script lang="ts">
+	import HoldClock from '#lib/ui/workout/HoldClock.svelte';
+	import { doneWord } from '#lib/ui/workout/set-screen-words.ts';
 	import type { SetScreen } from './set-screen.ts';
 
 	type Field = 'load' | 'amount';
 
 	interface Props {
 		screen: SetScreen;
+		/** A timed set held since `startedAt` (epoch ms): the hold is the block, and Done is Stop. */
+		hold?: { startedAt: number } | null;
 		/** Done waits for its handlers' chunk, tapped before it has loaded. */
 		busy?: boolean;
 		ondone: (event: MouseEvent) => void;
@@ -44,6 +51,7 @@
 
 	let {
 		screen,
+		hold = null,
 		busy = false,
 		ondone,
 		onmore,
@@ -67,6 +75,13 @@
 	const word = $derived(
 		numerals.m && !numerals.m.unit ? (numerals.m.value.startsWith('Hold') ? 'hold' : 'load') : null
 	);
+	/** The timed set held, and what it is held against. */
+	const holding = $derived(
+		hold && screen.hold ? { ...screen.hold, startedAt: hold.startedAt } : null
+	);
+	const doneText = $derived(
+		doneWord({ unsaved: screen.unsaved, timed: screen.hold !== null, holding: holding !== null })
+	);
 </script>
 
 <section
@@ -76,96 +91,100 @@
 	data-testid="set-logger"
 >
 	<div class="room" aria-hidden="true"></div>
-	<div class="block">
-		<h2 id="set-name" class="name" class:visually-hidden={!screen.first} data-testid="set-name">
-			{screen.name}
-		</h2>
-		<button
-			type="button"
-			id="set-label"
-			class="label"
-			aria-haspopup="dialog"
-			onclick={onexercise}
-			onpointerenter={onexerciseintent}
-			onpointerdown={onexerciseintent}
-			onfocus={onexerciseintent}
-			data-testid="exercise-line"
-			>{screen.line}<span class="visually-hidden">, options</span></button
-		>
-		{#if screen.state}<p class="state" data-testid="slot-state">{screen.state}</p>{/if}
-		<button
-			type="button"
-			class="dashes"
-			aria-haspopup="dialog"
-			onclick={ondashes}
-			data-testid="set-dashes"
-			>{#each screen.dashes as dash, i (i)}<span class="dash" data-state={dash}></span>{/each}<span
-				class="visually-hidden">{screen.dashesName}</span
-			></button
-		>
-		<svelte:element
-			this={editable ? 'button' : 'p'}
-			class="xl"
-			{...editable
-				? {
-						type: 'button',
-						'aria-haspopup': 'dialog',
-						onclick: (event: MouseEvent) => onnumeral(xlField, event)
-					}
-				: {}}
-			data-testid="set-xl"
-		>
-			<span class="numeral" class:blank={numerals.xl.dash} data-testid="set-xl-value"
-				>{numerals.xl.value}</span
+	{#if holding}
+		<h2 id="set-name" class="visually-hidden" data-testid="set-name">{screen.name}</h2>
+		<HoldClock line={holding.line} startedAt={holding.startedAt} target={holding.target} />
+	{:else}
+		<div class="block">
+			<h2 id="set-name" class="name" class:visually-hidden={!screen.first} data-testid="set-name">
+				{screen.name}
+			</h2>
+			<button
+				type="button"
+				id="set-label"
+				class="label"
+				aria-haspopup="dialog"
+				onclick={onexercise}
+				onpointerenter={onexerciseintent}
+				onpointerdown={onexerciseintent}
+				onfocus={onexerciseintent}
+				data-testid="exercise-line"
+				>{screen.line}<span class="visually-hidden">, options</span></button
 			>
-			{#if numerals.xl.unit}<span class="unit">{numerals.xl.unit}</span>{/if}
-		</svelte:element>
-		{#if numerals.m && word}
-			<p class="m word" data-word={word} data-testid="set-m">{numerals.m.value}</p>
-		{:else if numerals.m}
+			{#if screen.state}<p class="state" data-testid="slot-state">{screen.state}</p>{/if}
+			<button
+				type="button"
+				class="dashes"
+				aria-haspopup="dialog"
+				onclick={ondashes}
+				data-testid="set-dashes"
+				>{#each screen.dashes as dash, i (i)}<span class="dash" data-state={dash}
+					></span>{/each}<span class="visually-hidden">{screen.dashesName}</span></button
+			>
 			<svelte:element
-				this={editable && mField ? 'button' : 'p'}
-				class="m"
-				{...editable && mField
+				this={editable ? 'button' : 'p'}
+				class="xl"
+				{...editable
 					? {
 							type: 'button',
 							'aria-haspopup': 'dialog',
-							onclick: (event: MouseEvent) => onnumeral(mField, event)
+							onclick: (event: MouseEvent) => onnumeral(xlField, event)
 						}
 					: {}}
-				data-testid="set-m"
+				data-testid="set-xl"
 			>
-				<span class="numeral">{numerals.m.value}</span>
-				{#if numerals.m.unit}<span class="unit">{numerals.m.unit}</span>{/if}
-			</svelte:element>
-		{/if}
-		<!-- Every planned set's hint in one cell, the tallest keeping its height: only the set's own
-		     is seen, so a longer hint on a later set never moves what is above it. -->
-		<div class="hints">
-			{#each screen.hints.slice(1) as ghost, i (i)}
-				<p class="ghost" aria-hidden="true">{ghost}</p>
-			{/each}
-			{#if screen.unsaved}
-				<p class="hint error" role="alert" data-testid="not-saved">{screen.hint}</p>
-			{:else if screen.history}
-				<button
-					type="button"
-					class="hint"
-					aria-haspopup="dialog"
-					onclick={onhistory}
-					onpointerenter={onhistoryintent}
-					onpointerdown={onhistoryintent}
-					onfocus={onhistoryintent}
-					data-testid="set-hint">{screen.hint}</button
+				<span class="numeral" class:blank={numerals.xl.dash} data-testid="set-xl-value"
+					>{numerals.xl.value}</span
 				>
-			{:else}
-				<p class="hint" data-testid="set-hint">{screen.hint}</p>
+				{#if numerals.xl.unit}<span class="unit">{numerals.xl.unit}</span>{/if}
+			</svelte:element>
+			{#if numerals.m && word}
+				<p class="m word" data-word={word} data-testid="set-m">{numerals.m.value}</p>
+			{:else if numerals.m}
+				<svelte:element
+					this={editable && mField ? 'button' : 'p'}
+					class="m"
+					{...editable && mField
+						? {
+								type: 'button',
+								'aria-haspopup': 'dialog',
+								onclick: (event: MouseEvent) => onnumeral(mField, event)
+							}
+						: {}}
+					data-testid="set-m"
+				>
+					<span class="numeral">{numerals.m.value}</span>
+					{#if numerals.m.unit}<span class="unit">{numerals.m.unit}</span>{/if}
+				</svelte:element>
 			{/if}
+			<!-- Every planned set's hint in one cell, the tallest keeping its height: only the set's own
+		     is seen, so a longer hint on a later set never moves what is above it. -->
+			<div class="hints">
+				{#each screen.hints.slice(1) as ghost, i (i)}
+					<p class="ghost" aria-hidden="true">{ghost}</p>
+				{/each}
+				{#if screen.unsaved}
+					<p class="hint error" role="alert" data-testid="not-saved">{screen.hint}</p>
+				{:else if screen.history}
+					<button
+						type="button"
+						class="hint"
+						aria-haspopup="dialog"
+						onclick={onhistory}
+						onpointerenter={onhistoryintent}
+						onpointerdown={onhistoryintent}
+						onfocus={onhistoryintent}
+						data-testid="set-hint">{screen.hint}</button
+					>
+				{:else}
+					<p class="hint" data-testid="set-hint">{screen.hint}</p>
+				{/if}
+			</div>
 		</div>
-	</div>
+	{/if}
 	<div class="action">
 		<button type="button" class="done" aria-busy={busy} onclick={ondone} data-testid="complete-set"
-			>{screen.unsaved ? 'Try again' : 'Done'}</button
+			>{doneText}</button
 		>
 		<button
 			type="button"

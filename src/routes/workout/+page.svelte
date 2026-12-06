@@ -83,7 +83,8 @@
 	   column (11 "Workout" › Centre, v2/10e): centred across the window and down the room under the
 	   top line, 40 above its foot, its blocks padding themselves as on the phone. Taller than the
 	   room (a short window, large text), it starts under the top line and the page scrolls. Every
-	   other state keeps the readable column inside the body's gutters. */
+	   other state keeps the readable column inside the body's gutters. No positioned ancestor: the
+	   plan's notice is placed in the window. */
 	@media (width >= 64rem) {
 		:global {
 			main.workout[data-focus] {
@@ -110,6 +111,20 @@
 				flex: none;
 				max-width: none;
 				margin: auto 0;
+			}
+
+			/* 'Your plan changed' arrives after the set has painted: above the centred column it would
+			   move the set down by half its height. It sits out of the flow instead, under the × in the
+			   room left of the column (64rem wide at least: that room is 15rem or more). */
+			main.workout[data-focus] > .body[data-view] > .replanned {
+				position: absolute;
+				top: calc(var(--safe-top) + var(--space-10) + var(--touch-target) + var(--space-4));
+				left: max(var(--space-12), var(--safe-left));
+				width: min(
+					20rem,
+					calc((100% - var(--workout-focus)) / 2 - var(--space-12) - var(--space-6))
+				);
+				margin: 0;
 			}
 		}
 	}

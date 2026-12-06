@@ -511,6 +511,26 @@ export async function answerWeek(page: Page, week: WeekAnswers): Promise<void> {
 }
 
 /**
+ * Onboarding's review reads `lines` exactly (the v2/05 spec §4.11): these lines and no other, in
+ * this order, each by its key (test id `review-{key}`) and its accessible name, the lead word then
+ * the answer ("Week Six days, about an hour").
+ */
+export async function expectReview(
+	page: Page,
+	lines: readonly (readonly [key: string, name: string | RegExp])[]
+): Promise<void> {
+	const shown = page.getByTestId('section-editor').locator('[data-testid^="review-"]');
+	await expect(shown).toHaveCount(lines.length);
+	expect(
+		await shown.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))),
+		'the review’s lines, in order'
+	).toEqual(lines.map(([key]) => `review-${key}`));
+	for (const [key, name] of lines) {
+		await expect(page.getByTestId(`review-${key}`), key).toHaveAccessibleName(name);
+	}
+}
+
+/**
  * An Experience row's level (`experience-entry`): open the discipline's sheet from its row, pick
  * the level ("Novice", whatever its hint says), and close the sheet with Escape: it holds years
  * and sessions too, so a pick leaves it open.
