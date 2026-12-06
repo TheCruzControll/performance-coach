@@ -1414,8 +1414,9 @@ matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-prec
 worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
 `unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
 caches it on first use like any build file; offline that character draws in the metric-matched
-fallback. The four code points both files of a family cover (U+0304, U+0308, U+0329, U+2020) draw
-offline in the latin face of the same family instead. `pnpm budgets` fails when the rule matches
+fallback. The seven code points both files of a family cover (U+0131, U+0152, U+0153, U+0304,
+U+0308, U+0329, U+2020; `src/lib/ui/styles/fonts.css`) draw offline in the latin face of the same
+family instead. `pnpm budgets` fails when the rule matches
 no file the precache walk reaches (`latinExtFontProblem` in `scripts/lib/precache-scope.ts`), so a
 rename cannot quietly put the fonts back. On production at 504ee6b the precache was 289 files and
 1,097.8 KB decoded; without the two files CI's `pnpm budgets` measured **287 files and 1,064.5 KB**
