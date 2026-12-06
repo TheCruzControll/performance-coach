@@ -60,14 +60,6 @@ const WORKOUT_REF_TYPES = new Set(['workout', 'set', 'run', 'pain_report']);
 const HISTORY_LINK = /^\/progress\/workouts\/([^/?#]+)$/;
 
 /**
- * A pain report's source (the coaching memory's, and get_training_preferences' which reads the
- * same rows) carries the workout's row id until v2/20c (PR 827: `painReportsSince` joins
- * `workouts` and selects `workoutClientId`) is merged; that change is not repeated here. Remove
- * this once it is: a pain report must then pass like every other ref.
- */
-const FIXED_BY_PR_827 = (ref: SourceRef) => ref.type === 'pain_report';
-
-/**
  * The hybrid plan from MONDAY, and a log that gives every producer something to name: three
  * strength sessions of one lift, each heavier in volume than the last (a session-volume PR, which
  * no set holds), 28 daily classes (21 at RPE 5, then 7 at RPE 10), a weekly run that grows, and a
@@ -269,7 +261,6 @@ describe('the workouts a source or a link names', () => {
 				const hrefs = [
 					...links,
 					...refs.flatMap((ref) => {
-						if (FIXED_BY_PR_827(ref)) return [];
 						const action = sourceAction(ref);
 						// A set or a run with no workoutId has no link: nothing to open.
 						if (ref.type === 'workout' && action?.kind !== 'link')
