@@ -79,10 +79,13 @@ const valueOf = async (locator: Locator) => Number(await locator.getAttribute('d
  */
 async function gotoHow(page: Page, view = 'overview') {
 	const period = new URL(page.url()).searchParams.get('period');
-	await page.getByTestId('how-worked-out').click();
-	await expect(page).toHaveURL(
-		new RegExp(`/progress/${view}/how${period ? `\\?period=${period}` : ''}$`)
-	);
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address, so a page that names `?period=12w`
+	// still leads to the bare path.
+	const href = `/progress/${view}/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
 	await expect(page.getByTestId('how-title')).toBeVisible();
 	await page.waitForLoadState('networkidle');
 }
@@ -364,22 +367,23 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', last);
 	});
 
-	test('every view has its How it’s worked out page: a link with the period, a title of its own, one column at 393 and 320 px', async ({
-		page
-	}) => {
-		const views = [
-			['overview', 'Progress', '/progress', 'Progress'],
-			['strength', 'Strength', '/progress?view=strength', 'Strength'],
-			['running', 'Running', '/progress?view=running', 'Running'],
-			['muay-thai', 'Muay Thai', '/progress?view=muay-thai', 'Muay Thai'],
-			['load', 'Training load', '/progress?view=load', 'Training load'],
-			['consistency', 'Consistency', '/progress?view=consistency', 'Consistency'],
-			['recovery', 'Recovery', '/progress?view=recovery', 'Recovery']
-		] as const;
-		for (const [width, height] of [
-			[393, 659],
-			[320, 640]
-		] as const) {
+	// One test per width, so each stays well inside the 30 s timeout (the pair took 20.8 s on CI).
+	for (const [width, height] of [
+		[393, 659],
+		[320, 640]
+	] as const) {
+		test(`every view has its How it’s worked out page: a link with the period, a title of its own, one column at ${width} px`, async ({
+			page
+		}) => {
+			const views = [
+				['overview', 'Progress', '/progress', 'Progress'],
+				['strength', 'Strength', '/progress?view=strength', 'Strength'],
+				['running', 'Running', '/progress?view=running', 'Running'],
+				['muay-thai', 'Muay Thai', '/progress?view=muay-thai', 'Muay Thai'],
+				['load', 'Training load', '/progress?view=load', 'Training load'],
+				['consistency', 'Consistency', '/progress?view=consistency', 'Consistency'],
+				['recovery', 'Recovery', '/progress?view=recovery', 'Recovery']
+			] as const;
 			await page.setViewportSize({ width, height });
 			for (const [id, label, url, back] of views) {
 				await gotoHydrated(page, url);
@@ -410,8 +414,10 @@ test.describe('twelve weeks', () => {
 				await expect(page).toHaveURL(new RegExp(`${url.replace('?', '\\?')}$`));
 				await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', id);
 			}
-		}
-		// The period is kept, on the link and the way back.
+		});
+	}
+
+	test('the How page keeps the period on its link and on its way back', async ({ page }) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHydrated(page, '/progress?view=strength&period=4w');
 		await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
@@ -894,8 +900,16 @@ test.describe('twelve weeks', () => {
 			await expect(recent.first()).toBeVisible();
 			expect(await recent.count()).toBeLessThanOrEqual(4);
 			await expect(recent.first()).toContainText('Week of ');
-			// The lead keeps 8.2's spacing at its top whichever column is the taller: 40 from its
-			// subject to the sentence and on to the chart, 28 from the chart's ends to its last weeks.
+			// The list's column is the taller one (its last row is the How link, below the lead's last
+			// week), so the lead's grid is stretched to it: the gaps below only prove the lead's
+			// `align-content: start` while that holds. Say so, so a shorter list cannot make them pass
+			// without testing it (the recovery test below guards the same rule from the other side).
+			const last = await boxOf(recent.last());
+			expect(how.y + how.height, 'the list’s column is the taller').toBeGreaterThan(
+				last.y + last.height
+			);
+			// The lead keeps 8.2's spacing at its top all the same: 40 from its subject to the
+			// sentence and on to the chart, 28 from the chart's ends to its last weeks.
 			await expect(lead.getByTestId('progress-window')).toHaveCount(0);
 			await expectGaps(lead, [
 				['subject to sentence', SUBJECT, SENTENCE, 40],

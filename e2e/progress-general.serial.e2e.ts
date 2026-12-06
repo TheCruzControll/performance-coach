@@ -109,10 +109,12 @@ async function open(details: Locator) {
 async function gotoHow(page: Page) {
 	const { searchParams } = new URL(page.url());
 	const [view, period] = [searchParams.get('view'), searchParams.get('period')];
-	await page.getByTestId('how-worked-out').click();
-	await expect(page).toHaveURL(
-		new RegExp(`/progress/${view}/how${period ? `\\?period=${period}` : ''}$`)
-	);
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/${view}/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the view and period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
 	await expect(page.getByTestId('how-title')).toBeVisible();
 	await page.waitForLoadState('networkidle');
 }
@@ -505,8 +507,11 @@ test.describe('twelve weeks', () => {
 			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=consistency&period=4w$/);
 			await expectAdherence(page, seeded, 4, false);
-			// The period links on a view's How page keep its path.
+			// Its How page at 4 weeks has the adherence rate and each week's rate in the markup, then
+			// the period links on it keep its path.
 			await gotoHow(page);
+			await expect(page).toHaveURL(/\/progress\/consistency\/how\?period=4w$/);
+			await expectAdherenceHow(page, seeded, 4);
 			await tapPeriod(page, 'Last 12 weeks');
 			await expect(page).toHaveURL(/\/progress\/consistency\/how\?period=12w$/);
 			await expectAdherenceHow(page, seeded, 12);

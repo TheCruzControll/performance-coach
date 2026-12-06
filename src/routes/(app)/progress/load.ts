@@ -182,12 +182,19 @@ export async function loadProgress(
 		}
 		const o = await overview(executor, ownerId, { period, today });
 		// After the overview, on the same handle; a failed read is recorded and the home shows its
-		// Reviews row without an answer.
-		const review = await prompt(ownerId, today, { db: executor }).catch(async (error: unknown) => {
-			const context = { load: 'progressReviewPrompt' };
-			await record({ error, kind: 'load', status: 500, ...origin, context }, { db: errorsDb });
-			return null;
-		});
+		// Reviews row without an answer. The home's How page (v2/15a) draws no Reviews row, so its
+		// read is left out there: no query, and no error recorded for a part the page does not show.
+		const review =
+			load === 'progressDetail'
+				? null
+				: await prompt(ownerId, today, { db: executor }).catch(async (error: unknown) => {
+						const context = { load: 'progressReviewPrompt' };
+						await record(
+							{ error, kind: 'load', status: 500, ...origin, context },
+							{ db: errorsDb }
+						);
+						return null;
+					});
 		// The Body weight row is not read here: the weight read (getWeightView) is not added to the
 		// home's queries (known issues, v2/14: the Body weight row), so the row is left out.
 		return {

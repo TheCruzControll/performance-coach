@@ -368,7 +368,8 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 		),
 		/**
 		 * A view's How it's worked out (v2/15a): the home's, the heaviest, read as the detail route
-		 * reads it, sending its How alone; its page data is gated with the rest.
+		 * reads it (the overview, and no review-prompt read, which How does not draw), sending its
+		 * How alone; its page data is gated with the rest.
 		 */
 		[
 			'/progress/overview/how, all',

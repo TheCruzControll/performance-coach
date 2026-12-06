@@ -101,6 +101,22 @@ describe('loadProgress', () => {
 		});
 	});
 
+	it('does not read the review prompt for the home’s How page, which draws no Reviews row (v2/15a)', async () => {
+		homeData.mockClear();
+		const prompt = vi.fn(async () => review);
+		const record = vi.fn(async () => null);
+		const data = await loadProgress(
+			'owner-1',
+			{ ...request, load: 'progressDetail', detail: 'how' },
+			NOW,
+			{ db, overview: async () => overview('4w'), today, prompt, record }
+		);
+		expect(prompt).not.toHaveBeenCalled();
+		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review: null });
+		expect(data).toMatchObject({ failed: false, view: 'overview', home: HOME });
+		expect(record).not.toHaveBeenCalled();
+	});
+
 	it('records a failed prompt read and composes the home without the review', async () => {
 		homeData.mockClear();
 		const error = new Error('lock timeout');

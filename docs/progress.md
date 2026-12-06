@@ -170,8 +170,10 @@ and updates milestones.md.
   offline as on `/progress`. `/progress` and its layout send each screen's summary (`summaryOf`):
   no How in their page data. `FigureRows` gains `compact`, `valueWidth`, `changeWidth`, `strong` and
   `valueTone`, and `PeriodLine` takes any back link, its own `keep`, or no period, for the pages
-  after this one. No schema change, no metric changes. The e2e run, the explain gate for
-  `/progress/overview/how` and the budgets are CI's to prove.
+  after this one. No schema change, no metric changes. CI measured it (docs/performance.md):
+  `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
+  and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
+  explain gate. The review's fix round leaves the review-prompt read out of the detail load.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

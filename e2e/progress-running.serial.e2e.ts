@@ -86,10 +86,12 @@ const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${
  */
 async function gotoHow(page: Page) {
 	const period = new URL(page.url()).searchParams.get('period');
-	await page.getByTestId('how-worked-out').click();
-	await expect(page).toHaveURL(
-		new RegExp(`/progress/running/how${period ? `\\?period=${period}` : ''}$`)
-	);
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/running/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
 	await expect(page.getByTestId('how-title')).toBeVisible();
 	await page.waitForLoadState('networkidle');
 }
