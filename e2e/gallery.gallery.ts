@@ -35,12 +35,13 @@ import {
 	type GalleryTheme,
 	type ShotRecord
 } from '../scripts/gallery-index';
+import { addDays } from '../src/lib/domain/calendar';
 import { ANALYTICS_TZ, seedAnalytics } from './analytics-support';
 import { COACH_TZ, openThread, postTurn, resetCoach, seedCoach } from './coach-support';
 import { isDesktopPage } from './desktop';
 import { PROGRAM_TZ, seedProgram } from './program-support';
 import { resetReviews, seedReview } from './review-support';
-import { gotoHydrated, query, resetTrainingProfile, signedOut } from './support';
+import { gotoHydrated, profileAction, query, resetTrainingProfile, signedOut } from './support';
 import { startFromKit } from './workout-start-support';
 import { enterNumbers } from './workout-support';
 
@@ -229,6 +230,16 @@ const GROUPS: Group[] = [
 			] as const) {
 				await shot('progress', state, () => visit(page, to, 'Progress'));
 			}
+			// Body weight: twenty weigh-ins, every other day, drifting down (v2/18c).
+			await shot('progress', 'weight', async () => {
+				for (let i = 0; i < 20; i++)
+					await profileAction(request, '/progress?/logWeight', {
+						value: Math.round((82 - i * 0.1) * 10) / 10,
+						unit: 'kg',
+						measuredOn: addDays(seeded.today, (i - 19) * 2)
+					});
+				await visit(page, '/progress?view=weight', 'Progress');
+			});
 			await shot('progress', 'exercise', async () => {
 				const squat = seeded.exercises.back_squat;
 				if (!squat) throw new Error('twelve-weeks logged no back squat');

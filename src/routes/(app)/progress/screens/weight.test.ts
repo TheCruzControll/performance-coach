@@ -19,8 +19,8 @@ import { addDays, type IsoDate } from '#lib/domain/calendar.ts';
 import type { NutritionPhase } from '#lib/domain/profile/catalog.ts';
 import type { WeightUnit } from '#lib/domain/units.ts';
 import type { WeightView } from '#lib/server/services/weight/read.ts';
+import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableRow } from '#lib/ui/charts/table.ts';
-import type { GuidedLineData } from '../screen.ts';
 import { weightHref, weightScreen, weightSlots, slotPoints } from './weight.ts';
 
 const NBSP = ' ';
@@ -104,7 +104,7 @@ const F = { startOn: day(-21), startWeight: 79, targetOn: day(70), targetWeight:
 const G = { startOn: day(-40), startWeight: 82, targetOn: day(20), targetWeight: 80 };
 
 const chartOf = (view: WeightView) => weightScreen(view).chart;
-const lineOf = (view: WeightView) => chartOf(view)!.data as GuidedLineData;
+const lineOf = (view: WeightView) => chartOf(view)!.data as LineChartData;
 const trendPoints = (view: WeightView) =>
 	lineOf(view).series[0]!.points.map((p) => (p ? p.value : null));
 
@@ -572,6 +572,15 @@ describe('a stale weight (D)', () => {
 		expect(stale.chart!.from).toBe(`${kg('80.0')} in October`);
 	});
 
+	it('reads the domain’s own rule: a stale trend has the status stale, with no verdict to say', () => {
+		const goal = { startOn: day(-40), startWeight: 82, targetOn: day(70), targetWeight: 78 };
+		const held = viewOf({ weighIns: D, goal });
+		expect(held.goal?.status.verdict).toBe('stale');
+		// A fresh trend on the same goal is judged, and says its pace needed in How.
+		const fresh = viewOf({ weighIns: daily(-30, -1), goal });
+		expect(fresh.goal?.status.verdict).toMatch(/^(on_track|ahead|behind)$/);
+	});
+
 	it('judges nothing in How: no pace needed, and no milestone ahead is judged on the old trend', () => {
 		const goal = {
 			startOn: day(-40),
@@ -597,6 +606,37 @@ describe('a stale weight (D)', () => {
 		expect(notes(stale).slice(1)).toEqual(['Not judged yet', 'Not judged yet']);
 		// The goal itself, which is no verdict, stays.
 		expect(stale.how.figures.map((f) => f.testid)).toContain('figure-weight-goal');
+	});
+});
+
+describe('a stale weight and the milestones whose days fell in the gap', () => {
+	// D's last weigh-in is day(-10): the trend is read for a week after it (to day(-3)), and held after.
+	const goal = {
+		startOn: day(-40),
+		startWeight: 82,
+		targetOn: day(70),
+		targetWeight: 78,
+		milestones: [
+			{ day: day(-20), weight: 81 },
+			{ day: day(-5), weight: 80 },
+			{ day: day(-3), weight: 80 },
+			{ day: day(-2), weight: 80 },
+			{ day: day(10), weight: 79 }
+		]
+	};
+	const notes = weightScreen(viewOf({ weighIns: D, goal })).how.figures.filter(
+		(f) => f.testid === 'weight-milestone'
+	);
+
+	it('judges a milestone whose day the trend was read for, and none that fell more than a week after the last weigh-in', () => {
+		expect(notes.map((f) => [f.name, f.notes![0]!.text])).toEqual([
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			// The 7th day after the last weigh-in is still read; the 8th is held.
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			[expect.stringContaining('Milestone,'), 'Not judged yet'],
+			[expect.stringContaining('Milestone,'), 'Not judged yet']
+		]);
 	});
 });
 
@@ -786,6 +826,9 @@ describe('the chart with too little to draw', () => {
 		expect(screen.stage).toBe('history');
 		expect(screen.chart).toBeNull();
 		expect(screen.statement).toBe('You haven’t weighed in since 10 November');
+		// The table twin is the chart's numbers: with no chart there is no table (one point is one row
+		// of "See the numbers" beside a screen that draws nothing).
+		expect(screen.how.twins).toEqual([]);
 	});
 
 	it('says the weight itself with one point and no goal', () => {

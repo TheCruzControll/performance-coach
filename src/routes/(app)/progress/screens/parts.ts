@@ -74,7 +74,7 @@ export const trainedBefore = (window: PeriodWindow, first: IsoDate | null | unde
  * period's); or nothing yet. Null with history.
  */
 export function viewState(
-	view: Exclude<ProgressView, 'overview'>,
+	view: Exclude<ProgressView, 'overview' | 'weight'>,
 	stage: ProgressScreen['stage'],
 	window: PeriodWindow,
 	first: IsoDate | null | undefined,

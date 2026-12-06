@@ -13,6 +13,7 @@ Run any spec with `.claude/skills/verify-coach/scripts/verify run e2e/<spec>`.
 | Build and change a program | [program.md](program.md) | `e2e/program-journey.serial.e2e.ts`, `e2e/train-findings.serial.e2e.ts` |
 | Ask the coach and accept a proposal | [coach.md](coach.md) | `e2e/coach-journey.serial.e2e.ts` |
 | Weekly review and next week | [weekly-review.md](weekly-review.md) | `e2e/journey-weekly-review.serial.e2e.ts` |
+| Read my body weight on Progress | [body-weight.md](body-weight.md) | `e2e/progress-weight.serial.e2e.ts` |
 
 Mapped by a spec but with no file here yet: runs and Muay Thai classes
 (`e2e/journey-run-muay-thai.serial.e2e.ts`) and the cycle review

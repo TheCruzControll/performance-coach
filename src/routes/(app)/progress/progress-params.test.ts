@@ -42,7 +42,7 @@ describe('progressParams', () => {
 		expect(params('period=4w&period=52w')).toEqual({ view: 'overview', period: '4w' });
 	});
 
-	it('names the four views General became, each by its own id (v2/14f)', () => {
+	it('names the four views General became, each by its own id (v2/14f), and Body weight (v2/18c)', () => {
 		expect(PROGRESS_VIEWS).toEqual([
 			'overview',
 			'strength',
@@ -50,7 +50,8 @@ describe('progressParams', () => {
 			'muay-thai',
 			'load',
 			'consistency',
-			'recovery'
+			'recovery',
+			'weight'
 		]);
 		expect(VIEW_LABEL).toEqual({
 			overview: 'Overview',
@@ -59,7 +60,8 @@ describe('progressParams', () => {
 			'muay-thai': 'Muay Thai',
 			load: 'Training load',
 			consistency: 'Consistency',
-			recovery: 'Recovery'
+			recovery: 'Recovery',
+			weight: 'Body weight'
 		});
 	});
 
@@ -71,7 +73,6 @@ describe('progressParams', () => {
 
 	it.each([
 		['another case of the old id', 'view=General'],
-		['a view not built yet (the coach’s weight link, v2/18)', 'view=weight'],
 		['an inherited key of the alias table', 'view=hasOwnProperty'],
 		['an alias that is no id', 'view=muay_thai']
 	])('refuses %s and gives the overview', (_name, query) => {
@@ -162,6 +163,7 @@ describe('progressTitle', () => {
 		expect(progressTitle('overview')).toBe('Progress');
 		expect(progressTitle('strength')).toBe('Strength · Progress');
 		expect(progressTitle('load')).toBe('Training load · Progress');
+		expect(progressTitle('weight')).toBe('Body weight · Progress');
 		const titles = PROGRESS_VIEWS.map(progressTitle);
 		expect(new Set(titles).size, 'one title each').toBe(PROGRESS_VIEWS.length);
 	});

@@ -953,7 +953,7 @@ export const VIEW_STATE = {
 		firstWeek: 'Your first week of recovery notes is under way',
 		none: 'No recovery notes'
 	}
-} as const satisfies Readonly<Record<Exclude<ProgressView, 'overview'>, ViewStateWords>>;
+} as const satisfies Readonly<Record<Exclude<ProgressView, 'overview' | 'weight'>, ViewStateWords>>;
 
 /** S3 on a view, said of itself: 'No runs in the last 12 weeks'. */
 export const viewEmptyPeriod = (none: string, period: Period) =>
