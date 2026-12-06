@@ -217,7 +217,12 @@ and updates milestones.md.
   cost of `calendar.ts` in `docs/performance.md`. Fix (`v2/16e`) and the last-times sheet
   (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
   `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
-  `expectDetail` changed; the e2e run, the budgets and the integration test are CI's to prove.
+  `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
+  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
+  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
+  values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
+  detail is checked at 320 and 393 px and, with axe, at a desk.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

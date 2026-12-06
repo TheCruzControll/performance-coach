@@ -95,6 +95,23 @@ describe('PastRows', () => {
 		expect(text(button)).toBe('Back squat 4 × 5 102.5 kg , last times');
 	});
 
+	it('separates two values in the text a reader gets, so they do not run together', () => {
+		// Tags removed, nothing put in their place: what textContent and the accessible name join.
+		const joined = (html: string) =>
+			bare(html)
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ')
+				.trim();
+		const button = rows({
+			props: { rows: [exercise], columns: 'exercise', onselect: () => {} }
+		});
+		expect(joined(button)).toBe('Back squat 4 × 5 102.5 kg , last times');
+		const segment: PastRow = { key: 's', name: 'Warm-up', cols: ['1 km', '6:00 per km'] };
+		expect(joined(rows({ props: { rows: [segment], columns: 'segment' } }))).toBe(
+			'Warm-up 1 km 6:00 per km'
+		);
+	});
+
 	it('keeps a link a link when the list handles a pick', () => {
 		const html = rows({ props: { rows: [link], onselect: () => {} } });
 		expect(html).toContain('<a ');

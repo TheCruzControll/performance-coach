@@ -325,15 +325,15 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await expect(shown.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+ · 50 min$/);
 		await expect(
 			shown.getByTestId('workout-exercises').getByTestId('exercise-history-open')
-		).toHaveText([/^Back squat\s*2 × 5–8\s*100 kg/, /^Romanian deadlift\s*1 × 8\s*80 kg/]);
+		).toHaveText([/^\s*Back squat\s*2 × 5–8\s*100 kg/, /^\s*Romanian deadlift\s*1 × 8\s*80 kg/]);
 		await expect(shown.getByTestId('workout-sentence')).toHaveText(
 			'Three working sets, off the plan. You said it felt like 8 of 10.'
 		);
 		// How it went: one row each, a note of the owner's own.
 		await expect(shown.getByTestId('happened-swap')).toHaveText(
-			/^Swapped\s*Romanian deadlift for leg press$/
+			/^\s*Swapped\s*Romanian deadlift for leg press\s*$/
 		);
-		await expect(shown.getByTestId('happened-pain')).toHaveText(/^Pain\s*Knee, mild$/);
+		await expect(shown.getByTestId('happened-pain')).toHaveText(/^\s*Pain\s*Knee, mild\s*$/);
 		await expect(shown.getByTestId('happened-record')).toHaveCount(0);
 		await expect(shown.getByTestId('happened-plan')).toHaveCount(0);
 		await expect(shown.getByTestId('workout-notes')).toContainText('Your note');
@@ -381,12 +381,36 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await auditThemes(page, `${HISTORY}/${strength.workoutId}`, () => openNumbers(page));
 	});
 
+	test('a strength workout does not scroll sideways at 320 and 393 px, Every set and number closed or open', async ({
+		page
+	}) => {
+		for (const size of [
+			{ width: 320, height: 640 },
+			{ width: 393, height: 659 }
+		]) {
+			await page.setViewportSize(size);
+			await gotoHydrated(page, `${HISTORY}/${strength.workoutId}`);
+			// The swap's sentence ("Romanian deadlift for leg press") is the longest value at the row's end.
+			await expect(detail(page).getByTestId('happened-swap')).toBeVisible();
+			await expectNoSideScroll(page);
+			for (const testId of ['happened-swap', 'happened-pain']) {
+				const value = (await detail(page).getByTestId(testId).locator('.value').boundingBox())!;
+				expect(
+					value.x + value.width,
+					`${testId} ends inside a ${size.width} px window`
+				).toBeLessThanOrEqual(size.width);
+			}
+			await openNumbers(page);
+			await expectNoSideScroll(page);
+		}
+	});
+
 	test('a run shows its segments with pace, and a Muay Thai class its rows', async ({ page }) => {
 		await gotoHydrated(page, `${HISTORY}/${run.workoutId}`);
 		await expect(detail(page).getByTestId('workout-when')).toContainText('1.4 km in 8 min');
 		await expect(detail(page).getByTestId('workout-segment')).toHaveText([
-			/^Warm-up\s*1 km\s*6:00 per km\s*$/,
-			/^Interval\s*0\.4 km\s*4:00 per km\s*$/
+			/^\s*Warm-up\s*1 km\s*6:00 per km\s*$/,
+			/^\s*Interval\s*0\.4 km\s*4:00 per km\s*$/
 		]);
 		await expect(detail(page).getByTestId('workout-sentence')).toHaveText(
 			'Heart rate averaged 150 and you said it felt like 8 of 10.'
@@ -438,6 +462,7 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 	test('a class and a run pass axe, with Every number closed and open, in both themes', async ({
 		page
 	}) => {
+		await gotoHydrated(page, HISTORY); // localStorage is read on an app page, not on about:blank
 		for (const workoutId of [run.workoutId, thai.workoutId]) {
 			await auditThemes(page, `${HISTORY}/${workoutId}`);
 			await auditThemes(page, `${HISTORY}/${workoutId}`, () => openNumbers(page));
@@ -534,10 +559,20 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			await page.goBack();
 			await expect(page).toHaveURL(`${HISTORY}/${strength.workoutId}`);
 			await expect(first).toHaveAttribute('aria-current', 'page');
-			await expect(detail(page).getByTestId('workout-exercise').first()).toBeVisible();
+			await expect(detail(page).getByTestId('exercise-history-open').first()).toBeVisible();
 			await page.goForward();
 			await expect(rowFor(page, run.workoutId)).toHaveAttribute('aria-current', 'page');
 			await expect(detail(page).getByTestId('workout-segment')).toHaveCount(2);
+		});
+
+		test('a strength workout, a run and a class pass axe beside the list, Every number closed and open', async ({
+			page
+		}) => {
+			await gotoHydrated(page, HISTORY); // localStorage is read on an app page, not on about:blank
+			for (const workoutId of [strength.workoutId, run.workoutId, thai.workoutId]) {
+				await auditThemes(page, `${HISTORY}/${workoutId}`);
+				await auditThemes(page, `${HISTORY}/${workoutId}`, () => openNumbers(page));
+			}
 		});
 
 		test('neither column scrolls sideways from 1024 to 1920 px, nothing picked or a workout open', async ({

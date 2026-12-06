@@ -531,6 +531,11 @@ export async function expectDetail(
 	const detail = page.getByTestId('workout-detail');
 	await expect(detail).toBeVisible();
 	await expect(detail.locator('h2#workout-title')).toHaveText(title);
+	// What the owner sees first: the day, and the exercise as a row with its sets and heaviest load.
+	await expect(detail.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+/);
+	const row = detail.getByTestId('exercise-history-open').filter({ hasText: exercise });
+	await expect(row).toContainText(`${sets.length} × `);
+	await expect(row).toContainText(kgWords(Math.max(...sets.map((set) => set.kg))));
 	// Every set and number: the technical figures, one tap away.
 	const numbers = detail.getByTestId('workout-numbers');
 	if ((await numbers.getAttribute('open')) === null) await numbers.locator('summary').click();

@@ -72,7 +72,7 @@
 				rows={detail.exercises}
 				columns="exercise"
 				onselect={openHistory}
-				onintent={loadSheet}
+				onintent={() => void loadSheet().catch(() => {})}
 				data-testid="workout-exercises"
 			/>
 		</div>

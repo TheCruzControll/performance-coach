@@ -321,10 +321,10 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		const detail = page.getByTestId('workout-detail');
 		const segments = detail.getByTestId('workout-segment');
 		await expect(segments).toHaveCount(14);
-		await expect(segments.nth(0)).toHaveText(/^Warm-up\s*1\.8 km\s*5:33 per km\s*$/);
-		await expect(segments.nth(1)).toHaveText(/^Interval\s*0\.4 km\s*3:45 per km\s*$/);
-		await expect(segments.nth(2)).toHaveText(/^Recovery\s*0\.2 km\s*7:30 per km\s*$/);
-		await expect(segments.nth(13)).toHaveText(/^Cool-down\s*1\.6 km\s*6:15 per km\s*$/);
+		await expect(segments.nth(0)).toHaveText(/^\s*Warm-up\s*1\.8 km\s*5:33 per km\s*$/);
+		await expect(segments.nth(1)).toHaveText(/^\s*Interval\s*0\.4 km\s*3:45 per km\s*$/);
+		await expect(segments.nth(2)).toHaveText(/^\s*Recovery\s*0\.2 km\s*7:30 per km\s*$/);
+		await expect(segments.nth(13)).toHaveText(/^\s*Cool-down\s*1\.6 km\s*6:15 per km\s*$/);
 		await expect(detail.getByTestId('workout-when')).toContainText('7 km in');
 		// Every number, one tap away: each segment's time and heart rate too.
 		await detail.getByTestId('workout-numbers').locator('summary').click();

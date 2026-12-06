@@ -1292,14 +1292,17 @@ into the route for `past-days.ts`; the precache was **288 files and 1,094.2 KB**
 
 v2/16c draws the detail as rows. The route's page loses `Section`, `Stat` and `Surface`, the two
 detail components (`RunDetail`, `OtherDetail`) and the old detail's dot, pills and stat grid, and
-gains the disclosure's and the rows' rules (`PastRows` was in v2/16b): expected a little under
-59.0 KB of JavaScript and no more than 10 KB of CSS (9.8 KB before). This row's own figures are
-CI's `pnpm budgets` on its head, not measured here (no build on the builder's machine). The
-precache is expected to move by nothing: History's route is neither in `OFFLINE_PAGES` nor
-`TAB_PAGES` (`scripts/lib/precache-scope.ts`), and the row changes no module a precached page
-imports (`ExerciseHistorySheet` and `probe.ts` are v2/16d's and v2/16b's). The one way it can move
-is the bundler's chunking: `Section`, `Stat` and `Surface` stay in `src/lib/ui` for other pages,
-so a shared chunk can only stay or merge, which would shrink the precache, never grow it.
+gains the disclosure's and the rows' rules (`PastRows` was in v2/16b). CI's `pnpm budgets` on its
+head (run 47650367502, before the review's fixes) measured the route at **57.2 KB** of initial
+JavaScript against main's 59.0 KB (limit 62 KB), and **12.3 KB** of route CSS against main's
+9.3 KB (limit 14.5 KB): +3.0 KB, from the disclosure's, the detail's grid areas' and the
+rows' rules, which leaves **2.2 KB** under the limit for v2/16e's Fix button and sheet. The
+precache is **289 files and 1,099.2 KB** (461.0 KB gzip) against main's 289 files and 1,099.3 KB:
+it did not move, since History's route is neither in `OFFLINE_PAGES` nor `TAB_PAGES`
+(`scripts/lib/precache-scope.ts`) and the row changes no module a precached page imports
+(`ExerciseHistorySheet` stays a dynamic import). `db:explain` on `/progress/workouts/[id]` (the
+latest strength workout): 11.4 ms median, 13.7 ms p95, 19 statements, page data 3.4 KB gzip
+(9.2 KB raw), well under the 32 KB limit.
 
 ## Budgets (enforced)
 
