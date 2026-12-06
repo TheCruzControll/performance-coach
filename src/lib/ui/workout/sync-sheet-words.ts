@@ -7,7 +7,7 @@
 import { dependantsOf } from '#lib/client/workout/outbox-rules.ts';
 import type { OutboxEntry, OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 import type { ChangeRow, SetValues } from '#lib/domain/workout/describe.ts';
-import type { DiscardOffer } from '../../../routes/workout/fix/workout.ts';
+import type { DiscardOffer } from '#lib/domain/workout/discard.ts';
 
 export type SheetKind = 'signed-out' | 'passkey' | 'attention' | 'kept' | 'saved';
 
@@ -65,6 +65,15 @@ export function attentionNote(entries: readonly OutboxEntry[], shownSeq: number)
 		parts.push(held === 1 ? `1 waits ${until}.` : `${held} wait ${until}.`);
 	}
 	return parts.length > 0 ? parts.join(' ') : null;
+}
+
+/**
+ * How many changes the question names. An abandon is one change to the owner (a stuck start)
+ * whatever number it removes with it: `offer.n` there counts the changes logged in the workout,
+ * which its words say. A held end is never asked about.
+ */
+export function discardCount(offer: DiscardOffer): number {
+	return offer.kind === 'discard' ? offer.n : 1;
 }
 
 export function confirmTitle(n: number): string {

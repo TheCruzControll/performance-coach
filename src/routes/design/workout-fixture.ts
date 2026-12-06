@@ -18,7 +18,14 @@ import { createMutation, type Mutation } from '#lib/domain/workout/mutations.ts'
 import { applyLocal, replay, viewOf } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { plannedVsLogged } from '#lib/domain/workout/selectors.ts';
-import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
+import {
+	discard,
+	queued,
+	replaceInPlace,
+	tryAgain,
+	type OutboxEntry,
+	type OutboxStatus
+} from '#lib/client/workout/outbox-rules.ts';
 import {
 	dashesName,
 	findWeightHint,
@@ -28,6 +35,7 @@ import {
 } from '#lib/ui/workout/set-screen-words.ts';
 import { setRows, type SetRowWords } from '#lib/ui/workout/set-words.ts';
 import type { SetScreen } from '../workout/set-screen.ts';
+import type { SyncSheetStore } from '../workout/sync-store.ts';
 import type { ExerciseItem, SetsRow } from '../workout/sheet-rows.ts';
 
 /** Every set row state, in the order a session meets them. */
@@ -464,4 +472,125 @@ export function exercisesView(): WorkoutView {
 	const view = upNextView({ logged: [1, 1, 2], at: 2 });
 	const stopwatch = { startedAt: 0, accumulatedMs: 760_000, runningSince: null };
 	return { ...view, device: { ...view.device, stopwatch } };
+}
+
+// ---- The sync sheet (v2/12c) ----------------------------------------------------------------
+
+export type SyncSpecimenKind = 'attention' | 'kept' | 'signed-out' | 'passkey';
+
+export interface SyncSpecimen {
+	/** In memory: the sheet's own pure rules (outbox-rules.ts) answer Fix, Discard and Try again. */
+	store: SyncSheetStore;
+	/** The names the sheet's words use; null for the signed-out sheet, which shows none. */
+	view: WorkoutView | null;
+	/** The status the engine would show for what the store holds now. */
+	status(): OutboxStatus;
+}
+
+const SYNC_AT = '2026-11-06T18:00:00.000Z';
+
+/** The kit's first exercise, whose sets the specimens log. */
+const syncSet = (setIndex: number, over: Partial<LoggedSet> = {}) =>
+	createMutation('set.log', {
+		workoutId: WORKOUT,
+		at: SYNC_AT,
+		payload: {
+			...set({ reps: 5, weight: 100, ...over }),
+			position: 1,
+			plannedLineage: null,
+			setIndex,
+			exerciseId: UP_NEXT_KIT.exercises[0]!.exercise.id
+		}
+	});
+
+/** The workout with these sets logged, as the strength view projects it: the sheet's names. */
+function syncView(logs: readonly Mutation[]): WorkoutView {
+	const start = createMutation('workout.start', {
+		workoutId: WORKOUT,
+		entityId: WORKOUT,
+		at: SYNC_AT,
+		payload: { kind: 'strength', ...SESSION }
+	});
+	const state = replay(strengthTable, {
+		workoutId: WORKOUT,
+		kit: UP_NEXT_KIT,
+		canonical: null,
+		pending: [start, ...logs]
+	});
+	return viewOf(
+		strengthTable,
+		applyLocal(strengthTable, state, { type: 'goTo', workoutId: WORKOUT, position: 1 })
+	)!;
+}
+
+/** What the engine's status says of these entries (outbox-rules' order, less the network). */
+function statusOf(entries: readonly OutboxEntry[]): OutboxStatus {
+	const parked = entries.filter((e) => e.parked).length;
+	if (parked > 0) return { state: 'attention', count: parked };
+	if (entries.length === 0) return { state: 'synced' };
+	return { state: 'offline', pending: entries.length };
+}
+
+/**
+ * One kind of the sync sheet's fixtures, each a fresh outbox so Discard and Fix can be tried again:
+ * - attention: a set the server refused (1,001 kg) and one waiting behind nothing;
+ * - kept: offline, four changes (two sets, an effort edit of the first, a third set);
+ * - signed-out: two changes kept, shown nowhere;
+ * - passkey: a recovery session, nothing parked.
+ */
+export function syncSpecimen(kind: SyncSpecimenKind): SyncSpecimen {
+	const first = syncSet(1, kind === 'attention' ? { weight: 1001 } : {});
+	const second = syncSet(2);
+	const third = syncSet(3);
+	const edit = createMutation('set.edit', {
+		workoutId: WORKOUT,
+		entityId: first.entityId,
+		at: SYNC_AT,
+		payload: set({ reps: 5, weight: 100, rpe: 8 })
+	});
+	const refused: OutboxEntry = {
+		...queued(1, first),
+		parked: {
+			reason: 'refused',
+			errors: { 'payload.weight': 'Up to 1000 kg' },
+			message: 'The server refused this change.'
+		}
+	};
+	let entries: OutboxEntry[] =
+		kind === 'attention'
+			? [refused, queued(2, second)]
+			: kind === 'kept'
+				? [queued(1, first), queued(2, second), queued(3, edit), queued(4, third)]
+				: kind === 'signed-out'
+					? [queued(1, first), queued(2, second)]
+					: [];
+	const listeners = new Set<(change: { type: 'saved'; workoutId: string }) => void>();
+	const change = async (next: OutboxEntry[]) => {
+		entries = next;
+		for (const listener of listeners) listener({ type: 'saved', workoutId: WORKOUT });
+	};
+	const store: SyncSheetStore = {
+		outbox: async () => entries,
+		heldEnds: async () => new Set(),
+		onChange: (listener) => {
+			listeners.add(listener);
+			return () => void listeners.delete(listener);
+		},
+		fix: (seq, envelope) => change(replaceInPlace(entries, seq, envelope)),
+		discard: (seq) => change(discard(entries, seq)),
+		tryAgain: (seq) => change(tryAgain(entries, seq)),
+		dispatch: () => {
+			throw new Error('The specimen sends nothing.');
+		}
+	};
+	return {
+		store,
+		view: kind === 'signed-out' ? null : syncView([first, second, third]),
+		status: () =>
+			kind === 'signed-out'
+				? { state: 'signed-out', waiting: entries.length }
+				: kind === 'passkey'
+					? { state: 'passkey', waiting: entries.length }
+					: statusOf(entries)
+	};
 }

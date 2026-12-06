@@ -257,8 +257,10 @@ test.describe('logging a run', () => {
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
 		const issue = page.getByTestId('sync-sheet').getByTestId('sync-issue');
-		await expect(issue).toContainText('Run segment 1');
-		await expect(issue).toContainText('Time: Up to a day');
+		// The change and why are the dialog's sentence (v2/12c).
+		await expect(page.getByTestId('sync-sheet')).toHaveAccessibleDescription(
+			/^Run segment 1\. .*Time: Up to a day/
+		);
 		await issue.getByTestId('fix-change').click();
 
 		const fix = page.getByTestId('run-fix');

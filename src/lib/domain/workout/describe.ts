@@ -1,8 +1,8 @@
 /**
  * Words for each mutation, as the sync sheet lists a change waiting or refused (PRD §18, failed
- * sync recovery): 'Set 3 of Back squat · 100 kg × 5', and why it needs the owner: 'Weight: Up to
- * 1000 kg', 'Couldn't sync for a day: the server answered 500'. Pure; the names come from the
- * caller, because a change can outlive what the device knows (a purge leaves no exercise names).
+ * sync recovery): a row, 'Back squat, set 3' and '100 kg × 5', and why it needs the owner: 'Weight:
+ * Up to 1000 kg.', 'Couldn't sync for a day: the server answered 500.'. Pure; the names come from
+ * the caller, because a change can outlive what the device knows (a purge leaves no exercise names).
  */
 import type { FieldErrors } from '../validation.ts';
 import { formatDuration, formatWeight } from '../units.ts';
@@ -32,53 +32,6 @@ export function setValues(s: Values): string {
 	if (s.weight !== null) return `${formatWeight(s.weight, s.unit)} × ${s.reps ?? amount}`;
 	if (s.assistance !== null) return `${amount} · ${formatWeight(s.assistance, s.unit)} assist`;
 	return amount;
-}
-
-/** One line per change, naming what it changes. */
-export function describeMutation(m: Mutation, context: DescribeContext): string {
-	const exercise = (id: string) => context.exerciseName(id) ?? 'an exercise';
-	const setOf = (setIndex: number, exerciseId: string) =>
-		`Set ${setIndex} of ${exercise(exerciseId)}`;
-	const existing = (setId: string) => {
-		const at = context.set(setId);
-		return at ? setOf(at.setIndex, at.exerciseId) : 'A set';
-	};
-	switch (m.type) {
-		case 'workout.start':
-			return `Workout started · ${m.payload.title}`;
-		case 'workout.update':
-			return 'Workout notes and effort';
-		case 'workout.finish':
-			return 'Workout finished';
-		case 'workout.abandon':
-			return 'Workout abandoned';
-		case 'set.log':
-			return `${setOf(m.payload.setIndex, m.payload.exerciseId)} · ${setValues(m.payload)}`;
-		case 'set.skip':
-			return `${setOf(m.payload.setIndex, m.payload.exerciseId)} · Skipped`;
-		case 'set.edit':
-			return `${existing(m.entityId)} · changed to ${setValues(m.payload)}`;
-		case 'set.delete':
-			return `${existing(m.entityId)} · Deleted`;
-		case 'exercise.skip':
-			return `${exercise(m.payload.exerciseId)} · the rest skipped`;
-		case 'exercise.substitute':
-			return `${exercise(m.payload.fromExerciseId)} swapped for ${exercise(m.payload.toExerciseId)}`;
-		case 'exercise.dislike':
-			return `${exercise(m.payload.fromExerciseId)} disliked · swapped for ${exercise(m.payload.toExerciseId)}`;
-		case 'exercise.create':
-			return `New exercise · ${m.payload.name}`;
-		case 'pain.report':
-			return m.payload.exerciseId === null
-				? 'Pain during the session'
-				: `Pain during ${exercise(m.payload.exerciseId)}`;
-		case 'run.log':
-			return 'Run details';
-		case 'run.segment':
-			return `Run segment ${m.payload.position}`;
-		case 'other.log':
-			return 'Session details';
-	}
 }
 
 /** One waiting or refused change as a row: what it is, and its values. */

@@ -86,8 +86,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
   and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
   says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
-  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
-  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  `Offline` when none waits. `Sign in to sync` is a button since `v2/12c`, which opens the sheet's
+  signed-out kind. Closed by: the owner's answers, or each default confirmed when `v2/12`'s last
+  sub-row merges.
+- **v2/12's sync-sheet questions are open, with the defaults built (`v2/12c`, spec Q2, Q3, Q4).**
+  A refused change offers Fix it and Discard it, a stuck one Try again and Discard it, and a held
+  end Try again alone (Q2; Paper's E3 draws all three for one change, but a refused change sent
+  again unchanged is refused again, ADR 0012). The signed-out sheet opens over the signed-out
+  page and shows no change or name (Q3; Paper's E7 draws it over the set, which docs/security.md
+  forbids after a 401). A rest is not listed under Kept on this device (Q4; E6 lists
+  `Rest after set 2 · 3:12`, but a rest is device state and is never sent). Closed by: the
   owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
