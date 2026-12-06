@@ -297,11 +297,16 @@ test.describe('the workout sync status', () => {
 		await syncedWorkout(page);
 		await expect(pill(page)).toHaveText('Saved');
 		const header = page.getByTestId('workout-header');
+		// The dot is drawn only once the word and the clock are both there: wait for it, then measure.
+		await expect(header.locator('.dot')).toBeVisible();
 		const words = await boxOf(pill(page).locator('.words'));
 		const dot = await boxOf(header.locator('.dot'));
 		const clock = await boxOf(header.getByRole('timer', { name: /^Workout time/ }));
 		await expect(header.locator('.dot')).toHaveText('·');
 		await expect(header.locator('.dot')).toHaveAttribute('aria-hidden', 'true');
+		expect(await header.locator('.dot').evaluate((el) => getComputedStyle(el).color)).toBe(
+			await tokenColor(page, '--color-text-tertiary')
+		);
 		// The dot's left edge meets the words' right edge; the gap to the clock is the dot's width.
 		expect(Math.abs(dot.x - (words.x + words.width))).toBeLessThanOrEqual(1);
 		const gap = clock.x - (words.x + words.width);
@@ -738,6 +743,10 @@ test.describe('on a desktop window', () => {
 				const style = getComputedStyle(el);
 				return `${style.color} ${style.textDecorationLine}`;
 			});
+		// At rest a red word computes the danger token, not the tertiary grey of Saved.
+		expect(await face.evaluate((el) => getComputedStyle(el).color)).toBe(
+			await tokenColor(page, '--color-danger')
+		);
 		const resting = await look();
 		await pill(page).hover();
 		await expect.poll(look).not.toBe(resting);

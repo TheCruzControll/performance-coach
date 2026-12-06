@@ -905,7 +905,7 @@ later-pass screen).
   (at most `--content-readable`). A session, the start flow and every state screen keep one
   readable column, centred. Below 1024 px one column, a run's logger in the thumb zone. With no
   workout, `/workout` has no header: 'What did you do' sits at
-  the foot of the window with its × at the top, the sync pill beside it once a change has waited
+  the foot of the window with its × at the top, the sync word beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
 - **Workout history** (`/progress/workouts/[[id]]`): split. One line a session (its day word, the
   title and the length), grouped by week ('This week', 'Last week') then month, the workouts

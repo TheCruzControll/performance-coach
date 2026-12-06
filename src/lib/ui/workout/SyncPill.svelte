@@ -182,7 +182,8 @@
 	.pill[data-variant='word'] {
 		min-height: 0;
 		padding: 0;
-		border: 0;
+		/* Zero wide, but transparent: the shorthand alone resets the colour to currentcolor. */
+		border: 0 solid transparent;
 		background: none;
 		font: var(--type-secondary);
 		/* After the shorthand, which resets it (repo rule). */
