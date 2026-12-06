@@ -1092,6 +1092,8 @@ test.describe('/design → Charts: the plain charts (Progress’s chart)', () =>
 					localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: 'light' }))
 				);
 				await page.reload();
+				// Show charts works once the page is hydrated, not at load.
+				await page.waitForLoadState('networkidle');
 				await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 				await open();
 			}
@@ -1108,8 +1110,7 @@ test.describe('/design → Charts: the plain charts (Progress’s chart)', () =>
 		await expect(frame.getByTestId('line-mark')).toHaveAttribute('data-kind', 'end');
 		await expect(page.getByTestId(PLAIN_LINE.id).getByTestId('line-guide')).toHaveCount(0);
 		await expect(frame.getByTestId('line-path')).toHaveCount(1);
-		// The guide is in neither the readout nor the table twin.
-		await expect(frame.getByTestId('line-tooltip')).not.toContainText('goal');
+		// The guide is not in the table twin (the readout is pinned in line-model.test.ts).
 		await frame.getByText('Show as table').click();
 		await expect(frame.getByRole('table').locator('thead th')).toHaveCount(2);
 	});

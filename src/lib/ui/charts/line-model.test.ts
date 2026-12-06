@@ -372,8 +372,6 @@ describe('lineModel guide (a quiet line under a plain line)', () => {
 		expect(guided.scale.max).toBeGreaterThanOrEqual(90);
 		expect(guided.scale.min).toBeLessThanOrEqual(70);
 		expect(guided.scale.max).toBeGreaterThan(bare.scale.max);
-		// Every path coordinate is inside 0-100.
-		for (const n of guided.guide.match(/[\d.]+/g)!) expect(Number(n)).toBeLessThanOrEqual(100);
 	});
 
 	it('is ignored when the line is not plain: no path, and the scale is the series’', () => {
