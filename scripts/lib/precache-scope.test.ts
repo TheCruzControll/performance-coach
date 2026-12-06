@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { precacheList } from '../../src/lib/client/sw-precache.ts';
 import {
+	latinExtFontProblem,
 	OFFLINE_PAGES,
 	readBuildGraph,
 	shellFiles,
@@ -174,6 +175,30 @@ describe('OFFLINE_PAGES', () => {
 			.filter((file) => /export const prerender = true;/.test(readFileSync(file, 'utf8')))
 			.map(routeId);
 		expect(prerendered.sort()).toEqual([...OFFLINE_PAGES].sort());
+	});
+});
+
+describe('latinExtFontProblem', () => {
+	const scope = 'https://precache.invalid/';
+	const listed = [
+		'_app/immutable/entry/start.js',
+		'_app/immutable/assets/mona-sans-latin-wght-normal.C1x2y3.woff2',
+		'offline'
+	];
+
+	it('finds nothing to report while the walk reaches a latin-ext font', () => {
+		expect(
+			latinExtFontProblem(scope, [
+				...listed,
+				'_app/immutable/assets/hubot-sans-latin-ext-wght-normal.D4e5f6.woff2'
+			])
+		).toBeUndefined();
+	});
+
+	it('says the walk no longer reaches a latin-ext font when none of its files is one', () => {
+		expect(latinExtFontProblem(scope, listed)).toMatch(
+			/^the precache walk no longer reaches a latin-ext font .*renamed, removed, or no longer reached/
+		);
 	});
 });
 
