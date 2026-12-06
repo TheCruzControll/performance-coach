@@ -54,6 +54,7 @@ import { isUuid } from '../../services/ids.ts';
 import {
 	getSessionsInRange,
 	getWeeklyMileage,
+	getWorkoutClientIds,
 	ZONE_SLACK_MS,
 	type HistorySet
 } from '../../services/training/history.ts';
@@ -222,15 +223,30 @@ const prSummarySchema = z.object({
 const prValue = (pr: Pick<StrengthPr, 'estimated'>, value: number) =>
 	pr.estimated ? roundEstimate(value, 'kg') : value;
 
-const prOut = (pr: StrengthPr): z.input<typeof prSummarySchema> => ({
+/**
+ * A PR with the record it rests on: its set, or for a session-volume PR (no set) the workout, named
+ * by its client id. `clientIds` maps the facts' row ids to client ids (getWorkoutClientIds).
+ */
+function prSource(pr: StrengthPr, clientIds: ReadonlyMap<string, string>): SourceRef {
+	if (pr.setId !== null) return { type: 'set', id: pr.setId, date: pr.on };
+	const workout = clientIds.get(pr.workoutId);
+	// A PR's workout is always the owner's; if it were not, the day beats a link that opens nothing.
+	return workout === undefined
+		? { type: 'date', id: pr.on, date: pr.on }
+		: workoutRef(workout, pr.on);
+}
+
+const prOut = (
+	pr: StrengthPr,
+	clientIds: ReadonlyMap<string, string>
+): z.input<typeof prSummarySchema> => ({
 	kind: pr.kind,
 	label: pr.label,
 	reps: pr.reps,
 	value: prValue(pr, pr.value),
 	estimated: pr.estimated,
 	previous: { value: prValue(pr, pr.previous.value), date: pr.previous.on },
-	source:
-		pr.setId === null ? workoutRef(pr.workoutId, pr.on) : { type: 'set', id: pr.setId, date: pr.on }
+	source: prSource(pr, clientIds)
 });
 
 const getExerciseHistoryTool = defineTool({
@@ -320,12 +336,24 @@ const getPersonalRecordsTool = defineTool({
 		});
 		const shown = all.slice(from, from + PERSONAL_RECORDS_PAGE);
 		const more = all.length > from + shown.length;
+		// A session-volume PR names its workout by the row id the facts carry: one keyed read gives
+		// the client ids a link and the workout tools take.
+		const clientIds = await getWorkoutClientIds(
+			ctx.ownerId,
+			shown.flatMap((r) =>
+				r.prs
+					.slice(0, PRS_PER_EXERCISE)
+					.filter((pr) => pr.setId === null)
+					.map((pr) => pr.workoutId)
+			),
+			training(ctx)
+		);
 		return {
 			items: shown.map((r) => ({
 				exercise: exerciseRef({ id: r.exerciseId }),
 				name: untrusted(r.name),
 				...recordsOut(r, ctx.timeZone),
-				prs: r.prs.slice(0, PRS_PER_EXERCISE).map(prOut),
+				prs: r.prs.slice(0, PRS_PER_EXERCISE).map((pr) => prOut(pr, clientIds)),
 				prCount: r.prs.length
 			})),
 			more,

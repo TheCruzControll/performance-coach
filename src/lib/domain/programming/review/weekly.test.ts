@@ -92,6 +92,8 @@ function workout(
 ): ReviewWorkout {
 	const row: ReviewWorkout = {
 		id,
+		// Distinct from the row id: a source ref names the workout by this one.
+		clientId: `client-${id}`,
 		title: id,
 		sessionType: type,
 		startedAt: at(date),
@@ -360,7 +362,12 @@ describe('composeWeeklyReview', () => {
 			['Actual', 6.5],
 			['Target', 8]
 		]);
-		expect(bench.sources.map((s) => s.id)).toEqual(['this-mon', 'w1-mon', 'w2-mon']);
+		// Refs name a workout by its client id, not the row id the facts join on.
+		expect(bench.sources.map((s) => s.id)).toEqual([
+			'client-this-mon',
+			'client-w1-mon',
+			'client-w2-mon'
+		]);
 		// The squat, on target every session, is not flagged.
 		expect(find(review.findings, 'rpe:back_squat')!.verdict.level).toBe('good');
 		// next week's rules read the same exposures, by day
@@ -376,13 +383,13 @@ describe('composeWeeklyReview', () => {
 		run(w, 'this-sun', day(6), 'long_run', 16, 100);
 		const review = composeWeeklyReview(input(w));
 		const conflicts = review.findings.filter((f) => f.section === 'conflicts');
-		const sparring = conflicts.find((f) => f.sources.some((s) => s.id === 'this-sun'))!;
+		const sparring = conflicts.find((f) => f.sources.some((s) => s.id === 'client-this-sun'))!;
 		expect(sparring).toMatchObject({
 			label: INTERFERENCE_RULES.hard_days_apart.headline,
 			window: { from: day(5), to: day(6), label: '2 days' },
 			sources: [
-				{ type: 'workout', id: 'this-sat', label: 'this-sat', date: day(5) },
-				{ type: 'workout', id: 'this-sun', label: 'this-sun', date: day(6) }
+				{ type: 'workout', id: 'client-this-sat', label: 'this-sat', date: day(5) },
+				{ type: 'workout', id: 'client-this-sun', label: 'this-sun', date: day(6) }
 			]
 		});
 		expect(sparring.verdict).toEqual({
@@ -653,8 +660,8 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 	const weighed = (entries: WeighIn[], goal: WeightGoal | null = LOSS) =>
 		input(history(), { bodyWeight: { entries, goal, milestones: [], unit: 'kg' } });
 	const bodyFinding = (review: WeeklyReview) => find(review.findings, 'goals:body_weight');
-	/** The history week's review without body weight, as composed before it existed (fnv1a64 of its JSON). */
-	const BEFORE_BODY_WEIGHT = '802a844aaae311aa';
+	/** The history week's review without body weight, as composed before it existed (fnv1a64 of its JSON; re-pinned when the refs began to name a workout by its client id). */
+	const BEFORE_BODY_WEIGHT = 'dca1b7cf0e538b4a';
 
 	it('says a steady weight on the goal line is on track, with its trend and no change', () => {
 		const review = composeWeeklyReview(weighed(weighIns(82, '2026-10-01', day(6))));
@@ -960,8 +967,8 @@ describe("composeWeeklyReview with M7's evaluation", () => {
 			label: CONCURRENT_RULES.residual_fatigue_before_hard.headline,
 			window: { from: MONDAY, to: day(1), label: '2 days' },
 			sources: [
-				{ type: 'workout', id: 'this-spar', date: MONDAY },
-				{ type: 'workout', id: 'this-tue', date: day(1) }
+				{ type: 'workout', id: 'client-this-spar', date: MONDAY },
+				{ type: 'workout', id: 'client-this-tue', date: day(1) }
 			]
 		});
 		expect(residual.verdict.level).toBe('watch');

@@ -27,6 +27,7 @@ import {
 	appendTurnStep,
 	archiveThread,
 	listThreads,
+	renameThread,
 	startOwnerTurn,
 	THREAD_PAGE,
 	unarchiveThread
@@ -271,6 +272,7 @@ describe('the Coach screen', () => {
 				id: thread,
 				title: 'How is my bench?',
 				archived: false,
+				named: false,
 				messages: [
 					{
 						id: expect.any(String),
@@ -340,6 +342,18 @@ describe('the Coach screen', () => {
 			expect([archived.archived, archived.messages.map((m) => m.from)]).toEqual([true, ['owner']]);
 			await unarchiveThread(me, thread, { db });
 			expect((await ready(load(db, me, thread))).thread!.archived).toBe(false);
+		});
+	});
+
+	it('says a conversation is named only once the owner has renamed it (v2/20d)', async () => {
+		await withRollback(async (db) => {
+			const me = await owner(db);
+			const thread = await ask(db, me, 'How is my bench?', '2026-11-10T20:05:00Z');
+			const given = (await ready(load(db, me, thread))).thread!;
+			expect([given.title, given.named]).toEqual(['How is my bench?', false]);
+			await renameThread(me, thread, 'Bench block', { db });
+			const named = (await ready(load(db, me, thread))).thread!;
+			expect([named.title, named.named]).toEqual(['Bench block', true]);
 		});
 	});
 

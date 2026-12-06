@@ -105,6 +105,7 @@ function lift(
 	if (!log.workouts.some((w) => w.id === id))
 		log.workouts.push({
 			id,
+			clientId: `client-${id}`,
 			title: id,
 			sessionType: 'strength',
 			startedAt: at(date),
@@ -149,6 +150,7 @@ function lift(
 function run(log: Log, id: string, date: IsoDate, km: number) {
 	log.workouts.push({
 		id,
+		clientId: `client-${id}`,
 		title: id,
 		sessionType: 'easy_run',
 		startedAt: at(date),

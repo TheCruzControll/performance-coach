@@ -1382,6 +1382,37 @@ budgets'), against main at `b367fdd8`:
 - **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
   `sessions`, `records`, `counts`, the reading's `writing` sentence).
 
+## The week in detail, and each section as a page (v2/17d) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's head c0f9fee2 (run 47678496917), against main at ff82393b (run
+47673216834):
+
+| Route `/(app)/progress/reviews/[[key]]` | Main                  | Head                  | Spec 17.4 target |
+| --------------------------------------- | --------------------- | --------------------- | ---------------: |
+| Initial JS (gzip, awaited included)     | 59.9 KB               | 60.5 KB               |          60.0 KB |
+| Of it, awaited by the load              | 4.5 KB                | 4.3 KB                |           4.0 KB |
+| Route CSS (gzip)                        | 12.6 KB               | 12.4 KB               |          12.5 KB |
+| Precache                                | 294 files, 1,094.9 KB | 294 files, 1,095.1 KB |            no KB |
+
+- **Limits.** All hold (62 KB, 14.5 KB, 300 files and 1,100 KB); the precache is +0.2 KB and no file.
+- **Initial JS reads 0.5 KB over spec 17.4's per-sub-row target of 60.0 KB.** The static part grew
+  by about 0.8 KB (55.4 to 56.2 KB) while the awaited import fell 0.2 KB. The likely sources are the
+  part's branch, its failure markup and the afterNavigate focus in `+page.svelte`, and the link
+  helpers, which are in the route's static closure (chunk names are hashes, so CI's line does not
+  say). It was not trimmed: nothing here builds, so a move could not be measured before pushing. `docs/known-issues.md` records the overrun, closed by v2/17e or v2/17f. The awaited
+  figure (4.3 against 4.0) and the CSS (12.4, inside 12.5) are as main's were, or better.
+- **What the awaited figure counts.** `Parts` (2.4 KB gzip, 3.4 KB with `ChartTable`) is imported in
+  `review-body.ts`, so the script, which follows only the literal `import('./…')` calls in a
+  universal load's own source, does not count it; on a `?part=` load `+page.ts` awaits it before the
+  page hydrates, so there it is initial JS. The largest import the script does count is
+  `WeeklyReview`'s (4.3 KB), which `Parts` is under; once `Parts` grows past it (v2/17f adds the
+  block's parts) the budget under-reports a part's load.
+- **Precache.** `ReviewSections` and `ChartBlock` stay for the block review until v2/17f, so the row
+  deletes no file and adds none: the reviews route is in neither `OFFLINE_PAGES` nor `TAB_PAGES`, so
+  `Parts` is not reached from a precached page.
+- **`pnpm db:explain`.** No query changes; the page's data gains the week's span, its detail lines
+  and its parts' words.
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
@@ -1398,19 +1429,46 @@ Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, so `/progress` has 1.2 KB o
 precache went from 288 files and 1,094.4 KB decoded (458.9 KB gzip) to **292 files and
 1,096.0 KB** (460.7 KB gzip): two JS files (194 to 196, 684.2 to 685.5 KB) and two CSS files (82
 to 84, 157.2 to 157.5 KB). That leaves 8 files and 4.0 KB of the precache's 300 files and 1,100 KB
-for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower: the
-precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, but `FigureRows`,
-`PeriodLine` and `detail.ts` are now imported by two leaves, so they moved into chunks both share
-(and the new route's own JS and stylesheet are precached too), which is the likely source of the extra files and
-the 1.2 KB of `/progress`'s initial JS come from. The root layout's inlined CSS is unchanged at
-16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress leaf reads
-`pnpm budgets`'s precache breakdown first.
+for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower, and the
+new route's own JavaScript and stylesheet are not in the precache: `scripts/lib/precache-scope.ts`
+walks only the offline pages and the tab leaves, so a route's node is an entry it skips. The +1.6 KB
+and four files are shared chunks the app entry pulls in: the route table in the app entry (+0.45 KB
+for the new route), the shared `detail` chunk (`detail.ts`, `PeriodLine` and `FigureRows`, which
+two leaves import now, with 3.69 KB of CSS) and `ChartTable`, split out of `ChartFrame`. The
+precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, and the 1.2 KB of
+`/progress`'s initial JS comes from those shared chunks too. The root layout's inlined CSS is
+unchanged at 16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress
+leaf reads `pnpm budgets`'s precache breakdown first.
 
-`pnpm db:explain` on the same head: `/progress/overview/how` at 'all' (the home's read, sending
-its How alone) 225.6 ms median, p95 241.3 ms, page data 5.7 KB gzip (22.6 KB), within the 300 ms
-and 32 KB gates; `/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB). That case
-still read the review prompt, which How never draws; the fix round leaves that read out of the
-detail load, so its time is the overview's alone and CI measures it on the next head.
+`pnpm db:explain`: `/progress/overview/how` at 'all' (the home's read, sending its How alone) 132.7
+ms median, p95 145.6 ms, page data 5.7 KB gzip, within the 300 ms and 32 KB gates, measured on the
+fixed head (run 47638308106): the first head's 225.6 ms still read the review prompt, which How
+never draws, and the fix round left that read out of the detail load.
+`/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB).
+
+## A chart as numbers (v2/15b)
+
+The row adds `NumbersPage.svelte` to the detail route and moves the table twins from How's page to
+it. CI's `pnpm budgets` and `pnpm db:explain` on the pull request's head (run 47676000486, against
+main's run 47673216834):
+
+- **`/(app)/progress` initial JS** 61.9 KB of its 62 KB (main 62.0 KB, so 0.1 KB lower), CSS 11.2 KB
+  of 14.5. **It is 0.1 KB under its limit**: a later sub-row that touches the Progress leaf has no
+  room to add, only to move out. `ProgressScreen` still draws the Look closer rows' twins (they
+  move with `v2/15c`), so it keeps `ChartTable`; the row adds `'numbers'` to `DETAILS` in
+  `detail.ts`, which the leaf shares, and takes `detailName`, `detailTitle` and `detailBack` out of
+  it into `detail-page.ts`, which only the detail route imports. The fix round's words (the
+  numbers' rows) are in `screens/` and `progress-words.ts`, server-side, and add nothing to it.
+- **Precache** 294 files and 1,094.7 KB of 300 and 1,100 (main 294 and 1,094.9 KB, 0.2 KB lower;
+  run 47676000486; after main's #830, run 47679130858 reads 292 files and 1,085.0 KB),
+  no new file: the route's own nodes are not precached (`scripts/lib/precache-scope.ts`).
+- **`/(app)/progress/[view]/[detail]`** 58.1 KB JS (58.2 on run 47679130858) and 9.3 KB CSS (was 56.8 and 8.6): `HowPage`
+  swaps `ChartTable` for one `ListRow`, and the numbers page brings `ChartTable` and a compact
+  `FigureRows` back with its own rules.
+- **`pnpm db:explain`**, at 'all': `/progress/overview/numbers` 120.1 ms median, p95 160.5 ms, page
+  data 4.2 KB gzip (18.4 KB); beside it `/progress/overview/how` 116.5 ms, p95 122.0 ms, 2.5 KB gzip
+  (8.9 KB). Both are within the 300 ms and 32 KB gates; the numbers' page data is How's plus the rows
+  and every table twin.
 
 ## History as rows (v2/16b, v2/16c)
 
@@ -1467,8 +1525,8 @@ never uses. None changes what works offline, and `precacheKb` and `precacheFiles
 
 Expected from the audit's byte counts: 16,098 + 6,063 + 365 = 22,526 B, 22.0 KB, so 286 files and
 about 1,077.6 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
-CI on this PR"), not this estimate. Still precached, and the owner's to decide: the form validators
-(zod and the profile schemas) and web-vitals, which would change what runs offline.
+CI on this PR"), not this estimate. Web-vitals and zod with the training and workout schemas left
+the precache later (cached on first use; see below), since neither does anything offline.
 
 ## Budgets (enforced)
 
@@ -1948,6 +2006,26 @@ page, and a deploy that changes their hash needs one more).
 - **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
 - **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
   fails the build.
+
+### Zod and the workout schemas are not precached
+
+An audit of the precache (main `83cea37d`, CI run 47679998955: 292 files, 1,090.9 KB) traced zod
+and the training and workout schemas to one root: the sync sheet's Fix imports
+`#lib/domain/validation.ts` and `#lib/domain/workout/schemas.ts` to check a corrected change before
+it is re-queued, inside a `try` that already lets a failed load through, since the server checks the
+change anyway. Nothing else on the client reaches them (the profile schemas were never precached).
+Both keys join `CACHED_ON_FIRST_USE`.
+
+- **Expected saving (an estimate):** about 55 KB decoded and 5 or 6 files: zod's core 24.6 KB, the
+  training schemas 15.3 KB and zod's util 9.5 KB (measured in that run's top 25), the workout
+  schemas about 5.3 KB and `validation.ts` about 0.3 KB (an older build's chunks). The budgets job
+  on this PR measures it; the top 25 should no longer list zod's chunks.
+- **Cost:** offline with the chunks never loaded, a fix is re-queued without the local check and,
+  if still wrong, comes back under 'Needs attention' with the server's reason after the next sync,
+  not at once. After one online Fix the chunks are cached and nothing differs.
+- **Left precached on purpose:** the workout's sheets (plate calculator, custom exercise, exercise
+  history), which offline logging needs at first launch; the workout loader turns a missing chunk
+  into 'App updated', so moving them would break the page offline.
 
 ## Server timing
 

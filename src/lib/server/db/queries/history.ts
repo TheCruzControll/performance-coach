@@ -33,6 +33,7 @@ export const HISTORY_INDEXES = {
 	setsInRange: 'set_records_owner_performed_idx',
 	runsInRange: 'workouts_owner_kind_started_idx',
 	workoutsInRange: 'workouts_owner_started_idx',
+	workoutClientIds: 'workouts_pkey',
 	activeWorkouts: 'workouts_owner_started_idx',
 	completedWorkoutsFor: 'workouts_planned_lineage_idx',
 	completedWorkoutsPage: {
@@ -175,6 +176,8 @@ export function lastPerformances(db: Executor, ownerId: string, exerciseId: stri
 		.select({
 			workout: {
 				workoutId: workouts.id,
+				// The device's id: what History's link names the workout by. `workoutId` stays internal.
+				clientId: workouts.clientId,
 				title: workouts.title,
 				status: workouts.status,
 				startedAt: workouts.startedAt
@@ -408,6 +411,8 @@ export function workoutsInRange(db: Executor, ownerId: string, range: InstantRan
 	return db
 		.select({
 			id: workouts.id,
+			// The device's id: what a source ref and a link name the workout by. `id` stays internal.
+			clientId: workouts.clientId,
 			kind: workouts.kind,
 			discipline: workouts.discipline,
 			sessionType: workouts.sessionType,
@@ -428,6 +433,19 @@ export function workoutsInRange(db: Executor, ownerId: string, range: InstantRan
 			)
 		)
 		.orderBy(asc(workouts.startedAt), asc(workouts.id));
+}
+
+/**
+ * The client ids of these workouts (by row id) of the owner's: a workout is named by its client id
+ * outside the database, and a few facts only carry the row id. One keyed read, down the primary key.
+ */
+export function workoutClientIds(db: Executor, ownerId: string, ids: readonly string[]) {
+	return db
+		.select({ id: workouts.id, clientId: workouts.clientId })
+		.from(workouts)
+		.where(
+			and(eq(workouts.ownerId, ownerId), sql`${workouts.id} = any(${sql.param([...ids])}::uuid[])`)
+		);
 }
 
 /**

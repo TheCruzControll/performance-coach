@@ -639,7 +639,7 @@ function.
 | `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                                                                                                                                                                                                                    |
 | `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                                                                                                                                                                                                           |
 | `src/routes/(app)/progress/`                  | The home, read by `+layout.server.ts` once per period and again when `home-read.ts` asks, and its seven views, Strength to Body weight, read by `+page.server.ts` (`load.ts`, `screens/*.ts`, `ProgressScreen`, `ProgressList`, `FigureRows`, `WeightRows`), the period (`PeriodLine`, `PeriodSheet`), an exercise's own detail, the reviews |
-| `src/routes/(app)/progress/[view]/[detail]/`  | A view's own pages (`detail.ts`: which details each view has, their addresses and titles, the summary `/progress` is sent of a screen): v2/15a has How it's worked out (`HowPage`), read by the view's own read; an unknown view or detail is a 404                                                                                          |
+| `src/routes/(app)/progress/[view]/[detail]/`  | A view's own pages (`detail.ts`: which details each view has, their addresses, the summary `/progress` is sent of a screen; `detail-page.ts`: their titles and way back, kept out of the precached leaf): v2/15a has How it's worked out (`HowPage`), v2/15b a chart as numbers (`NumbersPage`); an unknown view or detail is a 404          |
 
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
@@ -738,11 +738,14 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   the live review under the owner's advisory lock (`createReviewsRepository(tx).lock`) in the
   create's transaction; Today and Progress's home read only (`loadReviewPrompt` writes with
   `write: true`, which v2/17h passes). `review-words.ts` composes the screens' words from the stored
-  snapshot, server-side.
+  snapshot, server-side. A weekly review's sections are pages of the same route (v2/17d): `+page.ts`
+  reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it, through `review-body.ts`;
+  the server load reads nothing of the query, so moving between a review and its parts does not run
+  it. Their addresses are `review-links.ts`'s.
 - What is not the answer in words loads after hydration in a chunk of its own: the exercise
   page's trends (General's left with `v2/14f`, Strength's and Running's with `v2/14e`) and each
-  review's body (the weekly review's trends, sections and next week's card; the cycle review's
-  sections) (`trends.ts`, `review-body.ts`). The server sends that part as static markup, which the
+  review's body (the weekly review's next week's card; the cycle review's sections) (`trends.ts`,
+  `review-body.ts`). The server sends that part as static markup, which the
   page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed
   chunk keeps the markup readable, with a notice and Retry.
 - Charts are hand-built (ADR 0016): `ChartFrame` server-renders the title, the context, the

@@ -92,6 +92,22 @@ async function gotoHow(page: Page) {
 	await page.waitForLoadState('networkidle');
 }
 
+/**
+ * Follows How's "See the numbers" row to the Strength numbers page (v2/15b), over the period shown,
+ * and waits for it to hydrate: the lift twins are on it.
+ */
+async function gotoNumbers(page: Page) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('see-numbers');
+	// The row leaves the default 12 weeks out of its address.
+	const href = `/progress/strength/numbers${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('numbers-page')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+
 /** Open Progress's home, then follow its Strength row (a client navigation). */
 async function navigateToStrength(page: Page) {
 	await gotoHydrated(page, '/progress');
@@ -327,6 +343,16 @@ test.describe('twelve weeks', () => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHow(page);
 		await auditBothThemes(page, 'Progress strength, how it’s worked out');
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
+
+		// Its numbers page, the same.
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoNumbers(page);
+		// Every twin open too: the tables are the page's body.
+		for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
+		await auditBothThemes(page, 'Progress strength, as numbers');
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);

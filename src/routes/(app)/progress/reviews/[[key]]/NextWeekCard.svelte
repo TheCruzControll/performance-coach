@@ -21,6 +21,8 @@
     ?/proposeAgain (next-week-actions.svelte.ts). Once its answer lands, focus moves to Try again
     after a failure, or else to the note; the answer is also announced through the card's polite
     status line, which is always in the card.
+  - The ticks are kept for this visit (picks.ts): reading one of the review's parts unmounts the
+    card, and it comes back as the owner left it, not as the server sent it.
   - Otherwise the card says what was decided (with the version in History) or why there is
     nothing to decide, linking to the build or the cycle review where that is the next step.
 
@@ -46,6 +48,7 @@
 	} from '#lib/domain/coach/propose-again.ts';
 	import type { NextWeekView } from './load';
 	import type { NextWeekUi } from './next-week-actions.svelte.ts';
+	import { pickKey, recalledPicks, rememberPicks } from './picks';
 
 	interface Props {
 		next: NextWeekView;
@@ -67,7 +70,29 @@
 	 * the fresh proposal, but the page it reloads neither opens it nor says what came of it.
 	 */
 	let live = $state(false);
-	onMount(() => (live = true));
+	/** The changes' form: its boxes are what is remembered while the owner reads a part and returns. */
+	let picker = $state<HTMLFormElement>();
+	const boxes = () =>
+		picker
+			? [...picker.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')]
+			: [];
+	const remember = () =>
+		rememberPicks(
+			reviewId,
+			boxes().map((box) => [pickKey(box.name, box.value), box.checked])
+		);
+	onMount(() => {
+		live = true;
+		// Back from one of the review's parts the card is new: its boxes are ticked as the server
+		// sends them, so what the owner left out is unticked again. On the first showing nothing is
+		// kept yet, and the boxes (which may be unticked already) are what is remembered.
+		const kept = recalledPicks(reviewId);
+		if (!kept) return remember();
+		for (const box of boxes()) {
+			const ticked = kept[pickKey(box.name, box.value)];
+			if (ticked !== undefined) box.checked = ticked;
+		}
+	});
 	/** Focus goes where a Propose again answer leaves the owner: its Try again, or its note. */
 	let retryWrap = $state<HTMLElement>();
 	let noteEl = $state<HTMLElement>();
@@ -164,6 +189,8 @@
 			method="POST"
 			action="?/decide"
 			onsubmit={act}
+			onchange={remember}
+			bind:this={picker}
 			aria-busy={ui.pending ? 'true' : undefined}
 		>
 			<input type="hidden" name="reviewId" value={reviewId} />

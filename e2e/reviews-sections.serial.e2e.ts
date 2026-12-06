@@ -1,13 +1,15 @@
 /**
- * The weekly review's sections (src/routes/(app)/progress/reviews/[[key]]/ReviewSections.svelte)
- * on week-complete, the hard week: tonnage, hard sets per group, mileage against the week before,
- * average RPE, RPE against target per lift, and Muay Thai sessions, minutes and rounds equal the
- * SQL oracles; each conflict of the hard sparring's week, judged by M7's evaluator, shows its why. An edit to a logged set
- * makes the review out of date, and Refresh (busy while it posts) writes its next revision, both
- * rows kept.
- * On a phone each section collapses to its verdict line and opens on a tap; in a desktop window
- * every section shows in full. A chart whose frame fails to load says so, and Retry loads it.
- * Axe in both themes, and the screens at 393 × 659 and 1440 × 900.
+ * The weekly review's sections, each a page of its own (src/routes/(app)/progress/reviews/[[key]]/
+ * Parts.svelte, opened by `?part=`) on week-complete, the hard week: tonnage, hard sets per group,
+ * mileage against the week before, average RPE, RPE against target per lift, and Muay Thai sessions,
+ * minutes and rounds equal the SQL oracles; each conflict of the hard sparring's week, judged by M7's
+ * evaluator, shows its why. An edit to a logged set makes the review out of date, and Refresh (busy
+ * while it posts) writes its next revision, both rows kept.
+ * On a phone the week in detail is a line for each section and a tap opens its page, whose numbers
+ * are under 'See the numbers'; moving between a review and its parts sends no request for the server
+ * load; in a desktop window the page stands in the pane beside the list. A part whose code fails to
+ * load says so, with the way back (focused) and Try again. Axe in both themes, no side scroll at
+ * 320 px on any page, and the screens at 393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -16,7 +18,7 @@ import { addDays } from '../src/lib/domain/calendar';
 import { INTERFERENCE_RULES } from '../src/lib/domain/programming/interference';
 import { CONCURRENT_RULES } from '../src/lib/domain/programming/rules/concurrent';
 import { MUSCLE_GROUP_LABEL, type MuscleGroup } from '../src/lib/domain/training/vocabulary';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { muayThaiWeeks } from './oracles/general';
 import { liftRpe } from './oracles/review-rpe';
 import { proposalChain, weeklyReviews } from './oracles/reviews';
@@ -44,12 +46,12 @@ const reviewUrl = () => `${LIST}/w-${weekOf()}`;
 
 const section = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-section"][data-section="${id}"]`);
-/** A section's own disclosure summary (its title and verdict), not a chart's 'Show as table'. */
-const opener = (page: Page, id: string) =>
-	section(page, id).locator('summary', { has: page.getByTestId('section-verdict') });
+/** A part of the review by its id in the URL (`?part=`; 'muay-thai' is the section 'muay_thai'). */
+const partUrl = (part: string) => `${reviewUrl()}?part=${part}`;
+const openPart = (page: Page, part: string) => gotoHydrated(page, partUrl(part));
 const item = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-item"][data-id="${id}"]`);
-/** A figure's canonical value (data-value), read whether or not its section is open. */
+/** A figure's canonical value (data-value). */
 async function figure(scope: Locator, label: string): Promise<number> {
 	const value = await scope.locator(`[data-label="${label}"]`).getAttribute('data-value');
 	expect(value, label).not.toBeNull();
@@ -103,6 +105,7 @@ test('the sections’ figures equal the oracles', async ({ page }) => {
 	// Volume: tonnage this week and the week before, and hard sets per group.
 	const tonnage = await weeklyTonnage(seeded.today);
 	const kgOf = (start: string) => tonnage.find((w) => w.weekStart === start)?.tonnageKg ?? 0;
+	await openPart(page, 'volume');
 	const volume = item(page, 'volume:tonnage');
 	expect(await figure(volume, 'This week')).toBeCloseTo(kgOf(week), 1);
 	expect(await figure(volume, 'The week before')).toBeCloseTo(kgOf(before), 1);
@@ -119,6 +122,7 @@ test('the sections’ figures equal the oracles', async ({ page }) => {
 	}
 
 	// Running: distance this week and the week before.
+	await openPart(page, 'running');
 	const running = await weeklyRunning(seeded.today);
 	const metresOf = (start: string) => running.find((w) => w.weekStart === start)?.metres ?? 0;
 	const mileage = item(page, 'running:mileage');
@@ -126,6 +130,7 @@ test('the sections’ figures equal the oracles', async ({ page }) => {
 	expect(await figure(mileage, 'The week before')).toBeCloseTo(metresOf(before), 0);
 
 	// RPE: the week's average, and each lift's actual, target and difference.
+	await openPart(page, 'rpe');
 	const rpe = await rpeSummary(week, sunday);
 	expect(await figure(item(page, 'rpe:average'), 'Mean')).toBeCloseTo(rpe.meanRpe!, 1);
 	const lifts = await liftRpe(week, sunday);
@@ -147,6 +152,7 @@ test('the sections’ figures equal the oracles', async ({ page }) => {
 	}
 
 	// Muay Thai: sessions, minutes and rounds.
+	await openPart(page, 'muay-thai');
 	const thai = (await muayThaiWeeks(seeded.today)).find((w) => w.weekStart === week)!;
 	const load = item(page, 'muay_thai:load');
 	expect(await figure(load, 'Sessions')).toBe(thai.sessions);
@@ -155,7 +161,7 @@ test('the sections’ figures equal the oracles', async ({ page }) => {
 });
 
 test('the hard sparring’s conflict shows its why', async ({ page }) => {
-	await gotoHydrated(page, reviewUrl());
+	await openPart(page, 'conflicts');
 	const conflicts = section(page, 'conflicts');
 	// The week as performed, judged by M7's evaluator on the load logged: heavy squats on Monday
 	// before Tuesday's hard class and Thursday's heavy deadlifts before Friday's hard sparring (M3's
@@ -188,68 +194,197 @@ test('the hard sparring’s conflict shows its why', async ({ page }) => {
 			new RegExp(`\\. ${CONCURRENT_RULES[rule].why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 		);
 	}
-	await expect(conflicts.getByTestId('section-verdict')).toContainText(/^7 conflicts: /);
+	// The page says how many, and what the first is.
+	await expect(conflicts.getByTestId('section-verdict')).toHaveText('7 clashes');
+	await expect(conflicts.getByTestId('section-words')).toHaveText(/ and 6 more$/);
 });
 
-test('on a phone each section collapses to its verdict line, and a tap opens it', async ({
+test('on a phone each section is a line of the week in detail, and a tap opens its page', async ({
 	page
 }, testInfo) => {
 	await page.setViewportSize({ width: 393, height: 659 });
 	await gotoHydrated(page, reviewUrl());
-	const running = section(page, 'running');
-	await expect(running.getByTestId('section-verdict')).toBeVisible();
-	await expect(item(page, 'running:mileage')).toBeHidden();
+	// The review holds no section: a row leads to the week in detail.
+	await expect(page.getByTestId('review-section')).toHaveCount(0);
+	const requests: string[] = [];
+	page.on('request', (request) => requests.push(request.url()));
+	await page.getByTestId('review-detail-row').click();
+	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}\\?part=detail$`));
+	await expect(page).toHaveTitle(
+		/^The week in detail · Week of \d+ \w+( \d{4})? · Performance Coach$/
+	);
+	const week = page.getByRole('heading', { level: 2, name: 'The week' });
+	await expect(week).toBeFocused();
+	// A line for each section the week has, in order, each a link to its own page.
+	const lines = page.getByTestId('detail-line');
+	await expect(lines.first()).toBeVisible();
+	const parts = await lines.evaluateAll((all) => all.map((li) => li.getAttribute('data-part')));
+	expect(parts).toEqual(
+		expect.arrayContaining(['sessions', 'trends', 'rpe', 'volume', 'running', 'muay-thai'])
+	);
+	expect(parts.at(-2)).toBe('conflicts');
+	expect(parts.at(-1)).toBe('prs');
+	await expect(page.getByTestId('part-back')).toHaveText('Review');
 	await expectNoSideScroll(page);
-	await captureScreen(page, testInfo, 'review-sections-phone');
+	await captureScreen(page, testInfo, 'review-parts-phone');
 
-	await opener(page, 'running').click();
+	await lines.filter({ hasText: 'Running' }).getByRole('link').click();
+	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}\\?part=running$`));
+	await expect(page).toHaveTitle(/^Running · Week of /);
+	await expect(page.getByTestId('section-verdict')).toBeFocused();
 	await expect(item(page, 'running:mileage')).toBeVisible();
-	await opener(page, 'volume').click();
-	await expect(section(page, 'volume').getByTestId('chart-plot')).toBeVisible();
-	await auditBothThemes(page, 'Weekly review sections');
+	await expect(page.getByTestId('part-back')).toHaveText('The week');
+	await expectNoSideScroll(page);
+
+	// A chart's numbers are one tap away, in a table, and no chart is drawn.
+	await page.getByTestId('part-back').click();
+	await page.getByTestId('detail-line').filter({ hasText: 'Hard sets' }).getByRole('link').click();
+	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}\\?part=volume$`));
+	const numbers = section(page, 'volume').getByTestId('chart-table');
+	await expect(numbers.getByText('See the numbers')).toBeVisible();
+	await expect(numbers.getByRole('table')).toBeHidden();
+	await numbers.getByText('See the numbers').click();
+	await expect(numbers.getByRole('table')).toBeVisible();
+	await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+	await auditBothThemes(page, 'Weekly review part');
+
+	// Back through the week to the review, on the same document: no request for the server load.
+	await page.getByTestId('part-back').click();
+	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}\\?part=detail$`));
+	await page.getByTestId('part-back').click();
+	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}$`));
+	await expect(page.getByRole('heading', { level: 2, name: /^Week of / })).toBeFocused();
+	expect(
+		requests.filter((url) => url.includes('__data.json')),
+		'moving between a review and its parts reads nothing on the server'
+	).toEqual([]);
+});
+
+/** Open every disclosure of the page (a chart's numbers, how a trend is worked out). */
+async function openDisclosures(page: Page) {
+	for (const summary of await page.locator('main summary').all()) await summary.click();
+}
+
+test('every page of the review scrolls nowhere sideways at 320 px', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await openPart(page, 'detail');
+	const parts = await page
+		.getByTestId('detail-line')
+		.evaluateAll((all) => all.map((li) => li.getAttribute('data-part')!));
+	expect(parts.length, 'the week has lines').toBeGreaterThan(3);
+	await expectNoSideScroll(page);
+	for (const part of parts) {
+		await openPart(page, part);
+		await openDisclosures(page);
+		await expectNoSideScroll(page);
+	}
+});
+
+test('axe is clean in both themes on the week in detail, Sessions, and Trends with its method open', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 393, height: 659 });
+	await openPart(page, 'detail');
+	await auditBothThemes(page, 'Weekly review, the week in detail');
+	await openPart(page, 'sessions');
+	await expect(page.getByTestId('review-adherence-words')).toBeVisible();
+	await auditBothThemes(page, 'Weekly review, Sessions');
+	await openPart(page, 'trends');
+	await openDisclosures(page);
+	await auditBothThemes(page, 'Weekly review, Trends');
+});
+
+test('an unknown part, a part the review has not and a part on the list are the 404 page', async ({
+	page
+}) => {
+	for (const url of [partUrl('nope'), partUrl('goals'), `${LIST}?part=detail`]) {
+		const response = await page.goto(url);
+		expect(response?.status(), url).toBe(404);
+		await expect(page.getByTestId('error-view')).toHaveAttribute('data-kind', 'not-found');
+	}
 });
 
 test.describe('in a desktop window', () => {
 	test.use({ ...DESKTOP });
 
-	test('every section shows in full, nothing scrolls sideways', async ({ page }, testInfo) => {
-		await gotoHydrated(page, reviewUrl());
-		for (const id of ['rpe', 'volume', 'running', 'muay_thai', 'recovery', 'conflicts', 'prs'])
-			await expect(section(page, id), id).toBeVisible();
-		await expect(item(page, 'running:mileage')).toBeVisible();
-		await expect(section(page, 'rpe').getByTestId('diverging-chart')).toBeVisible();
-		await expect(section(page, 'volume').getByTestId('range-chart')).toBeVisible();
+	test('a part stands in the pane beside the list, nothing scrolls sideways', async ({
+		page
+	}, testInfo) => {
+		await openPart(page, 'detail');
+		const detail = page.getByTestId('review-part');
+		await expect(detail).toBeVisible();
+		await expect(page.getByTestId('reviews-list')).toBeVisible();
+		// The list keeps the week's row open beside its page.
+		await expect(
+			page.locator(`[data-key="w-${weekOf()}"] [data-testid="review-row"]`)
+		).toHaveAttribute('aria-current', 'page');
+		const [list, pane, lines] = await Promise.all([
+			boxOf(page.getByTestId('reviews-list')),
+			boxOf(detail),
+			boxOf(page.getByTestId('detail-lines'))
+		]);
+		expect(pane.x, 'the page is beside the list').toBeGreaterThan(list.x + list.width);
+		// Its first line is the pane's top, 48 from the column's, and its lines are the column's width.
+		const main = await boxOf(page.locator('main#main'));
+		const back = await boxOf(page.getByTestId('part-back'));
+		expect(
+			Math.abs(back.y + back.height / 2 - (main.y + 48 + 11)),
+			'the back link'
+		).toBeLessThanOrEqual(2);
+		expect(lines.y, 'the lines are below the title').toBeGreaterThan(back.y + back.height);
 		await expectNoSideScroll(page);
-		await auditBothThemes(page, 'Weekly review sections, desktop');
-		await captureScreen(page, testInfo, 'review-sections-desktop');
+
+		// A section's page beside the list too, its items in full.
+		await openPart(page, 'running');
+		await expect(section(page, 'running')).toBeVisible();
+		await expect(item(page, 'running:mileage')).toBeVisible();
+		await expect(page.getByTestId('reviews-list')).toBeVisible();
+		await expectNoSideScroll(page);
+		await auditBothThemes(page, 'Weekly review part, desktop');
+		await captureScreen(page, testInfo, 'review-parts-desktop');
 	});
 });
 
-test.describe('a chart whose frame fails to load', () => {
+test.describe('a part whose code fails to load', () => {
 	// page.route sees requests from a page the service worker controls only when it is blocked.
 	test.use({ ...DESKTOP, serviceWorkers: 'block' });
 
-	test('says so in its room, with Retry, and Retry loads it', async ({ page }) => {
+	test('says so with the way back and Try again, and Try again opens it', async ({ page }) => {
 		let failing = true;
 		await page.route('**/_app/immutable/**/*.js', async (route) => {
 			const response = await route.fetch().catch(() => null);
 			if (!response) return route.abort('internetdisconnected');
 			const body = await response.text();
-			// ChartFrame's chunk: on this route only the lazily loaded chart frame reaches it.
-			if (failing && body.includes('Loading chart…')) return route.abort('internetdisconnected');
+			// The parts' chunk: only a part loads the words of its numbers' disclosure.
+			if (failing && body.includes('See the numbers')) return route.abort('internetdisconnected');
 			return route.fulfill({ response, body });
 		});
 		await gotoHydrated(page, reviewUrl());
-		const rpe = section(page, 'rpe');
-		const retry = rpe.getByRole('button', { name: 'Try again' });
-		await expect(retry).toBeVisible();
-		await expect(rpe).toContainText('Couldn’t load this chart.');
-		await expect(rpe.locator('[aria-busy="true"]')).toHaveCount(0);
+		await page.getByTestId('review-detail-row').click();
+		const failed = page.getByTestId('review-part-error');
+		await expect(failed).toBeVisible();
+		await expect(failed.getByRole('alert')).toContainText(
+			'Couldn’t open this. Check your connection, then try again.'
+		);
+		await expect(failed.getByTestId('part-back')).toHaveText('Review');
+		await expect(page.getByTestId('review-part')).toHaveCount(0);
+		// The page has no heading to take the focus, so its way back does: never the document.
+		await expect(failed.getByTestId('part-back')).toBeFocused();
+		// At the pane's top, 48 from the column's, as a part's own back link is.
+		const [main, back] = await Promise.all([
+			boxOf(page.locator('main#main')),
+			boxOf(failed.getByTestId('part-back'))
+		]);
+		expect(
+			Math.abs(back.y + back.height / 2 - (main.y + 48 + 11)),
+			'the back link'
+		).toBeLessThanOrEqual(2);
+		await auditBothThemes(page, 'Weekly review, a part that did not load');
 
 		failing = false;
-		await retry.click();
-		await expect(rpe.getByTestId('diverging-chart')).toBeVisible({ timeout: 15_000 });
-		await expect(rpe.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+		await failed.getByRole('button', { name: 'Try again' }).click();
+		await expect(page.getByTestId('review-part')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId('review-part-error')).toHaveCount(0);
 	});
 });
 
