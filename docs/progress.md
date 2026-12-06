@@ -148,6 +148,17 @@ and updates milestones.md.
   files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
   the measured one). The form validators and web-vitals stay precached, the owner's to decide
   (known-issues). The budgets job and the offline e2e specs are CI's to prove.
+- **Instrument v2 a run's and a class's words, the kept time, and effort 1 to 10 (`v2/13a`), the
+  first of seven for `v2/13`.** Nothing draws a run screen yet. `run-screen.ts` (new, in
+  `src/routes/workout/run`) says what the segment screen, the recovery screen, the entry sheet's
+  button, What happened?'s skip and Segments' rows say, and keeps the time (`keptSeconds`: the
+  run's stopwatch less every logged segment's time, no new state). `finish.ts` gains a run's facts
+  (Distance, Time, Interval pace or Pace), a class's (Effort, its first two metrics) and the open
+  segments' sentence; `session-words.ts` the class's hint and Save words. `parseClock` moves from
+  `SegmentFields` into `run-log.ts`. `EffortRow` gains `scale="ten"` (1 to 10 in two rows),
+  an `error` line and `clearable` ('Leave it out'); `/design` → Workout shows it. Strength's
+  effort stays 6 to 10. The run's before-you-start lines (`beforeLines`) are `v2/13g`'s, as the
+  spec's split table has them. The unit run, the e2e run and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
