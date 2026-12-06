@@ -1626,6 +1626,17 @@ stylesheet). The fix round put the rules back in `/workout`'s page CSS, where v2
 back, measured at 289 files and 1,087.2 KB decoded (459.7 KB gzip, run 47660548288). They move
 into the Shell when the run takes focus mode (v2/13d); plan its headroom from the measured figure.
 
+v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
+47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run
+47666949116, `80c43cd2`): **+3.1 KB**, over the row's +1.5 KB share. The menu's chunk went from 9.6
+to 12.0 KB (Leaving, Finish here? and Discarding, `MenuRow`'s link, `sheet-words.ts`), `finish.ts`'s
+from 11.9 to 11.7 KB; `/workout`'s initial JS (58.1 KB) and route CSS (8.7 KB) are unchanged. The
+fix round that followed counts S9's open sets with `finish.ts`'s `openWorkingSets`, not a copy
+(the one function, `selectors.ts`'s `openPlanned`, in a module both chunks already share), and adds the closed-sheet guards, the
+sentence links and a short settle on Discard it. That leaves about 2.5 KB under 1,100 KB once the
+row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
+headroom from the measured figure.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

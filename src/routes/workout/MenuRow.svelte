@@ -10,7 +10,8 @@
   `onpointerdown` is a row's first touch, for fetching what it opens (Add an exercise's picker).
   v2/11b (Leaving): `href` makes it a link (Come back to it later), `danger` puts its words in the
   danger colour (Discard it; never with a chevron), `disabled` holds it while a write is under
-  way (the discard: dimmed, aria-busy).
+  way (dimmed), and `busy` marks the one doing it aria-busy (Discard it; Keep going beside it is
+  only held). `describedby` names the sentence that says what the row does.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -29,8 +30,12 @@
 		current?: boolean;
 		/** The words in the danger colour: a way out that cannot be taken back. No chevron. */
 		danger?: boolean;
-		/** Held while a write is under way: dimmed, not pressable, aria-busy. */
+		/** Held while a write is under way: dimmed, not pressable. */
 		disabled?: boolean;
+		/** The row doing the write: aria-busy (the row held beside it is only disabled). */
+		busy?: boolean;
+		/** The id of the words that say what pressing it does (aria-describedby). */
+		describedby?: string;
 		'data-testid'?: string;
 		children: Snippet;
 	}
@@ -52,6 +57,8 @@
 		current = false,
 		danger = false,
 		disabled = false,
+		busy = false,
+		describedby,
 		'data-testid': testId,
 		children
 	}: Props = $props();
@@ -69,7 +76,8 @@
 	{onclick}
 	{onpointerdown}
 	disabled={href ? undefined : disabled}
-	aria-busy={disabled ? 'true' : undefined}
+	aria-busy={busy ? 'true' : undefined}
+	aria-describedby={describedby}
 	aria-haspopup={opens ? 'dialog' : undefined}
 	aria-current={current ? 'step' : undefined}
 	data-testid={testId}

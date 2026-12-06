@@ -4,8 +4,6 @@
  * the domain's copy.ts, which its test scans.
  */
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
-import type { WorkoutView } from '#lib/domain/workout/index.ts';
-import { setTally } from '#lib/domain/workout/selectors.ts';
 import { numberWord, upperFirst } from '#lib/ui/workout/set-screen-words.ts';
 
 /** What the clock's sheet says of the sync, in few words (§6.2). */
@@ -59,15 +57,8 @@ export function sessionMenuRows(session: { onswap: (() => void) | null; askHref:
 	] as { id: string; label: string; href?: string }[];
 }
 
-/**
- * The planned working sets neither done nor skipped (v2/11b, §5.2): what "Finish here" would
- * leave as not done. setTally's rule (warm-ups and ramps aside; an extra set is not one of the
- * plan's), never below 0.
- */
-export function openPlanned(view: WorkoutView): number {
-	const { planned, done, skipped, extra } = setTally(view);
-	return Math.max(0, planned - (done - extra) - skipped);
-}
+/** S9 and Done count the open sets with one function (selectors.ts). */
+export { openPlanned } from '#lib/domain/workout/selectors.ts';
 
 /**
  * S9's sentence (§5.4): the sets still open and what finishing here does with them. "Sixteen

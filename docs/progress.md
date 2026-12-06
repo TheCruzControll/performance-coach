@@ -268,17 +268,23 @@ and updates milestones.md.
   both in `sheet-words.ts`) and Finish workout, which opens Done (Q8's default), with Keep going
   under it; with none open it opens Done at once. Discard it goes on to 'Discard lower body &
   pull?': what discarding does, then a red Discard it and Keep going as rows, Keep going focused.
-  Every opening is the first step. `MenuRow` gains `href` (a link), `danger` and `disabled` (dimmed,
-  `aria-busy`); `inSentence` and `upperFirst` moved from `finish.ts` into `set-screen-words.ts`.
+  Every opening is the first step. `MenuRow` gains `href` (a link), `danger`, `disabled` (dimmed)
+  and `busy` (`aria-busy`); `inSentence` and `upperFirst` moved from `finish.ts` into
+  `set-screen-words.ts`.
   The More menu on the run and class pages is unchanged, and a class's Swap and Ask the coach rows
   lead the three when its live screen is up (v2/13b). New: `workout-leave.e2e.ts` and its desktop
   twin; `finishFromLeaving` in `workout-support.ts` replaces the `menu-finish` walks, and
   `workout-settings.e2e.ts` gains the More menu's Settings test that v2/11a's review asked for.
-  Estimated precache cost (the changed files compiled and minified, decoded): about +4.0 KB (the
-  menu's chunk +2.7 KB JS and +0.5 KB CSS, `MenuRow` +0.1 and +0.2, `sheet-words.ts` +0.5,
-  `set-screen-words.ts` +0.3, `finish.ts` -0.2) and no new file, over the row's +1.5 KB per
-  sub-row; CI's `pnpm budgets` has the measure, and `v2/11d`, `v2/11f`, `v2/11h` and `v2/11i` carry
-  the deletions that pay for it. The e2e and unit runs are CI's to prove.
+  Measured precache (CI run 47670682906, on the first head): 294 files and 1,092.6 KB decoded
+  against main's 1,089.5 KB, so **+3.1 KB, over the row's +1.5 KB per sub-row** (the menu's chunk
+  9.6 to 12.0 KB, `finish.ts`'s 11.9 to 11.7 KB; `/workout`'s 58.1 KB of JS and 8.7 KB of route
+  CSS unchanged); that leaves about 2.5 KB under 1,100 KB, which `v2/11d`, `v2/11f`, `v2/11h` and
+  `v2/11i` take back with their deletions. Its review found that Discard it still worked while the
+  sheet faded: every action now ignores a closed sheet, the steps go back to the first on closing
+  as well as opening, Discard it takes no touch for 300 ms after it draws (a double tap on
+  Leaving's), the step's sentence is the safe control's description, a failed discard puts the
+  focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
+  runs are CI's to prove.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'

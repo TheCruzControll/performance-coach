@@ -96,12 +96,10 @@ export const openSets = (view: WorkoutView): number =>
 
 /**
  * Done's open sets (v2/10g): the planned working sets neither done nor skipped, by setTally's rule
- * (warm-ups and ramps aside), so Done's sentence and its Sets fact add up to the plan.
+ * (warm-ups and ramps aside), so Done's sentence and its Sets fact add up to the plan. The one
+ * function is selectors.ts's openPlanned, which S9 reads too: the two always agree.
  */
-export function openWorkingSets(view: WorkoutView): number {
-	const { planned, done, skipped, extra } = setTally(view);
-	return Math.max(0, planned - (done - extra) - skipped);
-}
+export { openPlanned as openWorkingSets } from '#lib/domain/workout/selectors.ts';
 
 /**
  * What the summary's fields start from: what the workout carries, else the RPE a run or a session

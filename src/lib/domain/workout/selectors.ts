@@ -105,6 +105,16 @@ export function setTally(view: WorkoutView): SetTally {
 }
 
 /**
+ * The planned working sets neither done nor skipped (v2/10g, v2/11b): what Done's sentence and
+ * 'Finish here?' say are still open, and what finishing leaves as not done. setTally's rule (an
+ * extra set is not one of the plan's), never below 0.
+ */
+export function openPlanned(view: WorkoutView): number {
+	const { planned, done, skipped, extra } = setTally(view);
+	return Math.max(0, planned - (done - extra) - skipped);
+}
+
+/**
  * Whether any set is logged (not skipped, not deleted): from then the header offers a visible
  * Finish (HeaderFinish.svelte), and the workout menu keeps it too.
  */

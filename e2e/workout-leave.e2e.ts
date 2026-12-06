@@ -23,6 +23,7 @@ import {
 	gotoWorkout,
 	injectMutation,
 	openMenu,
+	readOutbox,
 	readWorkout,
 	seedWorkout,
 	workoutDay
@@ -55,6 +56,10 @@ const SET: LoggedSet = {
 	isWarmup: false,
 	isExtra: false
 };
+
+/** The abandons this device has queued: none until a discard is confirmed. */
+const abandons = async (page: Page) =>
+	(await readOutbox(page)).filter((entry) => entry.envelope.type === 'workout.abandon');
 
 const cross = (page: Page) => page.getByTestId('workout-menu-button');
 const menu = (page: Page) => page.getByTestId('workout-menu');
@@ -147,7 +152,7 @@ test.describe('leaving the strength workout', () => {
 		const workoutId = await open(page);
 		await openMenu(page);
 		await menu(page).getByTestId('menu-minimise').click();
-		await page.waitForURL(/\/(today|onboarding)/);
+		await page.waitForURL((url) => url.pathname === '/today');
 		await page.waitForLoadState('load');
 		expect(await readWorkout(page, workoutId)).toMatchObject({ status: 'in_progress' });
 	});
@@ -173,6 +178,9 @@ test.describe('Finish here', () => {
 		// The safe control is Finish workout, and it is the only filled button.
 		await expect(menu(page).getByTestId('finish-early-go')).toBeFocused();
 		await expect(menu(page).getByTestId('finish-early-go')).toHaveText('Finish workout');
+		await expect(menu(page).getByTestId('finish-early-go')).toHaveAccessibleDescription(
+			NOTHING_LOGGED
+		);
 		await expect(menu(page).getByTestId('finish-early-keep')).toHaveText('Keep going');
 		await audit(page, 'Finish here?');
 
@@ -227,6 +235,8 @@ test.describe('Discard it', () => {
 		await expect(menu(page).getByTestId('discard-consequence')).toHaveText(CONSEQUENCE);
 		await expect(menu(page).getByTestId('keep-workout')).toBeFocused();
 		await expect(menu(page).getByTestId('keep-workout')).toHaveText(/^\s*Keep going\s*$/);
+		// The focus lands on Keep going, and what discarding does is read with it.
+		await expect(menu(page).getByTestId('keep-workout')).toHaveAccessibleDescription(CONSEQUENCE);
 		const discard = menu(page).getByTestId('confirm-discard');
 		await expect(discard).toHaveText(/^\s*Discard it\s*$/);
 		await expect(menu(page).locator('.btn')).toHaveCount(0);
@@ -263,6 +273,96 @@ test.describe('Discard it', () => {
 		await openMenu(page);
 		await expect(page.getByRole('dialog', { name: `Leave ${TITLE}?` })).toBeVisible();
 		await menu(page).getByTestId('menu-discard').click();
+		await menu(page).getByTestId('confirm-discard').click();
+		await expect(page.getByTestId('workout-empty')).toBeVisible();
+	});
+
+	test('Escape, then Enter on the Discard it that still has the focus, discards nothing', async ({
+		page
+	}) => {
+		const workoutId = await open(page);
+		await openMenu(page);
+		await menu(page).getByTestId('menu-discard').click();
+		const discard = menu(page).getByTestId('confirm-discard');
+		await expect(menu(page).getByTestId('keep-workout')).toBeFocused();
+		await discard.focus();
+		await expect(discard).toBeFocused();
+		// The sheet takes its time to go: the two keys land inside it.
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Enter');
+		await expect(menu(page)).toBeHidden();
+		await page.waitForTimeout(600);
+		expect(await abandons(page)).toEqual([]);
+		expect(await readWorkout(page, workoutId)).toMatchObject({ status: 'in_progress' });
+		await expect(page.getByTestId('workout-empty')).toHaveCount(0);
+
+		// And the next opening is Leaving, not the question the closed one was on.
+		await openMenu(page);
+		await expect(page.getByRole('dialog', { name: `Leave ${TITLE}?` })).toBeVisible();
+	});
+
+	test('Keep going, then a second tap where Discard it was, discards nothing', async ({ page }) => {
+		const workoutId = await open(page);
+		await openMenu(page);
+		await menu(page).getByTestId('menu-discard').click();
+		await expect(menu(page).getByTestId('keep-workout')).toBeFocused();
+		// Keep going, then a finger on whatever the closing sheet puts under where Discard it
+		// was, once a frame: every control it still draws, for the 500 ms it takes to go.
+		await page.evaluate(async () => {
+			const at = (testId: string) => {
+				const box = document
+					.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!
+					.getBoundingClientRect();
+				return [box.x + box.width / 2, box.y + box.height / 2] as const;
+			};
+			const [x, y] = at('confirm-discard');
+			document.querySelector<HTMLElement>('[data-testid="keep-workout"]')!.click();
+			const until = performance.now() + 500;
+			while (performance.now() < until) {
+				await new Promise((r) => requestAnimationFrame(r));
+				const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+				// A finger on the closing sheet; the page behind it is not what this is about.
+				if (hit?.closest('dialog')) hit.click();
+			}
+		});
+		await expect(menu(page)).toBeHidden();
+		expect(await abandons(page)).toEqual([]);
+		expect(await readWorkout(page, workoutId)).toMatchObject({ status: 'in_progress' });
+		await expect(page.getByTestId('workout-empty')).toHaveCount(0);
+		await openMenu(page);
+		await expect(page.getByRole('dialog', { name: `Leave ${TITLE}?` })).toBeVisible();
+	});
+
+	test('a second tap of a double tap on Discard it, where the red one draws, discards nothing; a later press does', async ({
+		page
+	}) => {
+		const workoutId = await open(page);
+		await openMenu(page);
+		// One task: the tap on A6's Discard it, A7 drawing, and the second tap at the centre of
+		// A7's Discard it in the first frame it is there.
+		const tapped = await page.evaluate(async () => {
+			const find = (testId: string) =>
+				document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+			find('menu-discard')!.click();
+			let red = find('confirm-discard');
+			while (!red) {
+				await new Promise((r) => requestAnimationFrame(r));
+				red = find('confirm-discard');
+			}
+			await new Promise((r) => requestAnimationFrame(r));
+			const box = red.getBoundingClientRect();
+			const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+			(hit as HTMLElement | null)?.click();
+			return hit?.closest('[data-testid]')?.getAttribute('data-testid') ?? null;
+		});
+		expect(tapped, 'a touch on the new Discard it goes to no control').not.toBe('confirm-discard');
+		await page.waitForTimeout(500);
+		expect(await abandons(page)).toEqual([]);
+		expect(await readWorkout(page, workoutId)).toMatchObject({ status: 'in_progress' });
+		await expect(menu(page).getByTestId('confirm-discard')).toBeVisible();
+
+		// Once it has settled it takes a press, as ever.
+		await expect(menu(page).getByTestId('confirm-discard')).toHaveCSS('pointer-events', 'auto');
 		await menu(page).getByTestId('confirm-discard').click();
 		await expect(page.getByTestId('workout-empty')).toBeVisible();
 	});

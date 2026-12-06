@@ -19,7 +19,11 @@
   on to Finish here? (S9: the sets still open and what finishing keeps, then Finish workout, which
   opens Done) when planned sets are open, else straight to Done; Discard it goes on to Discarding
   (A7: what discarding does, then Discard it and Keep going). Each step moves the focus to its safe
-  control. What the header's Minimise, Previous and Next, the side list and Up next's Add exercise
+  control, which its sentence describes. Opening and closing both go back to the first step, and
+  every action ignores a closed sheet (a fading one stays clickable for its transition), so a tap
+  or Enter after Escape or Keep going never discards. A7's Discard it takes no touch for 300 ms
+  after it draws, where a double tap on A6's would land.
+  What the header's Minimise, Previous and Next, the side list and Up next's Add exercise
   did, the rest's rows and the settings are the clock's sheet's now (ClockSheet.svelte, v2/11a,
   exported from here so it loads with the menu): the strength view's All exercises and Add an
   exercise, Pause the rest and Start the rest again, and Rest and sounds.
@@ -44,11 +48,11 @@
 	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { tick } from 'svelte';
-	import { setTally } from '#lib/domain/workout/selectors.ts';
+	import { openPlanned, setTally } from '#lib/domain/workout/selectors.ts';
 	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import MenuRow from './MenuRow.svelte';
 	import type SettingsSheet from './SettingsSheet.svelte';
-	import { finishEarlyWords, openPlanned, sessionMenuRows } from './sheet-words.ts';
+	import { finishEarlyWords, sessionMenuRows } from './sheet-words.ts';
 
 	interface Props {
 		view: WorkoutView;
@@ -62,6 +66,7 @@
 
 	let { view, store, onfinish, trigger = 'more', session = null }: Props = $props();
 
+	const uid = $props.id();
 	let open = $state(false);
 
 	/** The × asks to leave (v2/11b): the strength workout's focus mode. */
@@ -75,6 +80,14 @@
 	let early = $state(false);
 	let busy = $state(false);
 	let failed = $state(false);
+	/**
+	 * A7 has just drawn: for a moment its Discard it takes no touch, since a second tap of a double
+	 * tap on A6's Discard it lands where A7's now is (v2/11b review).
+	 */
+	let settling = $state(false);
+	/** Which asking this is: a late answer to one that has closed or been reopened is dropped. */
+	let round = 0;
+	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 	let body = $state<HTMLElement>();
 
 	const start = () => import('#lib/client/workout/start.ts');
@@ -99,15 +112,31 @@
 		settingsOpen = true;
 	}
 
-	/** Opened afresh: on its first step, never where the last asking left it. */
-	function openAfresh() {
+	/** The first step again, nothing asked and nothing late left to answer. */
+	function rewind() {
+		round += 1;
+		clearTimeout(settleTimer);
+		settling = false;
 		discarding = null;
 		early = false;
 		settingsFailed = false;
+	}
+
+	/** Opened afresh: on its first step, never where the last asking left it. */
+	function openAfresh() {
+		rewind();
 		open = true;
 	}
 
+	// Closed, by any means: back to the first step at once, so a sheet fading out never shows
+	// Discarding, with a Discard it that could still be pressed. (Opening rewinds too, for the
+	// opening that comes before this runs.)
+	$effect(() => {
+		if (!open) rewind();
+	});
+
 	function finish() {
+		if (!open) return;
 		open = false;
 		onfinish();
 	}
@@ -137,22 +166,34 @@
 	}
 
 	async function ask() {
+		if (!open) return;
+		const mine = round;
 		failed = false;
 		const held = await (await start()).inProgress(store).catch(() => null);
-		if (held?.workoutId !== view.workout.id) return;
+		if (!open || round !== mine || held?.workoutId !== view.workout.id) return;
+		settling = leaving;
+		clearTimeout(settleTimer);
+		settleTimer = setTimeout(() => (settling = false), 300);
 		discarding = held;
 		// Keep it (Keep going) is in the sheet's footer, or its rows: both inside this dialog.
 		await focusOn('keep-workout');
 	}
 
+	/** Only while the sheet is open and asking: a tap on a fading one never discards. */
 	async function discard() {
-		if (!discarding || busy) return;
+		const asked = discarding;
+		if (!open || !asked || busy) return;
+		const mine = round;
 		busy = true;
 		const { discardInProgress } = await start();
-		const done = await discardInProgress(discarding, { store }).catch(() => false);
+		const done = await discardInProgress(asked, { store }).catch(() => false);
 		busy = false;
 		if (done) open = false;
-		else failed = true;
+		else if (round === mine) {
+			failed = true;
+			// The row went disabled while it wrote and lost its focus: back to it, with the line.
+			void focusOn('confirm-discard');
+		}
 	}
 </script>
 
@@ -186,7 +227,11 @@
 >
 	<div bind:this={body}>
 		{#if discarding}
-			<p class={leaving ? 'sentence discard' : 'consequence'} data-testid="discard-consequence">
+			<p
+				id={`${uid}-discard`}
+				class={leaving ? 'sentence discard' : 'consequence'}
+				data-testid="discard-consequence"
+			>
 				{discarding.startParked === 'refused'
 					? 'The server refused it, so discarding deletes it from this device, with everything logged in it.'
 					: leaving
@@ -194,23 +239,32 @@
 						: 'Discarding keeps it in your history as abandoned. It never shows as done.'}
 			</p>
 			{#if failed}
-				<p class="error" role="alert">Not saved on this device. Try again.</p>
+				<p class="error" class:leave={leaving} role="alert">Not saved on this device. Try again.</p>
 			{/if}
 			{#if leaving}
-				<div class="rows">
-					<MenuRow danger disabled={busy} onclick={discard} data-testid="confirm-discard"
+				<div class="rows" class:settling>
+					<MenuRow danger disabled={busy} {busy} onclick={discard} data-testid="confirm-discard"
 						>Discard it</MenuRow
 					>
-					<MenuRow disabled={busy} onclick={() => (open = false)} data-testid="keep-workout"
-						>Keep going</MenuRow
+					<MenuRow
+						disabled={busy}
+						describedby={`${uid}-discard`}
+						onclick={() => (open = false)}
+						data-testid="keep-workout">Keep going</MenuRow
 					>
 				</div>
 			{/if}
 		{:else if early}
-			<p class="sentence early" data-testid="finish-early-sentence">
+			<p id={`${uid}-early`} class="sentence early" data-testid="finish-early-sentence">
 				{finishEarlyWords({ open: openPlanned(view), logged: setTally(view).done })}
 			</p>
-			<Button size="lg" block onclick={finish} data-testid="finish-early-go">Finish workout</Button>
+			<Button
+				size="lg"
+				block
+				aria-describedby={`${uid}-early`}
+				onclick={finish}
+				data-testid="finish-early-go">Finish workout</Button
+			>
 			<div class="keep">
 				<Button variant="link" onclick={() => (open = false)} data-testid="finish-early-keep"
 					>Keep going</Button
@@ -339,6 +393,16 @@
 		margin-top: var(--space-3);
 		color: var(--color-danger);
 		font-weight: var(--weight-medium);
+	}
+
+	/* A7's line (spec 5.3): the secondary type, in the danger colour. */
+	.error.leave {
+		font: var(--type-secondary);
+	}
+
+	/* A7 has just drawn: no touch reaches its Discard it (a second tap of a double tap). */
+	.settling :global(.danger) {
+		pointer-events: none;
 	}
 
 	.actions {
