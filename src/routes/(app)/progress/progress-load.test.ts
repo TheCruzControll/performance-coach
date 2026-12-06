@@ -91,7 +91,14 @@ describe('loadProgress', () => {
 		expect(read).toHaveBeenCalledWith(db, 'owner-1', { period: '4w', today: TODAY });
 		expect(prompt).toHaveBeenCalledWith('owner-1', TODAY, { db });
 		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review });
-		expect(data).toEqual({ failed: false, view: 'overview', period: '4w', home: HOME });
+		// With the day it read for (v2/14g: the page reads the home again on another day).
+		expect(data).toEqual({
+			failed: false,
+			view: 'overview',
+			period: '4w',
+			home: HOME,
+			today: TODAY
+		});
 	});
 
 	it('records a failed prompt read and composes the home without the review', async () => {
@@ -211,7 +218,8 @@ describe('loadProgress, a view', () => {
 				failed: false,
 				view,
 				period: '12w',
-				screen: { view, from: BOARD }
+				screen: { view, from: BOARD },
+				today: TODAY
 			});
 		}
 	);

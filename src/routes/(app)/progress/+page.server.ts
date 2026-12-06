@@ -15,14 +15,17 @@ import { DEFAULT_VIEW, progressParams } from './params';
 
 /**
  * The view and period from the URL (params.ts), and on a view its screen, read for the owner's
- * today (worked out inside loadProgress, so it fails soft too). The home has no read of its own
- * here: it is the layout's (+layout.server.ts), which keeps it beside every view at a desk, so a
- * view switch reruns this load alone. A failed view is `failed`, with no screen; the test cookie
- * makes the read throw (load.ts).
+ * today (worked out inside loadProgress, so it fails soft too), and that day (`viewDay`), which
+ * tells the page when the list beside it was read on another (home-read.ts). The home has no read
+ * of its own here: it is the layout's (+layout.server.ts), which keeps it beside every view at a
+ * desk, so a view switch reruns this load alone. A failed view is `failed`, with no screen; the
+ * test cookie makes the read throw (load.ts).
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
 	const params = progressParams(url.searchParams);
-	if (params.view === DEFAULT_VIEW) return { ...params, failed: false as const, screen: null };
+	if (params.view === DEFAULT_VIEW) {
+		return { ...params, failed: false as const, screen: null, viewDay: null };
+	}
 	const origin = {
 		requestId: locals.requestId,
 		method: request.method,
@@ -34,12 +37,18 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		ownerId(locals),
 		{ ...params, origin },
 		new Date(),
-		readsFor(cookies)
+		readsFor(cookies, 'view')
 	);
 	if (data.failed || data.view === 'overview') {
-		return { ...params, failed: true as const, screen: null };
+		return { ...params, failed: true as const, screen: null, viewDay: null };
 	}
-	return { view: data.view, period: data.period, failed: false as const, screen: data.screen };
+	return {
+		view: data.view,
+		period: data.period,
+		failed: false as const,
+		screen: data.screen,
+		viewDay: data.today
+	};
 };
 
 /**

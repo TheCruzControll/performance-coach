@@ -17,18 +17,30 @@
   1024 px a view's list and the subline are not drawn and the title is for a screen reader alone.
   The home in a state (nothing yet, the first week, an empty period), a failed home and a view
   without its list are one readable column.
+
+  The home is read again after a navigation inside Progress when home-read.ts says so: back on the
+  home from a view, after its read failed, or when the view is read on another day than the list.
+  The old home shows meanwhile; a failed one waits for the new read instead of saying it failed.
+  Each view has its own title ('Strength · Progress'), which SvelteKit announces on a switch.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
-	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import {
+		afterNavigate,
+		beforeNavigate,
+		invalidate,
+		invalidateAll,
+		replaceState
+	} from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
+	import { HOME_READ, readHomeAgain } from './home-read';
 	import type PeriodSheetType from './PeriodSheet.svelte';
-	import { DEFAULT_VIEW, progressQuery } from './params';
+	import { DEFAULT_VIEW, progressQuery, progressTitle } from './params';
 	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
@@ -42,8 +54,15 @@
 
 	/** The home: the layout's read (+layout.server.ts), null when it failed. */
 	const home = $derived(data.home ?? null);
+	/**
+	 * The home is being read again after a navigation (home-read.ts). Set before the navigation
+	 * lands, so a home that failed waits for the new read instead of saying it did not load.
+	 */
+	let readingHome = $state(false);
+	/** The home's own read has not come back yet: its column is empty, and busy. */
+	const waiting = $derived(data.view === DEFAULT_VIEW && home === null && readingHome);
 	/** The page did not load: on the home the layout's read, on a view the page's. */
-	const failed = $derived(data.view === DEFAULT_VIEW ? home === null : data.failed);
+	const failed = $derived(data.view === DEFAULT_VIEW ? home === null && !waiting : data.failed);
 	/**
 	 * The list beside the screen at a desk: the home has history to list (8.1). The home in a state
 	 * stands in for the views, and a view whose list did not load stands alone, each one column.
@@ -107,10 +126,34 @@
 	}
 
 	// A view or period switch made offline would fail to load: keep the frame and the numbers.
-	beforeNavigate(({ to, cancel }) => {
-		if (to?.url.pathname !== page.url.pathname || navigator.onLine) return;
-		cancel();
-		offline = true;
+	// Otherwise, a navigation that will read the home again says so before it lands (the day of the
+	// view it lands on is not known yet, and a home that failed only shows on the home).
+	beforeNavigate(({ from, to, cancel, complete }) => {
+		if (to?.url.pathname === page.url.pathname && !navigator.onLine) {
+			cancel();
+			offline = true;
+			return;
+		}
+		readingHome = readHomeAgain({ from, to, homeDay: data.homeDay ?? null, viewDay: null });
+		// Cancelled or overtaken: nothing is read.
+		complete.catch(() => (readingHome = false));
+	});
+
+	// Landed: read the home again when home-read.ts says so, now with the view's day known. Never
+	// offline, where the read would fail to the error page.
+	afterNavigate(({ from, to }) => {
+		const again = readHomeAgain({
+			from,
+			to,
+			homeDay: data.homeDay ?? null,
+			viewDay: data.viewDay ?? null
+		});
+		if (!again || !navigator.onLine) {
+			readingHome = false;
+			return;
+		}
+		readingHome = true;
+		void invalidate(HOME_READ).finally(() => (readingHome = false));
 	});
 
 	async function retry() {
@@ -124,7 +167,7 @@
 </script>
 
 <svelte:head>
-	<title>Progress · Performance Coach</title>
+	<title>{progressTitle(data.view)} · Performance Coach</title>
 </svelte:head>
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
@@ -160,7 +203,7 @@
 
 	<!-- Its children are the screen's own boxes (display: contents); while another period loads
 	     they hold their place, dimmed after a beat, so a fast switch shows nothing. -->
-	<div class="period-content" inert={busy} aria-busy={busy} data-testid="period-content">
+	<div class="period-content" inert={busy} aria-busy={busy || waiting} data-testid="period-content">
 		{#if data.view !== DEFAULT_VIEW && split && home}
 			<ProgressList list={home.list} views current={data.view} />
 		{/if}

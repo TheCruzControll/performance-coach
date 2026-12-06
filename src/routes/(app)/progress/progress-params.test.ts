@@ -7,6 +7,7 @@ import {
 	periodName,
 	progressParams,
 	progressQuery,
+	progressTitle,
 	PROGRESS_VIEWS,
 	VIEW_LABEL
 } from './params.ts';
@@ -153,5 +154,15 @@ describe('offlineLine', () => {
 		['all', 'Offline. Showing everything as loaded']
 	] as const)('says what %s still shows', (period, line) => {
 		expect(offlineLine(period)).toBe(line);
+	});
+});
+
+describe('progressTitle', () => {
+	it('names the view before Progress, so a view picked from the list has a title of its own', () => {
+		expect(progressTitle('overview')).toBe('Progress');
+		expect(progressTitle('strength')).toBe('Strength · Progress');
+		expect(progressTitle('load')).toBe('Training load · Progress');
+		const titles = PROGRESS_VIEWS.map(progressTitle);
+		expect(new Set(titles).size, 'one title each').toBe(PROGRESS_VIEWS.length);
 	});
 });
