@@ -10,29 +10,27 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
-  While a rest runs, the menu's rows Pause or Resume it and Start the rest again (v2/10b), the
-  resting screen's rest and one behind the logger's 'Not saved on this device' alike; a stale rest
-  the device still holds (another device logged a newer set) gets none.
   Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
   In the strength workout's focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
-  ="close"`, still 'Workout options' until v2/11's Leaving), and the sheet gains, first, the rows
-  that carry what the header's Minimise, Previous and Next, the side list and Up next's Add exercise
-  did: Come back to it later (a link to Today), and, from the strength view (`strength`), All
-  exercises and Add an exercise, each closing the menu as its sheet opens.
+  ="close"`, still 'Workout options' until v2/11b's Leaving), and the sheet gains, first, Come back
+  to it later (a link to Today). What the header's Minimise, Previous and Next, the side list and
+  Up next's Add exercise did, the rest's rows and the settings are the clock's sheet's now
+  (ClockSheet.svelte, v2/11a, exported from here so it loads with the menu): the strength view's
+  All exercises and Add an exercise, Pause the rest and Start the rest again, and Rest and sounds.
+  The run and class pages' More menu keeps Finish, Settings and Discard.
 -->
 <script module lang="ts">
+	export { default as ClockSheet } from './ClockSheet.svelte';
 	export { default as HeaderFinish } from './HeaderFinish.svelte';
 </script>
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { StrengthMenu } from '#lib/client/workout/active.svelte.ts';
 	import type { InProgress } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
-	import type { RestState, WorkoutView } from '#lib/domain/workout/index.ts';
-	import { restDone } from '#lib/domain/workout/timers.ts';
+	import type { WorkoutView } from '#lib/domain/workout/index.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import IconButton from '#lib/ui/components/IconButton.svelte';
@@ -42,19 +40,12 @@
 	interface Props {
 		view: WorkoutView;
 		store: WorkoutStore;
-		/**
-		 * The rest that is running (ActiveWorkout.resting), on the resting screen, null for none: its
-		 * rows are offered for it alone, never for a stale rest the device holds.
-		 */
-		rest: RestState | null;
 		onfinish: () => void;
 		/** The header's More button, or the strength top line's ghost × (focus mode). */
 		trigger?: 'more' | 'close';
-		/** The strength view's rows (ActiveWorkout.strength): All exercises, Add an exercise. */
-		strength?: StrengthMenu | null;
 	}
 
-	let { view, store, rest: held, onfinish, trigger = 'more', strength = null }: Props = $props();
+	let { view, store, onfinish, trigger = 'more' }: Props = $props();
 
 	let open = $state(false);
 
@@ -95,19 +86,6 @@
 	function finish() {
 		open = false;
 		onfinish();
-	}
-
-	/** A strength row: the menu closes as the sheet it asks for opens over it. */
-	const opens = (act: (event: MouseEvent) => void) => (event: MouseEvent) => {
-		if (!open) return;
-		open = false;
-		act(event);
-	};
-
-	/** A rest's row: Pause or Resume, or Start the rest again, at the time of the tap (7.3). */
-	function rest(type: 'rest.pause' | 'rest.resume' | 'rest.reset') {
-		store.dispatch({ type, workoutId: view.workout.id, at: Date.now() });
-		open = false;
 	}
 
 	async function ask() {
@@ -194,54 +172,18 @@
 						data-testid="menu-minimise">Come back to it later</Button
 					>
 				{/if}
-				{#if strength?.exercises}
-					<Button
-						block
-						variant="secondary"
-						icon="train"
-						onclick={opens(strength.onexercises)}
-						data-testid="menu-exercises">All exercises</Button
-					>
-				{/if}
-				{#if strength}
-					<Button
-						block
-						variant="secondary"
-						icon="plus"
-						onpointerdown={strength.onaddintent}
-						onclick={opens(strength.onadd)}
-						data-testid="menu-add-exercise">Add an exercise</Button
-					>
-				{/if}
-				{#if held}
-					{#if !restDone(held, Date.now())}
-						<Button
-							block
-							variant="secondary"
-							icon={held.pausedAt === null ? 'pause' : 'play'}
-							onclick={() => rest(held.pausedAt === null ? 'rest.pause' : 'rest.resume')}
-							data-testid="menu-rest-pause"
-							>{held.pausedAt === null ? 'Pause the rest' : 'Resume the rest'}</Button
-						>
-					{/if}
-					<Button
-						block
-						variant="secondary"
-						icon="refresh"
-						onclick={() => rest('rest.reset')}
-						data-testid="menu-rest-reset">Start the rest again</Button
-					>
-				{/if}
 				<Button block icon="check" onclick={finish} data-testid="menu-finish">Finish workout</Button
 				>
-				<Button
-					block
-					variant="secondary"
-					icon="timer"
-					loading={settingsLoading}
-					onclick={settings}
-					data-testid="menu-settings">Settings</Button
-				>
+				{#if trigger === 'more'}
+					<Button
+						block
+						variant="secondary"
+						icon="timer"
+						loading={settingsLoading}
+						onclick={settings}
+						data-testid="menu-settings">Settings</Button
+					>
+				{/if}
 				<Button block variant="secondary" icon="trash" onclick={ask} data-testid="menu-discard"
 					>Discard workout</Button
 				>

@@ -13,6 +13,7 @@
  */
 import type { BaselineLift } from '../training/types.ts';
 import type { ExerciseTag, Measure, MovementPattern, SetRole } from '../training/vocabulary.ts';
+import type { LocalAction } from './mutations.ts';
 import type { KitExerciseMeta, KitSet, RestClass, RestState, StopwatchState } from './types.ts';
 
 // ---- The rest timer -------------------------------------------------------------------------
@@ -129,6 +130,21 @@ export function resetStopwatch(stopwatch: StopwatchState, now: number): Stopwatc
 		accumulatedMs: 0,
 		runningSince: stopwatch.runningSince === null ? null : now
 	};
+}
+
+/**
+ * The actions a stopwatch tap writes (v2/11 §6.1): one this device never started starts at the
+ * workout's start first, so the time it shows is kept.
+ */
+export function stopwatchTap(
+	view: { workout: { id: string; startedAt: string }; device: { stopwatch: StopwatchState } },
+	type: 'stopwatch.pause' | 'stopwatch.resume' | 'stopwatch.reset',
+	at: number
+): LocalAction[] {
+	const workoutId = view.workout.id;
+	const action: LocalAction = { type, workoutId, at };
+	if (view.device.stopwatch.startedAt !== null) return [action];
+	return [{ type: 'stopwatch.start', workoutId, at: Date.parse(view.workout.startedAt) }, action];
 }
 
 // ---- Which rest a set gets ------------------------------------------------------------------

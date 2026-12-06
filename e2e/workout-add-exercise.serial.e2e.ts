@@ -8,7 +8,7 @@
  *   ('RDL'); an added exercise with no sets is kept on this device across a reload
  * - an added exercise shows its last session in the set's hint once online, or 'No earlier sets
  *   on this device' offline
- * Exercises are added from the × menu's Add an exercise, and moved between with All exercises
+ * Exercises are added from the clock sheet's Add an exercise, and moved between with All exercises
  * (v2/10d).
  * - with no library on this device and offline, the picker says so; with the server unreachable,
  *   that it couldn't load
@@ -30,7 +30,7 @@ import {
 	enterNumbers,
 	exerciseName,
 	goToExercise,
-	openMenu,
+	openClock,
 	openSets,
 	readOutbox,
 	setRows
@@ -82,11 +82,11 @@ async function startAdHocStrength(page: Page): Promise<string> {
 	return row!.client_id;
 }
 
-/** Opens the picker from the empty session's button or the × menu's Add an exercise. */
+/** Opens the picker from the empty session's button or the clock sheet's Add an exercise. */
 async function openPicker(page: Page) {
 	const first = main(page).getByTestId('add-first-exercise');
 	if (await first.isVisible()) await first.click();
-	else await (await openMenu(page)).getByTestId('menu-add-exercise').click();
+	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
 }
 
@@ -361,8 +361,8 @@ test.describe('desktop', () => {
 		request
 	}, testInfo) => {
 		await startFromKit(page, request);
-		// The × menu's Add an exercise (v2/10d: no side list).
-		await (await openMenu(page)).getByTestId('menu-add-exercise').click();
+		// The clock sheet's Add an exercise (v2/10d: no side list; v2/11a: the clock's).
+		await (await openClock(page)).getByTestId('menu-add-exercise').click();
 		const dialog = page.getByRole('dialog', { name: 'Add exercise' });
 		await expect(dialog).toBeVisible();
 		await expect(search(page)).toBeFocused();
@@ -399,7 +399,7 @@ test.describe('desktop', () => {
 		await page.keyboard.press('Enter');
 		await expect(dialog).toBeHidden();
 		await expect(heading(page)).toHaveText(first);
-		await (await openMenu(page)).getByTestId('menu-exercises').click();
+		await (await openClock(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toContainText(first);
 	});
 });

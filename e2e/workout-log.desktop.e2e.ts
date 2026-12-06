@@ -101,7 +101,7 @@ test.describe('logging a set on a desktop', () => {
 		// numerals, the hint when it is a button, Done, the link.
 		const order = [
 			page.getByTestId('workout-menu-button'),
-			page.getByRole('button', { name: 'Pause workout time' }),
+			page.getByTestId('workout-clock'),
 			logger(page).getByTestId('exercise-line'),
 			logger(page).getByTestId('set-dashes'),
 			logger(page).getByTestId('set-xl'),
