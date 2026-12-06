@@ -1385,10 +1385,14 @@ matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-prec
 worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
 `unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
 caches it on first use like any build file; offline that character draws in the metric-matched
-fallback. `pnpm budgets` fails when the rule matches no file of the build, so a rename cannot
-quietly put the fonts back. On production at 504ee6b the precache was 289 files and 1,097.8 KB
-decoded; without the two files it is expected at **287 files and 1,064.5 KB**, until CI's
-`pnpm budgets` measures it.
+fallback. The four code points both files of a family cover (U+0304, U+0308, U+0329, U+2020) draw
+offline in the latin face of the same family instead. `pnpm budgets` fails when the rule matches
+no file the precache walk reaches (`latinExtFontProblem` in `scripts/lib/precache-scope.ts`), so a
+rename cannot quietly put the fonts back. On production at 504ee6b the precache was 289 files and
+1,097.8 KB decoded; without the two files CI's `pnpm budgets` measured **287 files and 1,064.5 KB**
+decoded (450.2 KB gzip) on d5ab3c27 (run 47583796659). v2/10d's head 1e357a74, without v2/14e,
+measured 291 files and 1,066.4 KB (run 47587930030); with both in, `main` measures 289 files and
+1,067.4 KB decoded (451.0 KB gzip) on 3565321c (run 47590411521).
 
 Under its precache line `pnpm budgets` prints where those bytes go, in the log and in CI's job
 summary (`scripts/lib/precache-breakdown.ts`): the 25 largest precached files by decoded size,
@@ -1400,7 +1404,9 @@ More room, not taken (measured on production at 504ee6b): zod and the validators
 54.9 KB) are in the precache only because the walk reaches them from
 `src/routes/workout/SyncIssuesSheet.svelte`, which loads them on demand and already carries on when
 their chunk is missing; leaving them out of the walk would save that. Leaving out the RUM chunk
-(2 files, about 9.7 KB) would save a little more.
+(2 files, about 9.7 KB) would save a little more. Both figures were measured by downloading every
+file production's worker precached at 504ee6b, and mapping its chunks to their modules with the
+`shellFiles` walk on a build one day older.
 
 A stylesheet a prerendered page renders with is inlined into it and precached once more as its
 file. The workout Shell's is inlined into all three workout pages, so a byte of it costs four in
