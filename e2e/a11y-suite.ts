@@ -403,6 +403,17 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 				});
 			}
 
+			test('the workout panel, a timed set held, has no violations', async ({ page }) => {
+				const panel = await openWorkoutPanel(page);
+				// Its Start holds it on its screen (v2/10f): the hold's clock, Stop and the link.
+				await pick(panel, 'set-kind', 'Timed');
+				const screen = panel.getByTestId('set-screen-specimen').getByTestId('set-logger');
+				await screen.getByTestId('complete-set').click();
+				await expect(screen.getByTestId('hold')).toBeVisible();
+				await page.waitForTimeout(300);
+				expect(await audit(page), 'a timed set held').toEqual([]);
+			});
+
 			// The set's sheets (v2/10c), one per test for WebKit's time: N2 is audited over What
 			// happened?, as the workout opens it.
 			const sheets: [string, keyof typeof SET_SHEETS, string | null][] = [

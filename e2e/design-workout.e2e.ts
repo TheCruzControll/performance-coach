@@ -188,6 +188,45 @@ test.describe('/design → Workout', () => {
 		}
 	});
 
+	test('a timed set’s Start holds it on its screen and Stop ends the hold; Holding shows its clock (v2/10f)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const specimen = panel.getByTestId('set-screen-specimen');
+		const screen = specimen.getByTestId('set-logger');
+		const button = screen.getByTestId('complete-set');
+		await pick(panel, 'set-kind', 'Timed');
+		await expect(button).toHaveText('Start');
+		await button.click();
+		// The hold is the set's block: its count, the time counting up, what it is held against.
+		const hold = screen.getByTestId('hold');
+		await expect(hold).toContainText('A2 Plank · set 2 of 3');
+		await expect(hold.getByRole('timer', { name: 'Held' })).toHaveText(/^0:\d\d$/);
+		await expect(hold).toContainText('of 0:45');
+		await expect(button).toHaveText('Stop');
+		await expect(screen).toHaveAccessibleName('A2 Plank');
+		await expect(screen.getByTestId('exercise-line')).toHaveCount(0);
+		await expectHitAreas(specimen.getByRole('button'));
+		await expectNoSideScroll(page);
+		await shoot(page, specimen, 'set-held');
+		await button.click();
+		await expect(hold).toHaveCount(0);
+		await expect(button).toHaveText('Start');
+
+		// Holding: the clock alone, 28 seconds into its 0:45 when the panel opened, counting on; its
+		// bar one CSS animation.
+		const alone = panel.getByTestId('hold-specimen').getByTestId('hold');
+		await expect(alone.getByRole('timer', { name: 'Held' })).toHaveText(/^\d+:\d\d$/);
+		await expect(alone).toContainText('A2 Plank · set 1 of 3');
+		await expect(alone).toContainText('of 0:45');
+		const bar = alone.getByTestId('hold-bar');
+		expect(await bar.evaluate((el) => el.getAnimations().length)).toBeLessThanOrEqual(1);
+		expect(await bar.evaluate((el) => (el as HTMLElement).style.transform)).toBe('');
+		await shoot(page, panel.getByTestId('hold-specimen'), 'holding');
+		expect(errors).toEqual([]);
+	});
+
 	test('the effort scale: five radios named 6 to 10, one picked at a time', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
 		// The scale's own specimen: the resting screen's specimens below hold one each too (v2/10b).

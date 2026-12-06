@@ -1,11 +1,12 @@
 /**
  * What the set screen's taps write (v2/10d, 4.6 and 4.7), loaded once its first render has
  * painted (StrengthView.svelte, through the page's chunk loader), as the logger was: Done, a
- * timed set's Log and I got fewer reps's Log log the set at hand with its follow-ups (log.ts: the
- * move the flow names, and the rest the device's settings start); Skip this set skips it. Each is
- * one dispatch through the store, and records performance.measure('pc:set-confirmed') from the tap
- * to the presented frame that shows the next screen (presented.ts). The iPhone's haptic is not
- * here: the strength view taps it in the tap itself (haptic.ts), loaded or not.
+ * timed set's Stop (the seconds held, v2/10f) and its Log, and I got fewer reps's Log log the set
+ * at hand with its follow-ups (log.ts: the move the flow names, and the rest the device's settings
+ * start); Skip this set skips it. A timed set's Start writes nothing (client/workout/hold.ts).
+ * Each is one dispatch through the store, and records performance.measure('pc:set-confirmed') from
+ * the tap to the presented frame that shows the next screen (presented.ts). The iPhone's haptic is
+ * not here: the strength view taps it in the tap itself (haptic.ts), loaded or not.
  * Its own chunk: the set screen paints without it, and a Done tapped before it has loaded waits
  * for it (StrengthView.svelte), at the time of the tap. It marks pc:logger-ready once per page as it
  * arrives (ready), the name the launch's timings read.

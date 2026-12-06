@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation, StrengthKit } from '../src/lib/domain/workout';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll, expectStableBoxes } from './desktop';
 import { captureScreen } from './support';
 import {
@@ -43,33 +42,11 @@ const PULL_UP = 4;
 
 /** Seeds the workout at `position`, opens /workout and waits for the store and the logger. */
 async function open(page: Page, position = 1, sync: SyncMode = 'hold'): Promise<string> {
-	const workoutId = await seedWorkout(page, kit);
-	if (position !== 1) await setPosition(page, workoutId, position);
+	const workoutId = await seedWorkout(page, kit, { position });
 	await gotoWorkout(page, 'strength', { sync });
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();
 	return workoutId;
-}
-
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
 }
 
 const logger = (page: Page) => page.getByTestId('set-logger');
@@ -288,8 +265,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 					weight === null ? null : { value: weight, unit: 'kg', basis: 'absolute' };
 			}
 		}
-		const workoutId = await seedWorkout(page, unplanned);
-		await setPosition(page, workoutId, LEG_PRESS);
+		await seedWorkout(page, unplanned, { position: LEG_PRESS });
 		await gotoWorkout(page, 'strength', { sync: 'hold' });
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Leg press');
@@ -363,11 +339,18 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await (await openMenu(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toHaveText(/Plank/);
 		await closeSheet(page, 'workout-side');
-		// The plank logs a time, in m:ss, held (W6).
+		// The plank logs a time, in m:ss, held (W6): its Done is Start, and held, Stop logs the
+		// seconds held (v2/10f).
 		await expect(xl(page)).toHaveText('0:45');
 		await expect(m(page)).toHaveText('Hold');
-		// The round's last member: its rest takes the screen in the frame after the tap, and asks how
-		// hard the plank was. Start next set goes back to A1, set 2.
+		await expect(done(page)).toHaveText('Start');
+		await done(page).click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expect(done(page)).toHaveText('Stop');
+		// Held a second: a Stop within half a second of Start is a double tap's second, no Stop.
+		await expect(logger(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
+		// The round's last member: its rest takes the screen in the frame after Stop's tap, and asks
+		// how hard the plank was. Start next set goes back to A1, set 2.
 		expect((await completeInFrame(page)).resting).toBe(true);
 		await afterDone(page, { effort: 7 });
 		await expect(heading(page)).toHaveText('A1 Pull-up');
@@ -397,10 +380,12 @@ test.describe('logging a set (IndexedDB only)', () => {
 			exerciseId: a2.exercise.id,
 			setIndex: 1,
 			reps: null,
-			seconds: 45,
 			weight: null,
 			rpe: null
 		});
+		// The whole seconds held from Start to Stop, at least one: not the 0:45 it was held against.
+		const held = plank!.payload.seconds;
+		expect(Number.isInteger(held) && held! >= 1, `${held} seconds held`).toBe(true);
 		expect(second!.payload).toMatchObject({
 			position: PULL_UP,
 			setIndex: 2,
@@ -411,7 +396,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		const edits = await setEdits(page);
 		expect(edits).toHaveLength(1);
 		expect(edits[0]).toMatchObject({ entityId: plank!.entityId });
-		expect(edits[0]!.payload).toMatchObject({ seconds: 45, reps: null, weight: null, rpe: 7 });
+		expect(edits[0]!.payload).toMatchObject({ seconds: held, reps: null, weight: null, rpe: 7 });
 		// The move to the partner is device state, written with the set: a reload keeps it.
 		await page.reload();
 		await expect(heading(page)).toHaveText('A2 Plank');
@@ -625,10 +610,21 @@ test.describe('logging a set (IndexedDB only)', () => {
 		]);
 		await closeSheet(page, 'stepper-sheet');
 
-		// The round's rest, after the pull-up and the plank: the time, the five effort circles and
-		// Start next set, each at least 44 px.
+		// The plank held (v2/10f): Stop and the link, each at least 44 px.
 		await done(page).click();
 		await expect(heading(page)).toHaveText('A2 Plank');
+		await done(page).click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expectTargets([
+			['Stop', done(page)],
+			['link', logger(page).getByTestId('set-more')]
+		]);
+		await expectNoSideScroll(page);
+
+		// The round's rest, after the pull-up and the plank held a second (a Stop sooner than half a
+		// second is no Stop): the time, the five effort circles and Start next set, each at least
+		// 44 px.
+		await expect(logger(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
 		await done(page).click();
 		await expect(resting(page)).toBeVisible();
 		const circles = resting(page).getByTestId('effort').locator('label');
@@ -717,8 +713,7 @@ test.describe('logging offline (service worker)', () => {
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});
-		const workoutId = await seedWorkout(page, kit);
-		await setPosition(page, workoutId, LEG_PRESS);
+		await seedWorkout(page, kit, { position: LEG_PRESS });
 		await context.setOffline(true);
 		await page.goto('/workout');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();

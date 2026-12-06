@@ -272,6 +272,21 @@ describe('the inline script', () => {
 		expect(root.find('hint')[0]!.tag).toBe('p');
 	});
 
+	it('draws a timed set’s filled button as Start, as its screen reads before the hold (v2/10f)', () => {
+		const storage = memoryStorage();
+		write(
+			storage,
+			prepaintCard({
+				...words,
+				numerals: { xl: { value: '0:45', unit: null }, m: { value: 'Hold · +10 kg', unit: null } }
+			})
+		);
+		const root = paint(storage);
+		expect(root.find('m')[0]!.getAttribute('data-word')).toBe('hold');
+		expect(texts(root, 'done')).toEqual(['Start']);
+		expect(texts(root, 'link')).toEqual(['Something went differently']);
+	});
+
 	it('draws the words as text, never as markup', () => {
 		const storage = memoryStorage();
 		const name = '<img src=x onerror="alert(1)">';
