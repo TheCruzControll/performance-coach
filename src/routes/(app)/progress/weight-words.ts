@@ -11,13 +11,18 @@
  */
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import type { Direction, GoalStatus, MilestoneState } from '#lib/domain/analytics/weight-goal.ts';
+import {
+	isReached,
+	type Direction,
+	type GoalStatus,
+	type MilestoneState
+} from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { cleanFloat, NBSP, type WeightUnit } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekday-info.ts';
 import { countWords, dayMonth, MINUS, monthOf, viewEmptyPeriod } from './progress-words.ts';
 
-/** The view's name, as VIEW_LABEL names it from v2/18c (params.ts). */
+/** The view's name: params.ts's VIEW_LABEL.weight, the same word. */
 export const WEIGHT_LABEL = 'Body weight';
 
 /** A year is said for a day in another year that is more than this many days from today. */
@@ -45,6 +50,10 @@ export function signedWeightText(value: number, unit: WeightUnit): string {
 	const sign = rounded > 0 ? '+' : rounded < 0 ? MINUS : '';
 	return `${sign}${Math.abs(rounded).toFixed(1)}${NBSP}${unit}`;
 }
+
+/** A size rounded up to one decimal, away from zero: 0.52 is 0.6, 0.5 is 0.5. */
+export const roundUp = (size: number): number =>
+	cleanFloat(Math.ceil(cleanFloat(Math.abs(size) * 10, 6)) / 10, 1);
 
 /** The goal's weight in a sentence, no unit: '77', '77.5'. */
 export function targetText(value: number): string {
@@ -170,10 +179,9 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 	const s = g.status;
 	const target = targetText(g.targetWeight);
 	const by = monthWords(g.targetOn, today);
-	// Reached is what the words can say: a distance that rounds to 0.0 is reached (a loss or gain
-	// 0.03 short would otherwise read "0.0 kg short of 77"), as the weekly review reads it.
-	const reached = g.direction !== 'maintain' && cleanFloat(s.distanceLeft, 1) === 0;
-	if (reached) {
+	// Reached is the domain's rule (isReached: a distance that rounds to 0.0), the one the coach's
+	// tool and the weekly review read too, so a loss or gain 0.03 short never reads "0.0 kg short".
+	if (isReached(g.direction, s.distanceLeft)) {
 		if (s.daysLeft >= 7) {
 			const weeks = Math.floor(s.daysLeft / 7); // 5
 			return `You reached ${target}, ${countWords(weeks)} ${weeks === 1 ? 'week' : 'weeks'} early`;
@@ -190,7 +198,9 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 		return `Your goal day has passed, ${bodyWeightText(s.distanceLeft, unit)} short of ${target}`; // 9
 	if (g.direction === 'maintain') {
 		if (s.verdict === 'on_track') return `You are holding at ${target}, as planned`; // 10
-		return `You are ${bodyWeightText(s.gap, unit)} ${s.trend > s.line ? 'above' : 'below'} ${target}`; // 11
+		// The gap is said rounded up: the verdict compares it at two decimals, so 0.52 kg is off the
+		// line and must not read "0.5 kg" (the tolerance) beside it.
+		return `You are ${bodyWeightText(roundUp(s.gap), unit)} ${s.trend > s.line ? 'above' : 'below'} ${target}`; // 11
 	}
 	const verb = g.direction === 'loss' ? 'losing' : 'gaining';
 	const moving = movesTheGoalsWay(s.actualRate, g.direction);

@@ -15,6 +15,8 @@
  *   distance left, and the answer says them
  * - a target the trend is already past, a month before its day, needs no change per week either:
  *   the answer says it is reached, never a rate back toward it
+ * - a stale trend judges nothing that is still ahead or fell in the gap: no change per week, and
+ *   those milestones read no_data (weight-goal.ts: the one rule the screen and the review share)
  */
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -394,6 +396,34 @@ describe('the coach reads the owner’s weight', () => {
 			expect(out.goal!.distanceLeft!.value).toBeGreaterThan(0);
 			// The trend's own change per week is measured, not needed: it is still given.
 			expect(out.goal!.actualRate).not.toBeNull();
+		});
+	});
+
+	it('judges nothing on a stale trend: no change per week to the target, and no milestone whose day the weigh-ins did not reach', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			// The last weigh-in is 27 October: 15 days before TODAY, so the trend is held, not read.
+			for (const [measuredOn, value] of WEIGH_INS.filter(([day]) => day <= '2026-10-27'))
+				await logWeight(owner, { value, unit: 'kg', measuredOn }, { db, now: NOW });
+			await goal(db, owner);
+			const out = await readWeight(db, owner);
+			const facts = await getWeightFacts(owner, TODAY, { db });
+
+			expect(out.stale).toBe(true);
+			expect(out.goal).toMatchObject({ stale: true, requiredRate: null });
+			// What is left is still said, from the held trend: the goal's day is a month and a half off.
+			expect(out.goal!.daysLeft).toBe(50);
+			expect(out.goal!.distanceLeft!.value).toBeGreaterThan(0);
+			// 5 October was read; 5 November fell 9 days after the last weigh-in, and 1 December is ahead.
+			expect(out.goal!.milestones.map((m) => [m.day, m.status])).toEqual([
+				['2026-10-05', expect.stringMatching(/^(hit|missed)$/)],
+				['2026-11-05', 'no_data'],
+				['2026-12-01', 'no_data']
+			]);
+			// The tool says what the service says: one rule.
+			expect(facts.goal!.milestones.map((m) => m.status)).toEqual(
+				out.goal!.milestones.map((m) => m.status)
+			);
 		});
 	});
 

@@ -18,9 +18,14 @@
  * 4. The required rate is the change a week from today's trend that reaches the target on its day.
  *    A rate a week needs a week to run over, so with fewer than REQUIRED_RATE_DAYS left (the target
  *    day included) and after it there is none: distanceLeft and daysLeft say what is left. A target
- *    the trend has reached (at it, or past it in the goal's direction: distanceLeft 0) needs no
- *    rate either, never one back toward it. A maintain goal has no far side, so it is never
- *    reached and keeps its rate.
+ *    the trend has reached (isReached: at it, or past it in the goal's direction, as far as one
+ *    decimal says) needs no rate either, never one back toward it. A maintain goal has no far
+ *    side, so it is never reached and keeps its rate.
+ * 5. A stale trend (the last weigh-in more than STALE_DAYS before the day judged) is a held number,
+ *    not a reading: it gives no required rate, and a milestone judged on it is `no_data`, whether
+ *    it is still ahead or its day fell in the gap. A milestone whose day the trend had a reading
+ *    for (a day on or before the last weigh-in, or within STALE_DAYS after it) keeps its verdict.
+ *    The screen, the coach and the weekly review all read these rules from here.
  *
  * Milestones are in the goal's unit (the unit it was entered in). The figures read against the trend
  * are in the unit asked for: the goal and the milestones are converted into it first. Outputs are
@@ -100,7 +105,8 @@ export type GoalStatus =
 			/**
 			 * The weekly change needed from the trend to reach the target by target_on; null with
 			 * fewer than REQUIRED_RATE_DAYS left, once it has passed (distanceLeft and daysLeft say
-			 * what is left), and once a loss or gain goal's target is reached (distanceLeft 0).
+			 * what is left), once a loss or gain goal's target is reached (isReached), and while the
+			 * trend is stale (`stale`).
 			 */
 			requiredRate: number | null;
 			/** The trend's weekly rate over ACTUAL_RATE_DAYS; null when the window has too little data. */
@@ -325,6 +331,16 @@ function pathAt(points: readonly Milestone[], day: IsoDate): number {
 	return last.weight;
 }
 
+/**
+ * Whether a loss or gain goal is reached: the trend is at the target or past it in the goal's
+ * direction, as far as one decimal says (a distance that rounds to 0.0 is reached, so no sentence
+ * says "0.0 kg short"). A maintain goal has no far side, so it is never reached. The one rule the
+ * screen, the coach's tool and the weekly review read a reached goal by.
+ */
+export function isReached(direction: Direction, distanceLeft: number): boolean {
+	return direction !== 'maintain' && cleanFloat(distanceLeft, 1) === 0;
+}
+
 /** The goal's status today against the trend and the line. */
 export function goalStatus(
 	goal: WeightGoal,
@@ -356,8 +372,8 @@ export function goalStatus(
 				? Math.max(0, g.targetWeight - trend)
 				: Math.abs(trend - g.targetWeight)
 	);
-	// At the target or past it in the goal's direction; a maintain goal has no far side.
-	const reached = direction !== 'maintain' && distanceLeft === 0;
+	// At the target or past it in the goal's direction (to one decimal); a maintain goal has no far side.
+	const reached = isReached(direction, distanceLeft);
 	const listed = milestonesAs(milestones, goal.unit, unit).sort(byDay);
 	// Negative once the target day has passed.
 	const toTarget = daysBetween(today, g.targetOn);
@@ -366,8 +382,9 @@ export function goalStatus(
 		trend,
 		line,
 		gap: round(Math.abs(trend - line)),
+		// A stale trend is a held number, not a reading: it needs no pace asked of it (5).
 		requiredRate:
-			reached || toTarget < REQUIRED_RATE_DAYS
+			reached || reading.stale || toTarget < REQUIRED_RATE_DAYS
 				? null
 				: round(((g.targetWeight - trend) / toTarget) * 7),
 		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
@@ -394,7 +411,9 @@ function hitOf(direction: Direction, trend: number, weight: number, unit: Weight
  * missed on the trend of its day (missed when the series has no trend that day). A milestone on or
  * after today is judged with today's trend against the path through the start, the milestones and
  * the target at today, so every upcoming milestone shares one verdict. `no_data` for those when
- * there is no goal data today.
+ * there is no goal data today, and for any milestone the trend is only held for: a stale trend
+ * today judges no upcoming one, and a milestone whose day is more than STALE_DAYS after the last
+ * weigh-in was never read on a weigh-in, so it is not hit or missed on the held number.
  */
 export function milestoneStatus(
 	goal: WeightGoal,
@@ -412,7 +431,8 @@ export function milestoneStatus(
 		{ day: g.targetOn, weight: g.targetWeight }
 	];
 	const now = trendOn(series, today);
-	const trendToday = now !== null && hasWeighIn(g, series) ? now.trend : null;
+	// A stale trend is held, not read: it judges nothing that is still ahead.
+	const trendToday = now !== null && !now.stale && hasWeighIn(g, series) ? now.trend : null;
 	const pathToday = pathAt(path, today);
 	return listed.map(({ day, weight }) => {
 		if (day >= today) {
@@ -421,6 +441,7 @@ export function milestoneStatus(
 			return { day, weight, status };
 		}
 		const then = trendOn(series, day);
+		if (then?.stale) return { day, weight, status: 'no_data' as const };
 		const hit = then !== null && hitOf(direction, then.trend, weight, unit);
 		return { day, weight, status: hit ? 'hit' : 'missed' };
 	});

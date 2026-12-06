@@ -33,7 +33,7 @@ import type { TrendResult } from '../../analytics/trend.ts';
 import type { SeriesPoint } from '../../analytics/types.ts';
 import { dailyTrend, trendOn } from '../../analytics/weight.ts';
 import type { WeighIn } from '../../analytics/weight.ts';
-import { goalStatus } from '../../analytics/weight-goal.ts';
+import { directionOf, goalStatus, isReached } from '../../analytics/weight-goal.ts';
 import type { GoalStatus, Milestone, WeightGoal } from '../../analytics/weight-goal.ts';
 import { ANALYTICS_VERSION } from '../../analytics/version.ts';
 import * as workload from '../../analytics/workload.ts';
@@ -335,9 +335,11 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 		if (passed) return '';
 		// The date, not a count of days: the review is stored and read on later days.
 		const due = `target on ${new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${goal!.targetOn}T00:00:00Z`)).replace(',', '')}`;
-		const left = weight(s.distanceLeft);
-		// Reached carries no date: the day can be months off, and a date beside it reads as when.
-		return left === weight(0) ? ' · target reached' : ` · ${due}, ${left} to go`;
+		// Reached carries no date: the day can be months off, and a date beside it reads as when. What
+		// reached means is the domain's (isReached), the screen's and the coach's too.
+		return isReached(directionOf(goal!), s.distanceLeft)
+			? ' · target reached'
+			: ` · ${due}, ${weight(s.distanceLeft)} to go`;
 	};
 	let call: Call;
 	if (stale) call = ['not_enough_data', 'No weigh-in in the last 7 days'];

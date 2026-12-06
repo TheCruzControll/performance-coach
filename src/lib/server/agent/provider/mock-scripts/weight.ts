@@ -7,10 +7,12 @@
  *   goal) reads the trend, the change per week and the goal, and states whether the trend is ahead
  *   of the goal line, behind it or on track, with the gap, as the tool gave the verdict. With a
  *   week or more to the target it gives the change per week the target needs; in its final week,
- *   and once the trend has reached the target, the tool gives none, so it says when the target is
- *   due and how far the trend is from it, or that it has reached it.
+ *   once the trend has reached the target (to one decimal) and while the trend is stale, the tool
+ *   gives none, so it says when the target is due and how far the trend is from it, or that it has
+ *   reached it.
  * With no weigh-in logged, it says so and gives no figure.
  */
+import { isReached, type Direction } from '../../../../domain/analytics/weight-goal.ts';
 import type { MockContext, MockScript } from '../mock.ts';
 
 const WEIGHT =
@@ -37,10 +39,11 @@ interface WeighIn {
 	source: Ref;
 }
 interface Goal {
+	direction: Direction;
 	verdict: 'ahead' | 'behind' | 'on_track' | 'no_data';
 	targetOn: string;
 	gap: Figure | null;
-	/** Null with fewer than 7 days to the target day, after it, and once the target is reached. */
+	/** Null: fewer than 7 days to the target day, after it, target reached, or the trend stale. */
 	requiredRate: Movement | null;
 	actualRate: Movement | null;
 	distanceLeft: Figure | null;
@@ -86,7 +89,9 @@ function targetLine(goal: Goal, unit: string, today: string): string[] {
 		];
 	const left = goal.distanceLeft;
 	if (goal.requiredRate || !left || goal.daysLeft === null || today > goal.targetOn) return [];
-	const where = left.value === 0 ? 'has reached it' : `is ${amount(left.value, unit)} from it`;
+	const where = isReached(goal.direction, left.value)
+		? 'has reached it'
+		: `is ${amount(left.value, unit)} from it`;
 	return [
 		`[metric method=${left.method}] Your target is due ${due(goal.daysLeft)}, and your trend ${where} ${cite(left.sources[0]!)}.`
 	];

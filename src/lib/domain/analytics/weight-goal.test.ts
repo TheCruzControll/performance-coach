@@ -8,6 +8,7 @@ import {
 	generateMilestones,
 	goalLine,
 	goalStatus,
+	isReached,
 	type Milestone,
 	MILESTONES_MAX,
 	milestoneStatus,
@@ -541,5 +542,84 @@ describe('the nutrition phase suggestion', () => {
 		const goal = { ...LOSS, startWeight: 88, targetWeight: 79.996 };
 		const status = goalStatus(goal, flat(80, range(0, 50)), at(50), 'kg', []);
 		expect(status).toMatchObject({ distanceLeft: 0, requiredRate: null, percentDone: 100 });
+	});
+});
+
+describe('reached: one rule for the screen, the coach and the weekly review', () => {
+	it('is a distance that rounds to 0.0 for a loss or a gain, and never for a maintain goal', () => {
+		expect(isReached('loss', 0)).toBe(true);
+		expect(isReached('gain', 0.04)).toBe(true);
+		expect(isReached('loss', 0.05)).toBe(false);
+		expect(isReached('loss', 0.1)).toBe(false);
+		expect(isReached('maintain', 0)).toBe(false);
+	});
+
+	it.each([
+		{ goal: 'loss', trend: 80.03 },
+		{ goal: 'gain', trend: 79.97 }
+	] as const)(
+		'a $goal goal 0.03 kg short is reached: no rate back toward it, 100 percent, with the 0.03 kept',
+		({ goal, trend }) => {
+			const status = goalStatus(
+				goal === 'loss' ? LOSS : GAIN,
+				flat(trend, range(0, 50)),
+				at(50),
+				'kg',
+				[]
+			);
+			expect(status).toMatchObject({ requiredRate: null, percentDone: 100, distanceLeft: 0.03 });
+		}
+	);
+
+	it('is not reached 0.1 kg short: the rate it needs stays', () => {
+		const status = goalStatus(LOSS, flat(80.1, range(0, 50)), at(50), 'kg', []);
+		expect(status).toMatchObject({ distanceLeft: 0.1, requiredRate: -0.01 });
+	});
+});
+
+describe('a stale trend is held, not read (spec v2/18c: one vocabulary)', () => {
+	// Weighed through day 50; the trend is read for a week after it, and held beyond that.
+	const weighed = flat(88, range(0, 50));
+
+	it('still needs a rate a week after its last weigh-in, and none a day later', () => {
+		expect(goalStatus(LOSS, weighed, at(57), 'kg', [])).toMatchObject({
+			stale: false,
+			requiredRate: -1.3
+		});
+		expect(goalStatus(LOSS, weighed, at(58), 'kg', [])).toMatchObject({
+			stale: true,
+			requiredRate: null,
+			// What is left is still said: the held trend, the days.
+			distanceLeft: 8,
+			daysLeft: 42
+		});
+	});
+
+	it('judges no upcoming milestone on a stale trend, and every one on a fresh trend', () => {
+		const list: Milestone[] = [
+			{ day: at(60), weight: 86 },
+			{ day: at(80), weight: 84 }
+		];
+		const fresh = milestoneStatus(LOSS, list, weighed, at(57), 'kg');
+		expect(fresh.map((r) => r.status)).toEqual(['behind', 'behind']);
+		const stale = milestoneStatus(LOSS, list, weighed, at(58), 'kg');
+		expect(stale.map((r) => r.status)).toEqual(['no_data', 'no_data']);
+	});
+
+	it('leaves a milestone the trend was read for its Hit or Missed, and judges none the gap swallowed', () => {
+		// The last weigh-in is day 50: a milestone to day 57 had a reading, from day 58 it is held.
+		const list: Milestone[] = [
+			{ day: at(40), weight: 86 },
+			{ day: at(57), weight: 86 },
+			{ day: at(58), weight: 86 },
+			{ day: at(70), weight: 84 }
+		];
+		const read = milestoneStatus(LOSS, list, weighed, at(80), 'kg');
+		expect(read.map((r) => r.status)).toEqual(['missed', 'missed', 'no_data', 'no_data']);
+	});
+
+	it('judges a milestone on a day before the last weigh-in as ever', () => {
+		const list: Milestone[] = [{ day: at(20), weight: 88 }];
+		expect(milestoneStatus(LOSS, list, weighed, at(120), 'kg')[0]!.status).toBe('hit');
 	});
 });

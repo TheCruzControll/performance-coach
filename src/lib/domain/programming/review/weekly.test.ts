@@ -742,6 +742,16 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		}
 	});
 
+	it('says a target the trend is a hair short of is reached, as the screen and the coach do (isReached)', () => {
+		const verdict = (value: number) =>
+			bodyFinding(composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)))))?.verdict;
+		// 0.03 kg above a 78 kg loss target is 0.0 at one decimal: reached, with no rate and no date.
+		expect(verdict(78.03)).toEqual({ level: 'good', words: '4.1 kg ahead · target reached' });
+		// 0.1 kg short is not.
+		expect(verdict(78.1)?.words).toContain(' · needs ');
+		expect(verdict(78.1)?.words).not.toContain('reached');
+	});
+
 	it('reads the change as the trend on this Sunday less the trend on the Sunday before', () => {
 		// The trend holds 84 to 1 November, then moves a tenth of each day's gap to 82: 82 + 2 × 0.9^7.
 		const entries = [...weighIns(84, '2026-10-01', day(-1)), ...weighIns(82, day(0), day(6))];
