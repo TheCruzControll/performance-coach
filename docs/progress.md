@@ -38,6 +38,12 @@ and updates milestones.md.
 
 ## Recently merged
 
+- Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
+  use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
+  the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
+  `precacheKb` and `precacheFiles` are unchanged. A failed load of it offline is quiet and a later
+  start retries. A phone that has never loaded the app online sends no vitals for an offline
+  launch (docs/decisions.md).
 - The service worker no longer downloads the latin-ext font files at install (33.3 KB): CI
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
@@ -265,6 +271,25 @@ and updates milestones.md.
   answer's last page moves focus only if the owner has not moved it, the Show older test no longer
   asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
   run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
+- **Instrument v2 forget something the coach picked up, with Undo (`v2/20c`), the third of seven for
+  `v2/20`.** A pain report, a decision or a proposal turned down opens a sheet with Forget this
+  (never what Profile holds), which says what it does: new conversations won’t start from it, and
+  the history keeps it. The sheet closes and the row becomes one line, 'forgotten', with Undo, which
+  brings the row back with focus on it; a refused forget or undo says so and goes again, and only an
+  action's own success counts (a redirect is the router's). A decision gets a sheet of its own (who,
+  the day, why, Forget), which closes `v2/20b`'s link-less decision follow-up. The record is never
+  deleted: the table `coach_memory_forgotten` (migration `0039`, additive, owner-keyed) names it,
+  the memory snapshot and the coach's pain list leave it out (after their limits, so it frees no
+  slot), `MEMORY_PROFILE_QUERIES` is 10, and the actions `forget` and `remember` on `/profile/coach`
+  are owner-only, Origin-checked and rate-limited (`coach.action`). The backup catalogue takes the
+  table with no edit. Q2 is the default in `docs/known-issues.md`. Review's fixes: the id is checked
+  by kind (`isForgettableId`: a program decision's is a number, the rest uuids), the sheet keeps the
+  item it sent, Undo is per line and named by its line, and `$app/forms` comes with the lazy
+  sheet. A pain report's source named its workout by the row id, so 'See the workout' (v2/20b) opened
+  'Nothing here': `painReportsSince` now joins `workouts` on its primary key and the source carries
+  the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
+  answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
+  the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

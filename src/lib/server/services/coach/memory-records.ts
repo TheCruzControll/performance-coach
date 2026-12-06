@@ -94,7 +94,7 @@ const painReportOf = (p: PainRow): MemoryPainReport => ({
 	severity: p.severity,
 	action: p.action,
 	note: p.note,
-	source: { type: 'pain_report', id: p.id, date: p.date, workoutId: p.workoutId }
+	source: { type: 'pain_report', id: p.id, date: p.date, workoutId: p.workoutClientId }
 });
 
 const noteOf = (row: { id: string; date: string; summary: string }): MemoryNote => ({
@@ -212,7 +212,9 @@ export async function loadMemoryRecords(
 
 /**
  * The owner's pain reports from the last MEMORY_RECORD_DAYS days as of `today`, newest first, at
- * most `limit`: what memory lists, for get_training_preferences. One query.
+ * most `limit`: what memory lists, for get_training_preferences, less the ones the owner told
+ * the coach to forget (read after the limit, as the snapshot does, so none frees a slot). Two
+ * queries.
  */
 export async function listRecentPainReports(
 	ownerId: string,
@@ -221,6 +223,10 @@ export async function listRecentPainReports(
 ): Promise<MemoryPainReport[]> {
 	const { db } = resolveDeps(deps);
 	const since = addDays(today, 1 - MEMORY_RECORD_DAYS);
-	const rows = await createCoachMemoryRepository(db).painReportsSince(ownerId, since, limit);
-	return rows.map(painReportOf);
+	const repo = createCoachMemoryRepository(db);
+	const rows = await repo.painReportsSince(ownerId, since, limit);
+	const gone = new Set(
+		(await repo.forgotten(ownerId)).filter((f) => f.type === 'pain_report').map((f) => f.id)
+	);
+	return rows.filter((p) => !gone.has(p.id)).map(painReportOf);
 }
