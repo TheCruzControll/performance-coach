@@ -7,7 +7,7 @@
  */
 import type { ComponentProps } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import StepperRow from './StepperRow.svelte';
 
 const BASE = { label: 'In a week', question: 'How far in a week?', start: 20, max: 500 };
@@ -81,5 +81,40 @@ describe('StepperRow', () => {
 		expect(html).not.toContain('Use ');
 		expect(html).not.toContain('I don’t know');
 		expect(html).not.toContain('20 km');
+	});
+
+	describe('the sheet, open', () => {
+		// A server render never mounts a closed sheet's body, so the sheet is stood in for by its
+		// children: what a tap on the row would show.
+		afterEach(() => {
+			vi.doUnmock('./BottomSheet.svelte');
+			vi.resetModules();
+		});
+
+		async function opened(props: Partial<ComponentProps<typeof StepperRow>>) {
+			vi.resetModules();
+			vi.doMock('./BottomSheet.svelte', () => {
+				type Draw = { component: (body: (draw: Draw) => void, owner: unknown) => void };
+				const Sheet = (draw: Draw, props: { children?: (draw: Draw) => void }) =>
+					draw.component((inner) => props.children?.(inner), Sheet);
+				return { default: Sheet };
+			});
+			// Both from the fresh module graph, so one copy of Svelte renders them.
+			const { render: renderFresh } = await import('svelte/server');
+			const { default: Row } = await import('./StepperRow.svelte');
+			return renderFresh(Row, { props: { ...BASE, value: 90, ...props } }).body;
+		}
+
+		it('offers I don’t know by default', async () => {
+			const html = await opened({});
+			expect(html).toMatch(/<span class="label[^"]*"><!---->Use \d+<!----><\/span>/);
+			expect(html).toContain('I don’t know');
+		});
+
+		it('leaves I don’t know out with canClear false: a number that always has a value', async () => {
+			const html = await opened({ canClear: false });
+			expect(html).toMatch(/<span class="label[^"]*"><!---->Use \d+<!----><\/span>/);
+			expect(html).not.toContain('I don’t know');
+		});
 	});
 });

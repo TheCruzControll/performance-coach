@@ -38,6 +38,19 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 Rest and sounds is values you tap (`v2/11c`), the fourth of eleven for `v2/11`.**
+  `SettingsSheet.svelte` (the clock sheet's Rest and sounds, and the run and class pages' More) is
+  titled 'Rest and sounds', 'Kept on this device. A rest your plan sets always wins.': four rows
+  (Main lifts, Other compounds, Isolation, Timed holds) with their length at the end ('3:00'),
+  each a `StepperRow` whose sheet is 'Rest for isolation', a stepper and 'Use 1:00' with no 'I
+  don't know'; then a `SwitchRow` per feedback the browser has ('Start rest after each set',
+  'Sound when rest ends', 'Vibration', 'Keep the screen awake'), On in secondary or Off in
+  tertiary at the end. The sentences under each row are gone, `REST_CLASS_WORDS` lost its unread
+  `hint`, and a settings write that fails is one red alert line. New `SwitchRow.svelte`
+  (`src/lib/ui/components`, shown on `/design` → Inputs, one on and one off); `StepperRow` gains
+  `canClear` (default true). Storage and the values are unchanged. e2e: `workout-settings` edits a
+  rest through its row and the sheet; the desktop walk goes row, sheet and switch by keyboard;
+  `design-inputs` gains the switch row. The e2e and unit runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

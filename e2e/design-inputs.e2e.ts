@@ -5,7 +5,7 @@
  * numeral between the ± at its edges with its unit under it, three digits fitting at 320 px.
  * StepperRow: its stepper's suggestion stored only by Use, I don't know. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
- * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
+ * the whole row flips. SwitchRow: a switch row with On or Off at its end. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
  * Runs on Chromium and WebKit; axe for the same panel lives in a11y-suite.ts.
  */
@@ -703,6 +703,35 @@ test.describe('/design → Inputs: toggle and tags', () => {
 		await home.focus();
 		await page.keyboard.press('Space');
 		await expect(home).toBeChecked();
+		expect(errors).toEqual([]);
+	});
+
+	test('a SwitchRow is a named switch row with On or Off at its end, one tap or Space flips', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const sound = page.getByRole('switch', { name: 'Sound when rest ends' });
+		const vibration = page.getByRole('switch', { name: 'Vibration' });
+		const value = page.getByTestId('switch-row-value');
+		await sound.scrollIntoViewIfNeeded();
+
+		// One on, one off; the drawn On or Off is not part of the name, aria-checked says it.
+		await expect(sound).toBeChecked();
+		await expect(sound).toHaveText(/^\s*Sound when rest ends\s*On\s*$/);
+		await expect(sound).toHaveAccessibleName('Sound when rest ends');
+		await expect(vibration).not.toBeChecked();
+		await expect(vibration).toHaveText(/^\s*Vibration\s*Off\s*$/);
+		await expect(value).toHaveText('value: {"soundOn":true,"vibrationOn":false}');
+		expect((await sound.boundingBox())!.height).toBeGreaterThanOrEqual(60);
+
+		await vibration.click();
+		await expect(vibration).toBeChecked();
+		await expect(vibration).toHaveText(/On\s*$/);
+		await sound.focus();
+		await page.keyboard.press('Space');
+		await expect(sound).not.toBeChecked();
+		await expect(value).toHaveText('value: {"soundOn":false,"vibrationOn":true}');
 		expect(errors).toEqual([]);
 	});
 

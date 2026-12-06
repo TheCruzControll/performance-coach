@@ -6,7 +6,8 @@
   `NumberStepper` (lg, its label for assistive tech only), "Use 24 km", and "I don't know". An
   empty row's stepper starts at a suggestion (`start`), which is stored only by "Use": a number the
   row does not show is never posted. "I don't know" clears the answer; Escape, the scrim or × close
-  the sheet and change nothing. What is being typed in the stepper counts as soon as it reads as a
+  the sheet and change nothing. `canClear={false}` (a rest length, a set's number: always has a
+  value) leaves "I don't know" out. What is being typed in the stepper counts as soon as it reads as a
   number, so "Use" says it and stores it before the field has let go. An error is one red line under
   the row, and the row is `aria-invalid`, so a refused save focuses it. From 1024 px the sheet is the
   centred dialog.
@@ -44,6 +45,8 @@
 		/** The row's answer in words, when it is not the number and its unit (no fights: "None"). */
 		answer?: (value: number) => string;
 		error?: string | null;
+		/** Offer "I don't know" (the default). A number that always has a value says false. */
+		canClear?: boolean;
 		'data-testid'?: string;
 	}
 
@@ -62,6 +65,7 @@
 		parse,
 		answer,
 		error,
+		canClear = true,
 		'data-testid': testId
 	}: Props = $props();
 
@@ -138,7 +142,9 @@
 				/>
 			</div>
 			<Button size="lg" block onclick={use}>Use {said(chosen)}</Button>
-			<Button variant="ghost" size="sm" onclick={untold}>I don’t know</Button>
+			{#if canClear}
+				<Button variant="ghost" size="sm" onclick={untold}>I don’t know</Button>
+			{/if}
 		</div>
 	</BottomSheet>
 </div>
