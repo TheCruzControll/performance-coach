@@ -456,6 +456,25 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 the run's screens and sheets, built and not wired (`v2/13c`), the third of seven
+  for `v2/13`.** Nothing the owner sees changes: no page imports them until `v2/13d` rewrites
+  `RunView`. `run/SegmentScreen` (the label and dashes that open Segments, the XL and M numerals as
+  buttons, the hint that keeps the room of the longest, Done, 'Something went differently'),
+  `run/RecoveryScreen` (the resting screen's engine over the recovery's rest: Last with Change,
+  Next, the button quiet until the recovery is over), `run/SegmentsScreen` (a MenuRow per
+  `segmentsRows` row), `run/RunEntrySheet` (distance and time steppers in the owner's unit, the
+  pace worked out as they are typed, one optional heart-rate row, one Use) and
+  `run/AddSegmentSheet` (the eight kinds, the last picked marked). Done and Start answer only
+  after 500 ms on their screen (`settled`, in `run-screen.ts`). `MenuRow` gains `dim` (not the
+  spec's `quiet`, which v2/11d already uses for secondary words), `column` and `data-state`; 2048
+  combinations of its old props render byte for byte as before (a scratch comparison against the
+  previous file, not kept). Their tests render with the server, from the real domain builders
+  (`tests/fixtures/run-view.ts`), with an always-open sheet standing in for BottomSheet
+  (`tests/fixtures/OpenSheet.svelte`), as the server never mounts a closed sheet's body. Not here,
+  for `v2/13d`: `ActiveWorkout.back` and `.resting`, the recovery's rest started on arrival,
+  prefetching each sheet, and every dispatch. The budgets line (about +9 KB JS and +3 KB CSS in
+  the run route's lazy chunks) is CI's to measure; nothing here is imported by the precached
+  `/workout` strength path.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
