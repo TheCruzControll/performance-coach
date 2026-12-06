@@ -1,11 +1,14 @@
 /**
- * Progress → Running (src/routes/(app)/progress/RunningView.svelte), server-rendered from the
- * running service. On the twelve-weeks history the weekly mileage, the longest run and the pace
- * of each run type (intervals, tempo, long, recovery) equal the SQL oracles (e2e/oracles/) in the
- * profile's unit, km and then mi, converted exactly; best efforts and the reported race are
- * labelled by source; the period sheet's links (and without JavaScript the links under the period
- * line) keep the view; a first week is told what appears and when;
- * axe is clean in both themes on a phone and in a desktop window, with and without JavaScript.
+ * Progress → Running (src/routes/(app)/progress, screens/running.ts), one sentence, weekly distance
+ * as one bar chart, the long run, the paces and runs a week as rows, then Look closer and How it's
+ * worked out, server-rendered from the running service. On the twelve-weeks history the weekly
+ * mileage (its table twin in How), the longest run and the pace of each run type (intervals, tempo,
+ * long, recovery: a row each, or under Look closer → Pace by run type) equal the SQL oracles
+ * (e2e/oracles/) in the profile's unit, km and then mi, converted exactly, each read through its
+ * kept hook with its disclosure opened first; best efforts and the reported race are labelled by
+ * source; the period sheet's links (and without JavaScript the links under the period line) keep
+ * the view; a first week is told that it is under way, with the week so far; axe is clean in both
+ * themes on a phone, every disclosure open, and in a desktop window, with and without JavaScript.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -19,7 +22,7 @@ import {
 	seedAnalytics,
 	type SeededAnalytics
 } from './analytics-support';
-import { DESKTOP, boxOf, expectNoSideScroll } from './desktop';
+import { DESKTOP, boxOf, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
 import { effortsBetween } from './oracles/running-efforts';
 import { paceByType, weeklyRunning } from './oracles/running';
 import { captureScreen, gotoHydrated } from './support';
@@ -31,6 +34,8 @@ const RUNNING = '/progress?view=running';
 const METRES_PER_MILE = 1609.344;
 type Unit = 'km' | 'mi';
 const per = (unit: Unit) => (unit === 'km' ? 1000 : METRES_PER_MILE);
+/** A pace's unit as a row writes it out: '5:58 per km', '9:36 per mile'. */
+const perUnit = (unit: Unit) => new RegExp(`\\bper\\s${unit === 'km' ? 'km' : 'mile'}$`);
 
 /** A period's link in the period sheet, opened from the line (its code is fetched on the tap). */
 async function periodLink(page: Page, name: string) {
@@ -49,11 +54,24 @@ const valueOf = async (locator: Locator) => Number(await locator.getAttribute('d
 const numberIn = async (locator: Locator) =>
 	parseFloat((await locator.textContent())!.replace(/,/g, ''));
 const tableRows = (frame: Locator) => frame.getByTestId('chart-table').locator('tbody tr');
-/** '5:42 /km' → 342. */
+/** '5:42 per km' → 342. */
 const secondsOf = (text: string) => {
 	const [, m, s] = /(\d+):(\d\d)/.exec(text)!;
 	return Number(m) * 60 + Number(s);
 };
+
+/**
+ * Opens a disclosure by its own summary, its first child (the table twins inside it are
+ * disclosures with summaries of their own), unless it is open already.
+ */
+async function open(details: Locator) {
+	if ((await details.getAttribute('open')) === null)
+		await details.locator(':scope > summary').click();
+	await expect(details).toHaveAttribute('open', '');
+}
+/** A Look closer row: efforts, heart-rate, paces. */
+const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${key}`));
+const openHow = (page: Page) => open(page.getByTestId('how-worked-out'));
 
 /** The period's complete weeks: `weeks` weeks ending the Sunday before this week. */
 const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
@@ -61,8 +79,18 @@ const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
 	to: addDays(seeded.weekStart, -1)
 });
 
-/** The mileage table twin: the period's complete weeks, then this week so far, in `unit`. */
-async function expectMileage(page: Page, seeded: SeededAnalytics, weeks: number, unit: Unit) {
+/**
+ * The mileage table twin, in How it's worked out (opened first, unless the page has no JavaScript:
+ * the twin is in the markup): the period's complete weeks, then this week so far, in `unit`.
+ */
+async function expectMileage(
+	page: Page,
+	seeded: SeededAnalytics,
+	weeks: number,
+	unit: Unit,
+	reveal = true
+) {
+	if (reveal) await openHow(page);
 	const oracle = (await weeklyRunning(seeded.today)).slice(-(weeks + 1));
 	const frame = page.getByTestId('chart-mileage');
 	await expect(frame.getByTestId('chart-table').locator('thead')).toContainText(`(${unit})`);
@@ -78,8 +106,19 @@ async function expectMileage(page: Page, seeded: SeededAnalytics, weeks: number,
 	}
 }
 
-/** Each run type's pace over the period's complete weeks, in s/km behind it and `unit` on it. */
-async function expectPaces(page: Page, seeded: SeededAnalytics, weeks: number, unit: Unit) {
+/**
+ * Each run type's pace over the period's complete weeks, in s/km behind it and `unit` on it: a
+ * row's, or under Look closer → Pace by run type (opened first with JavaScript), each found once.
+ */
+async function expectPaces(
+	page: Page,
+	seeded: SeededAnalytics,
+	weeks: number,
+	unit: Unit,
+	reveal = true
+) {
+	if (reveal && (await page.getByTestId('closer-paces').count()) > 0)
+		await openCloser(page, 'paces');
 	const { from, to } = periodOf(seeded, weeks);
 	const oracle = await paceByType(from, to);
 	const types = page.getByTestId('pace-type');
@@ -88,13 +127,15 @@ async function expectPaces(page: Page, seeded: SeededAnalytics, weeks: number, u
 	for (const row of oracle) {
 		const pace = types.and(page.locator(`[data-type="${row.sessionType}"]`)).getByTestId('pace');
 		expect(await valueOf(pace), `${row.sessionType} s/km`).toBeCloseTo(row.secondsPerKm, 3);
-		const text = (await pace.textContent())!;
-		expect(text).toContain(`/${unit}`);
+		const text = (await pace.textContent())!.trim();
+		expect(text).toMatch(perUnit(unit));
 		const expected = (row.secondsPerKm * per(unit)) / 1000;
 		expect(Math.abs(secondsOf(text) - expected), `${row.sessionType} pace`).toBeLessThanOrEqual(
 			0.5 + 1e-6
 		);
 	}
+	// How pace is worked out, in How it's worked out.
+	if (reveal) await openHow(page);
 	await expect(page.getByTestId('running-pace')).toContainText(`min/${unit} (lower is faster)`);
 }
 
@@ -109,6 +150,12 @@ async function expectLongest(page: Page, seeded: SeededAnalytics, weeks: number,
 	);
 }
 
+/** How it's worked out and every Look closer row, open: what an audit reads with them shown. */
+async function openEverything(page: Page) {
+	await openHow(page);
+	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
+}
+
 test.describe('twelve weeks', () => {
 	let seeded: SeededAnalytics;
 
@@ -120,15 +167,19 @@ test.describe('twelve weeks', () => {
 		await gotoHydrated(page, '/progress');
 		await page.getByTestId('row-running').click();
 		await expect(page).toHaveURL(/\/progress\?view=running$/);
-		await expect(page.getByTestId('running')).toHaveAttribute('data-stage', 'history');
+		const screen = page.getByTestId('progress-screen');
+		await expect(screen).toHaveAttribute('data-view', 'running');
+		await expect(screen).toHaveAttribute('data-stage', 'history');
+		await expect(page.getByTestId('progress-statement')).toBeVisible();
 
 		await expectMileage(page, seeded, 12, 'km');
 		await expectPaces(page, seeded, 12, 'km');
 		await expectLongest(page, seeded, 12, 'km');
-		// The plan is outlined beside each week's distance, and heart rate is given by run type.
+		// The plan stays beside each week's distance in its twin, and heart rate is given by run type.
 		await expect(
 			page.getByTestId('chart-mileage').getByTestId('chart-table').locator('thead')
 		).toContainText('Planned');
+		await openCloser(page, 'heart-rate');
 		await expect(page.getByTestId('running-hr')).toContainText('Long run');
 	});
 
@@ -147,6 +198,7 @@ test.describe('twelve weeks', () => {
 
 	test('best efforts and the reported race are labelled by their source', async ({ page }) => {
 		await gotoHydrated(page, RUNNING);
+		await openCloser(page, 'efforts');
 		const oracle = await effortsBetween(periodOf(seeded, 12).from, seeded.today);
 		expect(oracle.some((e) => e.source === 'reported')).toBe(true);
 		expect(oracle.some((e) => e.source === 'best_effort')).toBe(true);
@@ -175,17 +227,19 @@ test.describe('twelve weeks', () => {
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/progress\?view=running$/);
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectMileage(page, seeded, 12, 'km');
 	});
 
-	test('axe is clean in both themes; the phone screen is captured, and 320 px fits', async ({
+	test('axe is clean in both themes, every disclosure open; the phone screen is captured, and 320 px fits', async ({
 		page
 	}, testInfo) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHydrated(page, RUNNING);
+		await captureScreen(page, testInfo, 'progress-running-phone');
+		await openEverything(page);
 		await auditBothThemes(page, 'Progress running');
 		await expectNoSideScroll(page);
-		await captureScreen(page, testInfo, 'progress-running-phone');
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
 	});
@@ -193,16 +247,18 @@ test.describe('twelve weeks', () => {
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('the pace multiples share a row and the sections pair up', async ({ page }, testInfo) => {
+		test('one readable column until the list sits beside it: the rows stack, one under another', async ({
+			page
+		}, testInfo) => {
 			await gotoHydrated(page, RUNNING);
-			const types = await page.getByTestId('pace-type').all();
-			const [first, second] = [await boxOf(types[0]!), await boxOf(types[1]!)];
-			expect(Math.abs(first.y - second.y), 'paces share a row').toBeLessThan(1);
-			const [long, efforts] = [
-				await boxOf(page.getByTestId('running-long')),
-				await boxOf(page.getByTestId('running-efforts'))
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			const [first, second] = [
+				await boxOf(page.getByTestId('progress-rows').locator('li').nth(0)),
+				await boxOf(page.getByTestId('progress-rows').locator('li').nth(1))
 			];
-			expect(Math.abs(long.y - efforts.y), 'long runs and efforts pair up').toBeLessThan(1);
+			expect(second.y, 'the second row is under the first').toBeGreaterThanOrEqual(
+				first.y + first.height - 1
+			);
 			await expectNoSideScroll(page);
 			await auditBothThemes(page, 'Progress running, desktop');
 			await captureScreen(page, testInfo, 'progress-running-desktop');
@@ -216,14 +272,15 @@ test.describe('twelve weeks', () => {
 			page
 		}) => {
 			await page.goto(RUNNING);
-			await expectMileage(page, seeded, 12, 'km');
-			await expectPaces(page, seeded, 12, 'km');
-			await expect(page.getByTestId('chart-mileage').getByTestId('chart-no-js')).toHaveText(
+			// The disclosures are closed, and their figures and twins are in the markup.
+			await expectMileage(page, seeded, 12, 'km', false);
+			await expectPaces(page, seeded, 12, 'km', false);
+			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
 			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=running&period=4w$/);
-			await expectMileage(page, seeded, 4, 'km');
+			await expectMileage(page, seeded, 4, 'km', false);
 		});
 	});
 });
@@ -240,19 +297,22 @@ test.describe('a new runner', () => {
 		const seeded = await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, RUNNING);
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
-		const view = page.getByTestId('running');
+		const screen = page.getByTestId('progress-screen');
 		// The fixture logs up to yesterday: the week's first run is Tuesday's intervals.
 		if (seeded.today <= addDays(seeded.weekStart, 1)) {
-			await expect(view).toHaveAttribute('data-stage', 'new');
-			await expect(
-				page.getByRole('heading', { name: 'Your running trends start with your first run' })
-			).toBeVisible();
+			await expect(screen).toHaveAttribute('data-stage', 'new');
+			await expect(page.getByRole('heading', { name: 'No runs yet' })).toBeVisible();
+			await expect(page.getByTestId('running-intro')).toContainText(
+				'Log a run and your distance and pace show here.'
+			);
 			return;
 		}
-		await expect(view).toHaveAttribute('data-stage', 'first_week');
+		await expect(screen).toHaveAttribute('data-stage', 'first_week');
 		await expect(
 			page.getByRole('heading', { name: 'Your first week of running is under way' })
 		).toBeVisible();
+		// The week so far is said under the distance figure, in How it's worked out.
+		await openHow(page);
 		await expect(page.getByTestId('tile-mileage').getByTestId('so-far')).toContainText(
 			'This week so far:'
 		);

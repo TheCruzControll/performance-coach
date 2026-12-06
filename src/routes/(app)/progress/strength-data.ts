@@ -1,5 +1,5 @@
 /**
- * What Progress → Strength renders (StrengthView.svelte), arranged on the server from the
+ * What Progress → Strength is drawn from (screens/strength.ts), arranged on the server from the
  * strength service's figures (getStrengthDashboard), which come in the profile's units. Nothing
  * is computed again here: values, verdicts, ranges and PRs are the service's; this module only
  * shapes them into tiles, chart data with table twins and the words around them.

@@ -2,12 +2,17 @@
   @component
   Figure rows (Instrument v2, spec v2/14 3.2): a name, a value and a change, in three columns, one
   row a link when it has an href. A row whose change is null keeps the change column when another
-  row of the list has one. A link is named by its label, which starts with the row's name
-  ("Running", WCAG 2.5.3) and says the value and the change in words: the label is the link's own
-  text, visually hidden, and the three drawn columns are hidden from assistive technology, so "+6"
-  is never read as it is drawn. The link takes no aria-label: a name set that way must repeat the
-  drawn words in order, which a sentence does not. A null value reads "—" with "No data yet" for a screen
-  reader. Route-local to Progress.
+  row of the list has one. A row's label says its value and change in words and starts with its
+  name ("Running", WCAG 2.5.3), so "+6" is never read as it is drawn:
+  - A link is named by its label, the link's own text, visually hidden; its three drawn columns
+    are hidden from assistive technology. It takes no aria-label: a name set that way must repeat
+    the drawn words in order, which a sentence does not.
+  - A row that links nowhere is a div, which takes no name, so it reads in order: its name, the
+    rest of its label (visually hidden), then its notes; its drawn value and change are hidden. A
+    row whose label is only its name hides nothing.
+  A null value reads "—" with "No data yet" for a screen reader. A row with a `valueTestid` gives
+  its value cell that kept test id and the row's data-value (best-e1rm, pace, longest-run).
+  Route-local to Progress.
 -->
 <script lang="ts">
 	import type { FigureRow } from './screen.ts';
@@ -27,54 +32,51 @@
 	/** A row's data as attributes: { area: 'strength' } is data-area="strength". */
 	const dataset = (data: FigureRow['data']) =>
 		Object.fromEntries(Object.entries(data ?? {}).map(([key, value]) => [`data-${key}`, value]));
-</script>
 
-<!-- `labelled`: the row is a link, named by its label; the drawn columns are for the eye only. -->
-{#snippet cells(row: FigureRow, labelled: boolean)}
-	<span class="name" aria-hidden={labelled ? 'true' : undefined}>
-		{row.name}
-		{#each row.notes ?? [] as note, i (i)}
-			<span class="note" data-testid={note.testid}>{note.text}</span>
-		{/each}
-	</span>
-	<span class="value" aria-hidden={labelled ? 'true' : undefined}>
-		{#if row.value === null}
-			<span aria-hidden="true">—</span><span class="visually-hidden">No data yet</span>
-		{:else}
-			{row.value}
-		{/if}
-	</span>
-	{#if hasChange}
-		<span class="change" aria-hidden={labelled ? 'true' : undefined}>{row.change ?? ''}</span>
-	{/if}
-{/snippet}
+	/** What a plain row's label says after its name: ", 5:58 per km, 12 seconds quicker"; '' for none. */
+	const restOf = (row: FigureRow) =>
+		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
+</script>
 
 <ul class="rows" class:wide data-testid={testId}>
 	{#each rows as row, i (i)}
+		{@const rest = restOf(row)}
+		{@const drawn = row.href || rest ? 'true' : undefined}
 		<li>
-			{#if row.href}
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is built on the server (progressQuery, screen.ts) -->
-				<a
-					class="row"
-					href={row.href}
-					data-testid={row.testid ?? `row-${row.key}`}
-					data-value={row.dataValue ?? undefined}
-					{...dataset(row.data)}
+			<!-- The drawn value and change are for the eye only when the label says them (`drawn`). -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is built on the server (progressQuery, screen.ts) -->
+			<svelte:element
+				this={row.href ? 'a' : 'div'}
+				class="row"
+				href={row.href}
+				data-testid={row.testid ?? `row-${row.key}`}
+				data-value={row.dataValue}
+				{...dataset(row.data)}
+			>
+				{#if row.href}<span class="visually-hidden">{row.label}</span>{/if}
+				<span class="name" aria-hidden={row.href ? 'true' : undefined}>
+					{row.name}{#if rest}<span class="visually-hidden">{rest}</span>{/if}
+					{#each row.notes ?? [] as note, j (j)}
+						<span class="note" data-testid={note.testid}>{note.text}</span>
+					{/each}
+				</span>
+				<span
+					class="value"
+					aria-hidden={drawn}
+					data-testid={row.valueTestid}
+					data-value={row.valueTestid && row.dataValue}
 				>
-					<span class="visually-hidden">{row.label}</span>
-					{@render cells(row, true)}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{:else}
-				<div
-					class="row"
-					data-testid={row.testid ?? `row-${row.key}`}
-					data-value={row.dataValue ?? undefined}
-					{...dataset(row.data)}
-				>
-					{@render cells(row, false)}
-				</div>
-			{/if}
+					{#if row.value === null}
+						<span aria-hidden="true">—</span><span class="visually-hidden">No data yet</span>
+					{:else}
+						{row.value}
+					{/if}
+				</span>
+				{#if hasChange}
+					<span class="change" aria-hidden={drawn}>{row.change ?? ''}</span>
+				{/if}
+			</svelte:element>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</li>
 	{/each}
 </ul>

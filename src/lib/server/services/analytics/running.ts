@@ -121,6 +121,11 @@ export type ShownEfforts = Omit<DistanceEfforts, 'best' | 'efforts' | 'reported'
 export interface RunningDashboard {
 	period: Period;
 	window: PeriodWindow;
+	/**
+	 * The day of the owner's first counted workout of any kind; null before any. A period with no
+	 * run is the owner's first when nothing was logged before it (Progress's "No runs yet").
+	 */
+	firstActivity: IsoDate | null;
 	/** The weeks every verdict reads, with the words a tile shows when they differ from the period. */
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
@@ -167,7 +172,7 @@ export async function getRunningDashboard(
 	const format = formatIn(units);
 	const facts = factsSource(db, ownerId, timeZone, deps);
 
-	const firstActivity = period === 'all' ? await facts(today, today).firstActivity() : null;
+	const firstActivity = await facts(today, today).firstActivity();
 	const window = periodWindow(today, period, firstActivity);
 	const trend = trendWindow(window);
 	const { inProgress } = window;
@@ -285,6 +290,7 @@ export async function getRunningDashboard(
 	return {
 		period,
 		window,
+		firstActivity,
 		trendWindow: trend,
 		units,
 		mileage: {

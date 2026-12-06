@@ -2,7 +2,9 @@
  * FigureRows as the server renders it (spec v2/14 3.2): a row that links is named by its label,
  * which says its value and change in words, so its drawn value and change are hidden from
  * assistive technology and the text it shows one is its name, the start of the label (WCAG 2.5.3,
- * axe's label-content-name-mismatch). A row that links nowhere has no label and hides nothing.
+ * axe's label-content-name-mismatch). A row that links nowhere has no name to take, so it reads
+ * its label in order: its name, the rest of the label visually hidden, its drawn value and change
+ * hidden ("down 0.6 kg", not "−0.6"). One whose label is only its name hides nothing.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -59,10 +61,35 @@ describe('FigureRows', () => {
 		);
 	});
 
-	it('hides nothing in a row that links nowhere', () => {
+	it('reads a row that links nowhere as its label, its drawn value and change for the eye only', () => {
 		const row = /<div\b[^>]*data-testid="row-body-weight"[^>]*>[\s\S]*?<\/div>/.exec(body)![0];
+		// A div takes no aria-label: the rest of the label follows the name as text, visually hidden.
 		expect(row).not.toContain('aria-label');
+		expect(row).toContain(
+			'<span class="visually-hidden">, 78.4 kg, down 0.6 kg in these weeks</span>'
+		);
+		// What assistive technology is given is the label, in order, and not "−0.6".
+		expect(text(bare(row).replace(HIDDEN, '')).replace(' ,', ',')).toBe(weight.label);
+		// What is drawn is still the three columns.
+		expect(text(row.replace(/<span class="visually-hidden">[^<]*<\/span>/, ''))).toBe(
+			'Body weight 78.4 kg −0.6'
+		);
+	});
+
+	it('hides nothing in a row whose label is only its name, and keeps its notes for everyone', () => {
+		const plain: FigureRow = {
+			...weight,
+			key: 'effort',
+			name: '10K · Best effort',
+			label: '10K · Best effort',
+			notes: [{ text: '4 Oct · Riverside', testid: 'verdict' }]
+		};
+		const row = render(FigureRows, { props: { rows: [plain] } }).body;
 		expect(row).not.toContain('aria-hidden="true"');
-		expect(text(row)).toBe('Body weight 78.4 kg −0.6');
+		expect(row).not.toContain('visually-hidden');
+		expect(text(row)).toBe('10K · Best effort 4 Oct · Riverside 78.4 kg −0.6');
+		// A labelled row's notes are read too: only its value and change are hidden.
+		const noted = render(FigureRows, { props: { rows: [{ ...weight, notes: plain.notes }] } }).body;
+		expect(text(bare(noted).replace(HIDDEN, ''))).toContain('4 Oct · Riverside');
 	});
 });

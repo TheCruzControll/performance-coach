@@ -1,33 +1,19 @@
 /**
- * Progress's code-split trends, one section per view, each in a chunk of its own:
+ * Progress's code-split trends: General's (GeneralTrends), the one view still on its old markup
+ * until v2/14f: adherence, sessions and time by discipline, load and its ratio, Muay Thai and
+ * recovery under the view's intro, in a chunk of their own. A client navigation waits for it as
+ * it waits for the view's own chunk, both imports started together, so the frame holds busy and
+ * the view arrives whole (SectionLoader). Strength and Running are drawn from their data by
+ * ProgressScreen (v2/14e) and load nothing of their own.
  *
- * - Strength's (StrengthTrends): the key lifts, volume, muscle groups, effort and PRs under the
- *   view's intro. A client navigation waits for it as it waits for the view's own chunk, both
- *   imports started together, so the frame holds busy and the view arrives whole
- *   (SectionLoader).
- * - Running's (RunningTrends): mileage, pace by run type, the long run, best efforts, runs per
- *   week and heart rate under the view's intro, loaded as Strength's are (SectionLoader).
- * - General's (GeneralTrends): adherence, sessions and time by discipline, load and its ratio,
- *   Muay Thai and recovery under the view's intro, loaded as Strength's are (SectionLoader).
- *
- * Either way the server renders the section as static markup (`served…`), which the page keeps as
- * sent until the code arrives, so hydration never waits for it.
+ * The server renders the section as static markup (`served…`), which the page keeps as sent until
+ * the code arrives, so hydration never waits for it.
  *
  * Not in +page.ts: scripts/check-budgets.ts counts an import written in a universal load's own
  * source as initial JS, and the load only starts these, as Today's do with their panels.
  */
 import type { Component } from 'svelte';
 import type { GeneralData } from './general-data';
-import type { RunningData } from './running-data';
-import type { StrengthData } from './strength-data';
-
-export interface StrengthTrendsProps {
-	strength: StrengthData;
-}
-
-export interface RunningTrendsProps {
-	running: RunningData;
-}
 
 export interface GeneralTrendsProps {
 	general: GeneralData;
@@ -89,16 +75,8 @@ function lazySection<P extends object>(
 	return { preload, settled: (): Component<P> | Error | undefined => settled, served };
 }
 
-export const strengthTrends = lazySection<StrengthTrendsProps>(
-	() => import('./StrengthTrends.svelte')
-);
-export const runningTrends = lazySection<RunningTrendsProps>(
-	() => import('./RunningTrends.svelte')
-);
 export const generalTrends = lazySection<GeneralTrendsProps>(
 	() => import('./GeneralTrends.svelte')
 );
 
-export const { preload: preloadStrengthTrends, served: servedStrengthTrends } = strengthTrends;
-export const { preload: preloadRunningTrends, served: servedRunningTrends } = runningTrends;
 export const { preload: preloadGeneralTrends, served: servedGeneralTrends } = generalTrends;
