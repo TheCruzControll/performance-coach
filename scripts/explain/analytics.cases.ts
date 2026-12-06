@@ -61,6 +61,7 @@ import {
 } from '../../src/lib/server/services/reviews/index';
 import type { recordServerError } from '../../src/lib/server/services/errors';
 import { loadExerciseDetail } from '../../src/routes/(app)/progress/exercises/[id]/load';
+import { detailOf } from '../../src/routes/(app)/progress/detail';
 import { loadProgress } from '../../src/routes/(app)/progress/load';
 import { PROGRESS_VIEWS } from '../../src/routes/(app)/progress/params';
 import {
@@ -365,6 +366,28 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 				() => loadProgress(owner, { view, period, origin: ORIGIN }, NOW, deps)
 			])
 		),
+		/**
+		 * A view's How it's worked out (v2/15a): the home's, the heaviest, read as the detail route
+		 * reads it, sending its How alone; its page data is gated with the rest.
+		 */
+		[
+			'/progress/overview/how, all',
+			async () => {
+				const data = await loadProgress(
+					owner,
+					{
+						view: 'overview',
+						period: 'all',
+						origin: ORIGIN,
+						load: 'progressDetail',
+						detail: 'how'
+					},
+					NOW,
+					deps
+				);
+				return data.failed || data.view !== 'overview' ? data : detailOf(data.home.screen, 'how');
+			}
+		],
 		[
 			`/progress/reviews/${weeklyKey(week)}`,
 			() => loadReviews(owner, { key: weeklyKey(week), origin: ORIGIN }, NOW, deps)

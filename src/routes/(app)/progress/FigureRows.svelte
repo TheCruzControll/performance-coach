@@ -18,14 +18,40 @@
   row whose key is `current` is the page shown (a view beside the list at a desk, 8.2):
   `aria-current="page"`, its name and value in 600. `quiet` rows say their value in 15/18
   secondary (the home's recent weeks at a desk, 8.2). Route-local to Progress.
+
+  Its columns and rows are options (v2/15 4.1), each a custom property or a class, so nothing else
+  moves: `valueWidth` (the value column, 3.5, 6 or 6.875 rem; `wide` is the last's alias) and
+  `changeWidth` (the third column, 4 rem, 5.5 for a date, 6 for a word) are `--value-w` and
+  `--change-w` on the list; `compact` makes its rows 56 px. A row can be `strong` (name and value
+  in 600, the third column in secondary: the row Paper sets apart) and its value a `valueTone`:
+  `quiet` (a row's size in secondary: "No back squat this week") or `note` (the secondary size,
+  wrapping, at the end: "Estimated max 110 kg, was 107.5").
 -->
 <script lang="ts">
-	import type { FigureRow } from './screen.ts';
+	import type { ChangeWidth, FigureRow, ValueWidth } from './screen.ts';
+
+	/** Each option's column, in rem; 'default' leaves the stylesheet's own (6 rem, 4 rem). */
+	const VALUE_WIDTH: Record<ValueWidth, string | undefined> = {
+		narrow: '3.5rem',
+		default: undefined,
+		wide: '6.875rem' // 110, the paces
+	};
+	const CHANGE_WIDTH: Record<ChangeWidth, string | undefined> = {
+		default: undefined,
+		date: '5.5rem', // 88
+		word: '6rem' // 96
+	};
 
 	interface Props {
 		rows: FigureRow[];
-		/** The value column takes 110 px: a view whose rows carry paces (3.2). */
+		/** The value column takes 110 px: a view whose rows carry paces (3.2). Alias of valueWidth 'wide'. */
 		wide?: boolean;
+		/** The value column: 56 px, Paper's 96, or 110 (v2/15 4.1). */
+		valueWidth?: ValueWidth;
+		/** The third column: 64 px (72 from 1024), 88 for a date, 96 for a word. */
+		changeWidth?: ChangeWidth;
+		/** Rows 56 px tall, not 60 (Paper's "As numbers"). */
+		compact?: boolean;
 		/** The key of the row whose page is shown: that link is the page. */
 		current?: string;
 		/** The value is 15/18 secondary: rows that are a chart's points, not figures (8.2). */
@@ -33,15 +59,28 @@
 		'data-testid'?: string;
 	}
 
-	let { rows, wide = false, current, quiet = false, 'data-testid': testId }: Props = $props();
+	let {
+		rows,
+		wide = false,
+		valueWidth,
+		changeWidth = 'default',
+		compact = false,
+		current,
+		quiet = false,
+		'data-testid': testId
+	}: Props = $props();
+
+	/** The value column asked for: the option, else `wide`'s alias, else the default. */
+	const valueSize = $derived<ValueWidth>(valueWidth ?? (wide ? 'wide' : 'default'));
 
 	/** The change column is kept for every row when one of them has a change, and dropped when none does. */
 	const hasChange = $derived(rows.some((row) => row.change !== null));
 	/**
 	 * Two columns, the value at the row's end as wide as it needs: a list with no change (3.2). A
-	 * wide list (paces) keeps its 110 px value column, so its values line up with or without one.
+	 * wide list (paces), or one with a width asked for, keeps its value column, so its values line
+	 * up with or without a change.
 	 */
-	const two = $derived(!hasChange && !wide);
+	const two = $derived(!hasChange && valueSize === 'default');
 
 	/** A row's data as attributes: { area: 'strength' } is data-area="strength". */
 	const dataset = (data: FigureRow['data']) =>
@@ -52,7 +91,16 @@
 		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
 </script>
 
-<ul class="rows" class:wide class:two class:quiet data-testid={testId}>
+<ul
+	class="rows"
+	class:wide={valueSize === 'wide'}
+	class:two
+	class:quiet
+	class:compact
+	style:--value-w={VALUE_WIDTH[valueSize]}
+	style:--change-w={CHANGE_WIDTH[changeWidth]}
+	data-testid={testId}
+>
 	{#each rows as row, i (i)}
 		{@const rest = restOf(row)}
 		{@const drawn = row.href || rest ? 'true' : undefined}
@@ -62,6 +110,7 @@
 			<svelte:element
 				this={row.href ? 'a' : 'div'}
 				class="row"
+				class:strong={row.strong}
 				href={row.href}
 				aria-current={row.href && row.key === current ? 'page' : undefined}
 				data-testid={row.testid ?? `row-${row.key}`}
@@ -77,6 +126,8 @@
 				</span>
 				<span
 					class="value"
+					class:tone-quiet={row.valueTone === 'quiet'}
+					class:tone-note={row.valueTone === 'note'}
 					aria-hidden={drawn}
 					data-testid={row.valueTestid}
 					data-value={row.valueTestid && row.dataValue}
@@ -139,15 +190,15 @@
 
 	.value {
 		flex: none;
-		width: 6rem; /* Paper's value column */
+		width: var(--value-w, 6rem); /* Paper's value column */
 		text-align: end;
 		font: var(--type-row);
 		color: var(--color-text);
 		font-variant-numeric: tabular-nums;
 	}
 
-	.rows.wide .value {
-		width: 6.875rem; /* 110, the paces */
+	.rows.compact .row {
+		min-height: 3.5rem; /* 56, Paper's "As numbers": no token */
 	}
 
 	.rows.quiet .value {
@@ -155,11 +206,6 @@
 		line-height: 1.2; /* 15/18: no token, WeekLines' convention */
 		color: var(--color-text-secondary);
 		font-variant-numeric: tabular-nums;
-	}
-
-	/* The page shown, beside the list (8.2): after the shorthands above, which reset the weight. */
-	a.row[aria-current='page'] :is(.name, .value) {
-		font-weight: var(--weight-semibold);
 	}
 
 	/* Two columns (no change in the list, and not wide): no fixed width, at most 60 % of the row,
@@ -170,14 +216,42 @@
 		padding-left: var(--space-3);
 	}
 
+	/* A value's tone, after the shorthands above (they reset the weight and the figures). */
+	.value.tone-quiet {
+		font: var(--type-row);
+		color: var(--color-text-secondary);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.rows .value.tone-note {
+		width: auto;
+		max-width: 60%;
+		padding-left: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* The page shown, beside the list (8.2), and the row Paper sets apart (`strong`): after the
+	   shorthands above, which reset the weight. */
+	a.row[aria-current='page'] :is(.name, .value),
+	.row.strong :is(.name, .value) {
+		font-weight: var(--weight-semibold);
+	}
+
 	.change {
 		flex: none;
-		width: 4rem; /* Paper's change column */
+		width: var(--change-w, 4rem); /* Paper's change column */
 		text-align: end;
 		font: var(--type-secondary);
 		line-height: 1.2; /* 15/18: no token, WeekLines' convention */
 		color: var(--color-text-tertiary);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.row.strong .change {
+		color: var(--color-text-secondary);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -193,7 +267,7 @@
 
 	@media (width >= 64rem) {
 		.change {
-			width: 4.5rem; /* 72, Paper's desktop column */
+			width: var(--change-w, 4.5rem); /* 72, Paper's desktop column */
 		}
 	}
 </style>

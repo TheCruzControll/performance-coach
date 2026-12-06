@@ -2,18 +2,19 @@
  * Progress → Muay Thai, Training load, Consistency and Recovery (src/routes/(app)/progress,
  * screens/muay-thai.ts, load.ts, consistency.ts and recovery.ts; they were the General tab), each
  * one sentence, one chart and its rows, then Look closer (Recovery's notes) and How it's worked
- * out, server-rendered from the general service. On the twelve-weeks history Consistency's
+ * out (a page of its own, v2/15a), server-rendered from the general service. On the twelve-weeks history Consistency's
  * sentence, adherence rate, counts (moved included) and each week's rate, and its sessions by
  * discipline; Training load's time by discipline, last week's groups and each week's load; Muay
  * Thai's classes, minutes, hard classes and rounds; and Recovery's mean of each measure and its
  * notes equal the SQL oracles (e2e/oracles/general.ts, recovery.ts), each read through its kept
- * hook with its disclosure opened first, at 12 weeks and at 4; the ratio carries its caveat and
+ * hook (a Look closer row opened first, or the How page gone to), at 12 weeks and at 4; the ratio carries its caveat and
  * its twin the typical range in words; the time and load twins name every group in the one order,
  * then the total; a note with markup prints as text; the period sheet's links (and without
  * JavaScript the links under the period line) keep the view; a new owner and a first week are
  * told what appears and when, in each view's own words; axe is clean in both themes on a phone,
- * every disclosure open, and in a desktop window, beside the list with its own row the page
- * (v2/14g); without JavaScript the figures, the twins and the notes are in the markup.
+ * every disclosure open and on the How page, and in a desktop window, beside the list with its own row the page
+ * (v2/14g); without JavaScript the figures, the twins and the notes are in the markup, and How it's
+ * worked out is followed as a link.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -99,11 +100,36 @@ async function open(details: Locator) {
 		await details.locator(':scope > summary').click();
 	await expect(details).toHaveAttribute('open', '');
 }
-const openHow = (page: Page) => open(page.getByTestId('how-worked-out'));
 
-/** How it's worked out, every Look closer row and every table twin, open: what an audit reads. */
+/**
+ * Follows the view's "How it’s worked out" link to its page (v2/15a), over the view and the period
+ * the URL names, and waits for it to hydrate (without JavaScript, for the network to settle). A
+ * link, so it works without JavaScript. `leaveHow` goes back to the view; `onHow` reads there.
+ */
+async function gotoHow(page: Page) {
+	const { searchParams } = new URL(page.url());
+	const [view, period] = [searchParams.get('view'), searchParams.get('period')];
+	await page.getByTestId('how-worked-out').click();
+	await expect(page).toHaveURL(
+		new RegExp(`/progress/${view}/how${period ? `\\?period=${period}` : ''}$`)
+	);
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+async function leaveHow(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toBeVisible();
+	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+}
+/** Reads `read` on the view's How page, then goes back to the view. */
+async function onHow(page: Page, read: () => Promise<void>) {
+	await gotoHow(page);
+	await read();
+	await leaveHow(page);
+}
+
+/** Every Look closer row and every table twin in them, open: what an audit reads on a view. */
 async function openEverything(page: Page) {
-	await openHow(page);
 	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
 	for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
 }
@@ -141,10 +167,11 @@ async function cells(page: Page, id: string): Promise<Record<string, (number | n
 
 /**
  * Consistency (open on it): the sentence's sessions done of due, the period's counts as rows (moved
- * included), then in How (opened first, unless the page has no JavaScript: it is in the markup)
- * the adherence rate and each week's rate in its twin, from the oracle.
+ * included), then on its How page (gone to and left again, unless `how` is false: a page without
+ * JavaScript reads it where it is, `expectAdherenceHow`) the adherence rate and each week's rate in
+ * its twin, from the oracle.
  */
-async function expectAdherence(page: Page, seeded: SeededAnalytics, weeks: number, reveal = true) {
+async function expectAdherence(page: Page, seeded: SeededAnalytics, weeks: number, how = true) {
 	const mondays = mondaysOf(seeded, weeks);
 	const oracle = await adherence(mondays[0]!, addDays(seeded.weekStart, -1), seeded.today);
 	const sum = (key: 'completed' | 'skipped' | 'missed' | 'moved' | 'extra') =>
@@ -156,8 +183,16 @@ async function expectAdherence(page: Page, seeded: SeededAnalytics, weeks: numbe
 	const counts = page.getByTestId('adherence-counts');
 	for (const key of ['completed', 'skipped', 'missed', 'moved', 'extra'] as const)
 		expect(await valueOf(counts.locator(`[data-key="${key}"]`)), key).toBe(sum(key));
+	if (how) await onHow(page, () => expectAdherenceHow(page, seeded, weeks));
+}
 
-	if (reveal) await openHow(page);
+/** Consistency's How page: the adherence rate, and each week's rate in its twin. */
+async function expectAdherenceHow(page: Page, seeded: SeededAnalytics, weeks: number) {
+	const mondays = mondaysOf(seeded, weeks);
+	const oracle = await adherence(mondays[0]!, addDays(seeded.weekStart, -1), seeded.today);
+	const sum = (key: 'completed' | 'skipped' | 'missed') =>
+		oracle.reduce((total, w) => total + w[key], 0);
+	const due = sum('completed') + sum('skipped') + sum('missed');
 	expect(await valueOf(page.getByTestId('tile-adherence'))).toBeCloseTo(
 		(sum('completed') * 100) / due,
 		1
@@ -179,7 +214,7 @@ async function byColumn(today: string, monday: string, key: 'sessions' | 'minute
 	return out;
 }
 
-/** Consistency's sessions twin in How: sessions by discipline, a row a week (this week last). */
+/** Consistency's sessions twin, on its How page: sessions by discipline, a row a week (this week last). */
 async function expectSessions(page: Page, seeded: SeededAnalytics, weeks: number) {
 	const sessions = await cells(page, 'chart-sessions');
 	for (const [i, monday] of mondaysOf(seeded, weeks).entries())
@@ -189,9 +224,10 @@ async function expectSessions(page: Page, seeded: SeededAnalytics, weeks: number
 
 /**
  * Training load (open on it): last week's time by group as rows, largest first, at most four; then
- * in How (opened first with JavaScript) the time twin, minutes by discipline a week.
+ * on its How page (gone to and left again unless `how` is false: `expectTimeHow` reads it where it
+ * is) the time twin, minutes by discipline a week.
  */
-async function expectTime(page: Page, seeded: SeededAnalytics, weeks: number, reveal = true) {
+async function expectTime(page: Page, seeded: SeededAnalytics, weeks: number, how = true) {
 	const lastWeek = addDays(seeded.weekStart, -7);
 	const done = (await disciplineWeeks(seeded.today)).filter((w) => w.weekStart === lastWeek);
 	const groups = page.locator('[data-testid^="row-time-"]');
@@ -211,7 +247,11 @@ async function expectTime(page: Page, seeded: SeededAnalytics, weeks: number, re
 		expect(Math.abs(seconds / 60 - minutes), `${group} last week`).toBeLessThanOrEqual(0.5);
 	}
 
-	if (reveal) await openHow(page);
+	if (how) await onHow(page, () => expectTimeHow(page, seeded, weeks));
+}
+
+/** Training load's How page: the time twin, minutes by discipline a week. */
+async function expectTimeHow(page: Page, seeded: SeededAnalytics, weeks: number) {
 	const minutes = await cells(page, 'chart-time');
 	for (const [i, monday] of mondaysOf(seeded, weeks).entries())
 		for (const [column, total] of Object.entries(await byColumn(seeded.today, monday, 'minutes')))
@@ -221,7 +261,7 @@ async function expectTime(page: Page, seeded: SeededAnalytics, weeks: number, re
 			).toBeLessThanOrEqual(0.5);
 }
 
-/** Training load's load twin in How: each week's session-RPE load, the twin's Total. */
+/** Training load's load twin, on its How page: each week's session-RPE load, the twin's Total. */
 async function expectLoad(page: Page, seeded: SeededAnalytics, weeks: number) {
 	const oracle = await weeklyLoad(seeded.today);
 	const totals = (await cells(page, 'chart-load'))['Total']!;
@@ -286,14 +326,16 @@ test.describe('twelve weeks', () => {
 	}) => {
 		await fromHome(page, 'consistency');
 		await expectAdherence(page, seeded, 12);
-		await expectSessions(page, seeded, 12);
-		await expect(page.getByTestId('adherence-so-far')).toContainText('This week so far:');
 		// Every complete week has a session.
 		await expect(page.getByTestId('progress-statement')).toContainText('and trained every week');
+		await onHow(page, async () => {
+			await expectSessions(page, seeded, 12);
+			await expect(page.getByTestId('adherence-so-far')).toContainText('This week so far:');
+		});
 
 		await fromHome(page, 'load');
 		await expectTime(page, seeded, 12);
-		await expectLoad(page, seeded, 12);
+		await onHow(page, () => expectLoad(page, seeded, 12));
 
 		await fromHome(page, 'muay-thai');
 		await expectMuayThai(page, seeded, 12);
@@ -313,11 +355,12 @@ test.describe('twelve weeks', () => {
 		expect(await valueOf(usual)).toBeGreaterThan(0);
 		await expect(usual).toContainText('Against your usual');
 		await expect(usual).toContainText(/(Below|Within|Above) the typical range|A sharp rise/);
-		await openHow(page);
+		const ratio = await valueOf(usual);
+		await gotoHow(page);
 		await expect(page.getByTestId('acwr-caveat')).toBeVisible();
 		await expect(page.getByTestId('acwr-caveat')).toContainText('not an injury predictor');
 		await expect(page.getByTestId('acwr-caveat')).toContainText('rules of thumb');
-		expect(await valueOf(page.getByTestId('figure-acwr'))).toBeCloseTo(await valueOf(usual), 2);
+		expect(await valueOf(page.getByTestId('figure-acwr'))).toBeCloseTo(ratio, 2);
 		// A table shades nothing: the typical range is said above the ratio's twin.
 		await expect(page.getByTestId('chart-acwr')).toContainText('Typical range 0.8 to 1.3');
 	});
@@ -326,7 +369,7 @@ test.describe('twelve weeks', () => {
 		page
 	}) => {
 		await gotoHydrated(page, LOAD);
-		await openHow(page);
+		await gotoHow(page);
 		for (const id of ['chart-time', 'chart-load'])
 			expect(await headersOf(page, id), id).toEqual(['Strength', 'Muay Thai', 'Running', 'Total']);
 		// Over them, the load in AU is a figure of its own.
@@ -353,7 +396,7 @@ test.describe('twelve weeks', () => {
 		await expect(page).toHaveURL(/\/progress\?view=consistency&period=4w$/);
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectAdherence(page, seeded, 4);
-		await expectSessions(page, seeded, 4);
+		await onHow(page, () => expectSessions(page, seeded, 4));
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/progress\?view=consistency$/);
@@ -365,7 +408,7 @@ test.describe('twelve weeks', () => {
 		// The other three views read the same 4 weeks.
 		await gotoHydrated(page, `${LOAD}&period=4w`);
 		await expectTime(page, seeded, 4);
-		await expectLoad(page, seeded, 4);
+		await onHow(page, () => expectLoad(page, seeded, 4));
 		await gotoHydrated(page, `${MUAY_THAI}&period=4w`);
 		await expectMuayThai(page, seeded, 4);
 		await gotoHydrated(page, `${RECOVERY}&period=4w`);
@@ -383,6 +426,14 @@ test.describe('twelve weeks', () => {
 			await auditBothThemes(page, `Progress ${name}`);
 			await expectNoSideScroll(page);
 			await page.setViewportSize({ width: 320, height: 640 });
+			await expectNoSideScroll(page);
+
+			// Its How it’s worked out page, its table twins open, in both themes and at 320 px.
+			await gotoHow(page);
+			for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
+			await auditBothThemes(page, `Progress ${name}, how it’s worked out`);
+			await expectNoSideScroll(page);
+			await page.setViewportSize({ width: 393, height: 659 });
 			await expectNoSideScroll(page);
 		}
 	});
@@ -428,18 +479,21 @@ test.describe('twelve weeks', () => {
 		test('the server renders the figures and the table twins hold the oracle values', async ({
 			page
 		}) => {
-			// The disclosures are closed, and their figures and twins are in the markup.
+			// The figures are in the markup, and How it’s worked out is a link to its page, where the
+			// twins and the caveat are.
 			await page.goto(CONSISTENCY);
 			await expectAdherence(page, seeded, 12, false);
-			await expectSessions(page, seeded, 12);
 			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
+			await gotoHow(page);
+			await expectAdherenceHow(page, seeded, 12);
+			await expectSessions(page, seeded, 12);
 			await page.goto(LOAD);
 			await expectTime(page, seeded, 12, false);
+			await gotoHow(page);
+			await expectTimeHow(page, seeded, 12);
 			await expectLoad(page, seeded, 12);
-			// A <details> opens without JavaScript: the caveat is there to read.
-			await openHow(page);
 			await expect(page.getByTestId('acwr-caveat')).toBeVisible();
 			await page.goto(MUAY_THAI);
 			await expectMuayThai(page, seeded, 12);
@@ -451,6 +505,11 @@ test.describe('twelve weeks', () => {
 			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=consistency&period=4w$/);
 			await expectAdherence(page, seeded, 4, false);
+			// The period links on a view's How page keep its path.
+			await gotoHow(page);
+			await tapPeriod(page, 'Last 12 weeks');
+			await expect(page).toHaveURL(/\/progress\/consistency\/how\?period=12w$/);
+			await expectAdherenceHow(page, seeded, 12);
 		});
 	});
 });
@@ -476,11 +535,12 @@ test.describe('before any history', () => {
 			await expect(page.getByTestId(`${id}-intro`)).toContainText(lead);
 			await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		}
-		// Consistency says what its rate needs, in How it's worked out.
+		// Consistency says what its rate needs, on its How page.
 		await gotoHydrated(page, CONSISTENCY);
-		await openHow(page);
-		await expect(page.getByTestId('general-no-plan')).toContainText('Adherence needs a plan');
 		await auditBothThemes(page, 'Progress consistency, no plan');
+		await gotoHow(page);
+		await expect(page.getByTestId('general-no-plan')).toContainText('Adherence needs a plan');
+		await auditBothThemes(page, 'Progress consistency, no plan, how it’s worked out');
 	});
 
 	test('in the first week: the week so far, and no chart', async ({ page, request }) => {
@@ -502,12 +562,13 @@ test.describe('before any history', () => {
 
 		await gotoHydrated(page, CONSISTENCY);
 		await expect(page.getByTestId('row-done-so-far')).toBeVisible();
-		await openHow(page);
+		await auditBothThemes(page, 'Progress consistency, first week');
+		await gotoHow(page);
 		await expect(page.getByTestId('tile-sessions').getByTestId('so-far')).toContainText(
 			'This week so far:'
 		);
 		await expect(page.getByTestId('adherence-so-far')).toContainText('done');
-		await auditBothThemes(page, 'Progress consistency, first week');
+		await auditBothThemes(page, 'Progress consistency, first week, how it’s worked out');
 
 		// Tuesday's class is logged from Wednesday; there are no recovery notes this week.
 		await gotoHydrated(page, MUAY_THAI);

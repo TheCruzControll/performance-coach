@@ -150,6 +150,30 @@ describe('loadProgress', () => {
 		);
 	});
 
+	it('names a failed detail page’s read, its view, its detail and its period (v2/15)', async () => {
+		const record = vi.fn(async () => null);
+		const data = await loadProgress(
+			'owner-1',
+			{ ...request, view: 'strength', load: 'progressDetail', detail: 'how' },
+			NOW,
+			{
+				db,
+				strength: async () => {
+					throw new Error('connection reset');
+				},
+				record,
+				today
+			}
+		);
+		expect(data).toEqual({ failed: true, view: 'strength', period: '4w' });
+		expect(record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				context: { load: 'progressDetail', view: 'strength', detail: 'how', period: '4w' }
+			}),
+			{ db: undefined }
+		);
+	});
+
 	it("fails soft when the owner's day cannot be read (the profile read fails)", async () => {
 		const record = vi.fn(async () => null);
 		const read = vi.fn(async () => overview('4w'));

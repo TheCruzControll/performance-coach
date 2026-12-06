@@ -709,6 +709,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   every desk width, as Today's. A view whose list failed, a view in the first week and a failed
   view beside its list are each pinned by a desktop test in `progress.serial`. Closes when the owner
   confirms them or asks for others.
+- **Progress's detail pages, defaults not yet confirmed (`v2/15`, first built by `v2/15a`).** The
+  How it's worked out page of every view and the home (`/progress/{view}/how`) is built from the
+  spec's defaults, not the owner's answers. Q5: the period line is drawn on it, though Paper draws
+  none on How, as its figures follow the period. Q13: the cited e2e titles keep their words while
+  their bodies walk How's page. D1: the views' pages are one route, `[view]/[detail]`, not a
+  `?show=` on `/progress`. D2: `/progress` sends a summary of each screen, without its How. D3: How
+  lists its technical figures under "The figures", a label Paper's frame does not draw. A view or
+  detail that does not exist is a 404 (`/progress/general/how` too: the old id's alias is
+  `/progress?view=general` alone). The e2e run, the explain gate for `/progress/overview/how` and
+  the budgets (the new route's JS and CSS, the Progress leaf and the precache) are CI's to prove.
+  Closes when the owner confirms these or asks for others; the later sub-rows of `v2/15` add their
+  own Q and D items to this entry.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

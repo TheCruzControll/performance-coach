@@ -18,6 +18,7 @@ import type {
 	ShownEffort,
 	TypePaceFigure
 } from '#lib/server/services/analytics/running.ts';
+import HowPage from '../HowPage.svelte';
 import ProgressScreenView from '../ProgressScreen.svelte';
 import type { Closer, FigureRow, ProgressScreen } from '../screen.ts';
 import { MAX_ROWS, runningScreen } from './running.ts';
@@ -576,7 +577,9 @@ describe('runningScreen, the states', () => {
 
 describe('the Running screen as the server renders it', () => {
 	it('draws each kept hook once, the paces 110 px wide, and Look closer closed', () => {
-		const { body } = render(ProgressScreenView, { props: { screen: runningScreen(dashboard()) } });
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: runningScreen(dashboard()) }
+		});
 		expect(body).toContain('<span class="visually-hidden">Running: </span>');
 		expect(body).toMatch(/<ul class="rows[^"]*\swide[\s"]/);
 		expect(body.match(/data-testid="pace-type"/g)).toHaveLength(2);
@@ -585,8 +588,11 @@ describe('the Running screen as the server renders it', () => {
 		for (const id of ['closer-efforts', 'closer-heart-rate', 'closer-paces', 'running-hr'])
 			expect(body).toContain(`data-testid="${id}"`);
 		expect(body.match(/data-testid="effort"/g)).toHaveLength(2);
-		for (const id of ['tile-mileage', 'tile-runs', 'chart-mileage', 'running-pace'])
-			expect(body).toContain(`data-testid="${id}"`);
 		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
+		// How it's worked out is a link to its page; its hooks are the page's (HowPage).
+		expect(body).toContain('href="/progress/running/how"');
+		const how = render(HowPage, { props: { how: runningScreen(dashboard()).how } }).body;
+		for (const id of ['tile-mileage', 'tile-runs', 'chart-mileage', 'running-pace'])
+			expect(how).toContain(`data-testid="${id}"`);
 	});
 });
