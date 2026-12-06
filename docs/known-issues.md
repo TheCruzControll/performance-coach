@@ -26,8 +26,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   then. Closed by: `v2/13d` putting the run on the top line's clock.
 - **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
   `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
-  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. Closed
-  by: `v2/13d` (the run) and `v2/13f` (the class).
+  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
+  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
+  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
+  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch

@@ -1146,7 +1146,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   The set this device kept is painted in the same column before the app starts. All exercises,
   the numbers and the set's other sheets are 480 px dialogs centred in the window. The rules are
   `/workout`'s page CSS and `TopLine`'s, not the Shell's, which is inlined into the run and class
-  pages too (v2/13f moves them when those pages take focus mode).
+  pages too (they move when the run, v2/13d, and the class, v2/13f, take focus mode).
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.

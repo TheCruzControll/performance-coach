@@ -1589,9 +1589,9 @@ KB** decoded (460.0 KB gzip), against main's 287 files and 1,079.6 KB (run 47656
 +3.3 KB is in it, so the row cost about +7 KB, more than the +4.5 KB estimated, and two files
 (`EffortRow`, which the Done chunk and the set screen now share, got its own script and
 stylesheet). The fix round put the rules back in `/workout`'s page CSS, where v2/10d put them
-(the run and class pages take none until they set `data-focus`, v2/13d and v2/13f): about 2.8 KB
-back, measured at 289 files and 1,087.2 KB decoded (459.7 KB gzip, run 47660548288). 13f moves them into the Shell when
-all three pages use focus mode; plan its headroom from the measured figure.
+(the run and class pages take none until they set `data-focus`, v2/13d and v2/13f): about 2.7 KB
+back, measured at 289 files and 1,087.2 KB decoded (459.7 KB gzip, run 47660548288). They move
+into the Shell when the run takes focus mode (v2/13d); plan its headroom from the measured figure.
 
 ### Headroom and the M4 workout-screen plan
 

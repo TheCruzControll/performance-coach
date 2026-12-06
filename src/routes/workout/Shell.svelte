@@ -63,7 +63,7 @@
     prepainted set are one 390 px column centred across the window and down the room under the
     top line, which sits at the window's corners. Those rules are the strength route's
     (workout/+page.svelte, TopLine.svelte), for the same reason: the Shell's would be inlined into
-    the run and class pages too, so they move here only when those pages take `focus` (v2/13f).
+    the run and class pages too, so they move here when those pages take `focus` (the run v2/13d, the class v2/13f).
     Until then the run and class pages keep the header, the 20 px gutter and their columns.
   - focus, finishing (v2/10g, spec 9): no finish sheet and no summary. Finish asked for shows Done
     (FinishScreen.svelte, loaded then) in the view's place, the view kept hidden under it so a rest
@@ -213,8 +213,9 @@
 
 	/**
 	 * The page's title as Done found it. Svelte's <title> sets document.title and never puts it back
-	 * (a static one runs once, at mount), so FinishScreen's own title would outlast it: kept here
-	 * and restored by keepGoing, never by FinishScreen (Done's swap for Finished sets its title).
+	 * (a static one runs once, at mount), so FinishScreen's own title would outlast it. Saved by the
+	 * pre-effect as Done is drawn; restored by keepGoing, or by the effect below when Done closes any
+	 * other way; never by FinishScreen (Done's swap for Finished sets its title).
 	 */
 	let titleBeforeDone: string | null = null;
 
@@ -224,6 +225,12 @@
 	$effect(() => {
 		const now = reviewing;
 		if (wasReviewing && !now && titleBeforeDone !== null) {
+			// Finished elsewhere (another tab): the completed screen keeps its own title.
+			if (untrack(() => restore.phase) === 'completed') {
+				titleBeforeDone = null;
+				wasReviewing = now;
+				return;
+			}
 			void tick().then(() => {
 				if (titleBeforeDone === null) return;
 				document.title = titleBeforeDone;
@@ -599,7 +606,7 @@
 	}
 
 	/* Focus mode's rules are the strength route's (workout/+page.svelte): here, they would be
-	   inlined into the run and class pages too (v2/13f moves them when those pages take focus). */
+	   inlined into the run and class pages too (they move here when the run, v2/13d, and the class, v2/13f, take focus). */
 
 	@media (width >= 64rem) {
 		.body {
