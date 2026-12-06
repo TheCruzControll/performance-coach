@@ -119,6 +119,7 @@
 		const heading = root.querySelector<HTMLElement>('h2');
 		if (!heading) return;
 		heading.tabIndex = -1;
+		heading.style.outline = 'none';
 		heading.focus({ preventScroll: true });
 	}
 

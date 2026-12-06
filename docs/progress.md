@@ -154,8 +154,8 @@ and updates milestones.md.
   refused no longer leaves Finished waiting. The extra tap on every planned strength start is
   Q1's default and the owner's to keep or drop (known-issues). The first head's precache was 1.3 KB
   over its limit, because `StartFlow`'s stylesheet was inlined into `/workout`'s page as well as
-  precached; the review's fix keeps the import out of the server build. CI's `pnpm budgets` has
-  the figure, and the e2e run, the nightly specs and the budgets are CI's to prove.
+  precached; the review's fix keeps the import out of the server build. CI measured 1,099.6 KB,
+  0.4 KB under, and the e2e run, the nightly specs and the budgets are CI's to prove.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

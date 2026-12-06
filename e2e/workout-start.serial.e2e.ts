@@ -292,6 +292,8 @@ test.describe('starting a planned session', () => {
 		await expect(beforeStart(page)).toBeVisible();
 		await beforeStart(page).getByTestId('before-start-back').click();
 		await expect(page).toHaveURL(session);
+		// The overview is gone before the session's own Start is tapped, so the tap cannot land on it.
+		await expect(beforeStart(page)).toHaveCount(0);
 		await page.getByTestId('start-workout').click();
 		await beforeStart(page).getByTestId('change-session').click();
 		await expect(page).toHaveURL(session);

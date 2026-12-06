@@ -1491,10 +1491,10 @@ and SvelteKit inlined its stylesheet (0.24 KB before the row, 1.95 KB with it) i
 prerendered page, 42.9 to 44.6 KB, as well as precaching the stylesheet as its file: each byte
 counted twice. The import is now `import.meta.env.SSR ? null : () => import('./StartFlow.svelte')`
 in the page's module script, as `StrengthView`'s is, so the server build does not reach it and its
-stylesheet is precached once, as its file. By arithmetic, not a build, that takes about 1.7 KB
-off `/workout`'s HTML, for about 1,099.6 KB; the figure measured in CI on PR 794 goes here
-(limits 300 files and 1,100 KB). If it is still over, the cuts that take bytes back, in order,
-are the desk block of `BeforeStart`'s stylesheet (0.2 KB), its Back handler with the Shell's
+stylesheet is precached once, as its file. CI measured 289 files and 1,099.6 KB
+decoded (461.1 KB gzip), 0.4 KB under the limits of 300 files and 1,100 KB, with `/workout`'s
+prerendered page at 42.6 KB (run 47637889323). If a later row needs room, the cuts that take
+bytes back, in order, are the desk block of `BeforeStart`'s stylesheet (0.2 KB), its Back handler with the Shell's
 `inApp` (0.15 KB) and the tertiary 'find it' (0.1 KB), each counted once.
 
 ### Headroom and the M4 workout-screen plan

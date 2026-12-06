@@ -138,6 +138,7 @@
 			padding-top: var(--space-10);
 			font: var(--type-title);
 			letter-spacing: var(--tracking-display);
+			outline: none;
 		}
 
 		.before-start p {

@@ -383,10 +383,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the overview is the one screen of the body. Closes if the Shell grows a state for it.
 - **The precache has little room left after v2/10h (v2/10h).** The first head measured 289
   files and 1,101.3 KB against 1,100 KB, 1.3 KB over, because the stylesheet was inlined into
-  `/workout`'s page as well as precached; keeping the import out of the server build takes about
-  1.7 KB back by arithmetic, not a build (about 1,099.6 KB). Closes with CI's measured figure on
-  PR 794 in `docs/performance.md`, and a decision on what leaves the precache before any later
-  row grows it.
+  `/workout`'s page as well as precached; keeping the import out of the server build brought it to
+  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. Closes with a decision on what
+  leaves the precache before any later row grows it.
 - **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
   then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
   workout the owner is logging in tab A, where a fresh link would resume it. The overview can
