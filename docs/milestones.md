@@ -402,7 +402,8 @@ Status: **in progress**. 67 slice PRs are merged to `main`, from #259 (m7/01, th
 contract) to #634 (m7/58, the rules reference). 22 are the first M7 slices (m7/01 to m7/35); on
 2026-11-22 the open rest was re-sliced (`plan/m7-reslice.md`) into 39 `m7r/` PRs (#526 to #630)
 and m7/47 to m7/51 (#570 to #578). The plan's scenario-suite, coach-scenario, explain, performance
-and journey slices (m7/53 to m7/57) were never built or queued. The engine is in ADR 0018 (the
+and journey slices (m7/53 to m7/56) were never built or queued; m7/57 (the PRD §5 scripted coach
+turns and the season's weekdays and WebKit) is being built. The engine is in ADR 0018 (the
 periodisation engine) and ADR 0019 (re-plans as versions), its rules in docs/programming-rules.md,
 the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/performance.md ("M7
 (advanced coaching)"). Evidence per criterion:
@@ -420,12 +421,16 @@ the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/
   `tests/integration/reviews/weekly-conflicts.test.ts`). The Unit tests job passed on `main` at
   `e2412395` (CI run 45249036737: 453 files, 8,131 passing tests), and the integration job on the same tree
   in run 45247017050 (175 files, 1,908 passing tests).
-- Criterion 1, the mock provider: one of the three examples. On the periodisation-week fixture,
-  where the owner moved Lower A to the day before Tuesday's hard Muay Thai (S2), the coach's
-  scripted turns run `runTurn` with the MockProvider: it proposes the engine's repair exactly as
-  computed, and answers 'Does next week clash?' and 'Why is my week shaped like this?' with grounded
-  metrics and facts (`tests/integration/coach/tools-periodisation.test.ts`, #552, #555). No
-  MockProvider test covers the long-run or the intervals example.
+- Criterion 1, the mock provider: all three examples, in
+  `tests/integration/coach/tools-periodisation.test.ts`. On the periodisation-week fixture, where
+  the owner moved Lower A to the day before Tuesday's hard Muay Thai (S2), the coach's scripted
+  turns run `runTurn` with the MockProvider: it proposes the engine's repair exactly as computed,
+  and answers 'Does next week clash?' and 'Why is my week shaped like this?' with grounded metrics
+  and facts (#552, #555). High-volume legs before a long run (S3) and intervals after hard sparring,
+  a very demanding day (S4), each have a week of their own (`tests/live/seed.ts`'s builders) and two
+  turns: 'Does next week clash?' names the clash as one grounded fact citing both sessions and
+  offers the engine's fix, and 'Fix next week' proposes the engine's single move exactly as
+  computed, which once accepted leaves next week with no avoid finding.
 - Criterion 2: the season journey (`e2e/season-story.ts`, on an iPhone and in a desktop window,
   #672) runs several disciplines from onboarding to a program checked against the rules, its warnings, a
   priority change, a re-plan proposal, Accept and a new version. Onboarding enters a fight, a
@@ -446,7 +451,6 @@ Still open:
   so far, locally on the production build: the other six weekdays, WebKit and a CI run are
   unproven. S9 (heavy lower-body work the day before a class of unknown intensity) waits on the
   owner.
-- Criterion 1: the long-run and intervals examples through the MockProvider.
 - The M7 items of the real-device checklist (docs/testing.md, items 18 to 22) have not been run on
   a device.
 - M7's e2e specs (`train-findings`, `design-program`, `reviews-sections`) run only in a scheduled

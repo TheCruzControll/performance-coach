@@ -29,7 +29,7 @@ and first live-suite run are open. M6 has evidence recorded per criterion, with 
 docs/performance.md; it is in progress because its performance slice was closed unmerged and one
 page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
 the history undercount. M7 has evidence recorded per criterion, with its numbers in
-docs/performance.md: the PRD §5 examples are tested as domain rules, and one of them through the
+docs/performance.md: the PRD §5 examples are tested as domain rules, and all three through the
 coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
 on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
 67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
@@ -172,6 +172,14 @@ and updates milestones.md.
   Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
   coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
   phone with a review open focuses that review's title.
+- **The coach's scripted turns cover all three PRD §5 clashes (`m7/57a`).** Beside S2, heavy
+  squats before hard Muay Thai, `tests/integration/coach/tools-periodisation.test.ts` now runs the
+  long run (S3, legs the day before it) and the intervals (S4, the day after hard sparring), each on
+  a week of its own through `runTurn` with the MockProvider. 'Does next week clash?' names the clash
+  as one grounded fact citing both sessions and offers the engine's fix; 'Fix next week' proposes
+  the engine's repair exactly as computed, and once accepted next week has no avoid finding. It
+  adds tests only: `tests/live/seed.ts` exports its session builders, and M7.1 and PRD rows 5.36
+  and 5.37 cite the four tests. Criterion 1 of M7 is met; `m7/57b` and `m7/57c` carry criterion 2.
 - **Instrument v2 usage as today against the daily limit, and every answer as rows (`v2/20a`), the
   first of seven for `v2/20`.** Usage is a page, `/coach/usage`, opened from a new About your coach
   group at the end of History (`UsageButton` and `UsageSheet` are gone): one figure, what the daily
@@ -196,6 +204,17 @@ and updates milestones.md.
   files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
   the measured one). The form validators and web-vitals stay precached, the owner's to decide
   (known-issues). The budgets job and the offline e2e specs are CI's to prove.
+- **Instrument v2 a run's and a class's words, the kept time, and effort 1 to 10 (`v2/13a`), the
+  first of seven for `v2/13`.** Nothing draws a run screen yet. `run-screen.ts` (new, in
+  `src/routes/workout/run`) says what the segment screen, the recovery screen, the entry sheet's
+  button, What happened?'s skip and Segments' rows say, and keeps the time (`keptSeconds`: the
+  run's stopwatch less every logged segment's time, no new state). `finish.ts` gains a run's facts
+  (Distance, Time, Interval pace or Pace), a class's (Effort, its first two metrics) and the open
+  segments' sentence; `session-words.ts` the class's hint and Save words. `parseClock` moves from
+  `SegmentFields` into `run-log.ts`. `EffortRow` gains `scale="ten"` (1 to 10 in two rows),
+  an `error` line and `clearable` ('Leave it out'); `/design` → Workout shows it. Strength's
+  effort stays 6 to 10. The run's before-you-start lines (`beforeLines`) are `v2/13g`'s, as the
+  spec's split table has them. The unit run, the e2e run and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -255,6 +274,29 @@ and updates milestones.md.
   output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
   defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
   changed; the e2e run, the budgets and the integration test are CI's to prove.
+- **Instrument v2 History's past session, run and class as rows (`v2/16c`), the third of five for
+  `v2/16`.** A past session is its title and when-line (`Wednesday 18 November · 58 min`), then
+  one row per exercise (`2 × 5–8`, `100 kg`; a tap opens its last times), one sentence against the
+  plan, What happened (a record, a swap, pain and the plan, a row each) and the owner's note; a
+  run is a row per segment (distance and pace) and its sentence; a class is its rows (how it felt,
+  each metric, the plan). Every number the old page showed is under 'Every set and number' (a run's
+  and a class's 'Every number'), closed: the stats, each set with its RPE and marks, the estimated
+  1RM, records, swaps, pain, a run's segment lines and the plan line by line.
+  `WorkoutDetail.svelte` is rewritten from `pastDetail`; `detailView`, `RunDetail` and
+  `OtherDetail` are deleted, and `past-view.test.ts` finds each field of the v1 snapshots in the new
+  view (the estimate to the half kilo, the plan's working sets, `1 h 30`, Started: the changes are
+  named there). The way back to History moved into the detail and is gone beside the list. Closes
+  the History half of the 0.01 kg estimate issue. Carried from `v2/16b`'s review: the Show older
+  row in `docs/decisions.md` says never disabled, a comment in `past-words.ts`, and the measured
+  cost of `calendar.ts` in `docs/performance.md`. Fix (`v2/16e`) and the last-times sheet
+  (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
+  `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
+  `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
+  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
+  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
+  values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
+  detail is checked at 320 and 393 px and, with axe, at a desk.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

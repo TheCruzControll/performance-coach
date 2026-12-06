@@ -869,12 +869,24 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'legs_before_long_run moves the generated legs day off Friday, with schedule_repaired naming the rule'
 			},
-			{ kind: 'unit', file: INTERFERENCE_TEST, title: "is 'avoid' the day before a long run" }
+			{ kind: 'unit', file: INTERFERENCE_TEST, title: "is 'avoid' the day before a long run" },
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S3: answers ‘Does next week clash?’ with legs the day before the long run as a grounded fact citing both sessions, and offers the engine’s fix'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S3: the week-repair script proposes the engine’s repair of legs before the long run exactly as computed, and accepted it clears next week'
+			}
 		],
 		gap: {
-			why: 'Proven in the domain only. Every test on real Postgres, on Train and through the coach uses the squats-before-Muay Thai example: no week with heavy legs the day before a long run is evaluated in SQL, shown as a heads-up on Train, or explained by a MockProvider turn. The weekly review e2e shows legs still tired for a long run only as residual fatigue in a logged week.',
+			why: 'Proven in the domain and through the coach’s scripted turns. No week with heavy legs the day before a long run is evaluated in SQL by Train’s evaluation service or shown as a heads-up on Train; the tests of those use the squats-before-Muay Thai example. The weekly review e2e shows legs still tired for a long run only as residual fatigue in a logged week.',
 			closes:
-				'A seeded week with legs the day before the long run through tests/integration/periodisation/evaluate.test.ts, Train’s heads-up in e2e/train-findings.serial.e2e.ts, and a scripted coach turn (M7.1).',
+				'A seeded week with legs the day before the long run through tests/integration/periodisation/evaluate.test.ts and Train’s heads-up in e2e/train-findings.serial.e2e.ts.',
 			who: 'agent'
 		}
 	},
@@ -894,12 +906,24 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: WEEK_TEST,
 				title: 'legs_before_long_run and intervals_after_demanding give theirs'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S4: answers ‘Does next week clash?’ with intervals the day after a very demanding day as a grounded fact citing both sessions, and offers the engine’s fix'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S4: the week-repair script proposes the engine’s repair of intervals after the sparring exactly as computed, and accepted it clears next week'
 			}
 		],
 		gap: {
-			why: 'Proven in the domain only. The rule (placement.intervals_after_very_demanding) is cited by no integration, browser or coach test: no week with intervals the day after a very demanding day is evaluated in SQL, shown on Train, or explained by a MockProvider turn.',
+			why: 'Proven in the domain and through the coach’s scripted turns. The rule (placement.intervals_after_very_demanding) is cited by no browser test, and no week with intervals the day after a very demanding day is evaluated in SQL by Train’s evaluation service or shown on Train.',
 			closes:
-				'A seeded week with intervals after a long run through tests/integration/periodisation/evaluate.test.ts, Train’s heads-up in e2e/train-findings.serial.e2e.ts, and a scripted coach turn (M7.1).',
+				'A seeded week with intervals after a long run through tests/integration/periodisation/evaluate.test.ts and Train’s heads-up in e2e/train-findings.serial.e2e.ts.',
 			who: 'agent'
 		}
 	},

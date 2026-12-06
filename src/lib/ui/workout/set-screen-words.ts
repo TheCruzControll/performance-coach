@@ -1,7 +1,7 @@
 /**
  * The words of the set screen (v2/10, the live workout one set at a time): the label line, the
  * dashes, the numerals, the hint under them, its filled button, the hold of a timed set, the set's
- * sheets' buttons, the resting screen's rest and Next words, the effort scale, the last set's
+ * sheets' buttons, the resting screen's rest and Next words, the effort scales, the last set's
  * count, an exercise's state once it has no set at hand, and Done's and Finished's lines (v2/10g;
  * their facts and a new best's sentence are finish.ts's). Each function takes plain data and
  * returns strings; nothing
@@ -556,6 +556,14 @@ export function restTimeName(reading: Pick<RestReading, 'phase' | 'time'>): stri
 export const EFFORT_SCALE: readonly number[] = [6, 7, 8, 9, 10];
 export const EFFORT_LEGEND = 'How hard was that set?';
 export const EFFORT_ENDS: readonly [string, string] = ['Easy', 'All out'];
+
+/**
+ * A run's or a class's effort (v2/13, Q1): whole numbers 1 to 10, because an easy run is a 3 and a
+ * mobility session a 2. EffortRow's `scale="ten"`; a set's stays 6 to 10.
+ */
+export const EFFORT_SCALE_TEN: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/** The link under a picked effort that takes it back: effort is optional. */
+export const EFFORT_CLEAR = 'Leave it out';
 
 // ---------------------------------------------------------------------------------------------
 // The last set's count (9.1)

@@ -19,12 +19,14 @@ import {
 	convertPace,
 	formatDuration,
 	fromMetres,
+	parseDuration,
 	toMetres
 } from '#lib/domain/units.ts';
 import type { LocalAction, Mutation, RunFields, WorkoutView } from '#lib/domain/workout/index.ts';
 import { createMutation } from '#lib/domain/workout/mutations.ts';
 import { expandSegments, runTotals, segmentPace } from '#lib/domain/workout/run.ts';
 import type { SegmentTarget } from '#lib/domain/workout/run.ts';
+import { parseTime } from '#lib/ui/workout/set-input.ts';
 
 /**
  * Each kind in words: the vocabulary's RUN_SEGMENT_KIND_LABEL, which a unit test holds this to.
@@ -229,6 +231,13 @@ export function runFieldMutation(
 }
 
 // ---- Words ----------------------------------------------------------------------------------
+
+/**
+ * A time as typed: '1:32', '1.32' (a phone's decimal keypad has no colon: 1:32) or '92' (seconds);
+ * null for anything else. The entry's Time field and the Fix editor's both read it.
+ */
+export const parseClock = (text: string): number | null =>
+	parseDuration(text.replaceAll('.', ':')) ?? parseTime(text);
 
 /** Metres in the owner's unit, and back to the millimetre. */
 export const inUnit = (metres: number, unit: ProfileDistanceUnit) => fromMetres(metres, unit);

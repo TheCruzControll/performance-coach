@@ -540,7 +540,10 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await landed(page, `/progress/workouts/${workoutId}`);
 		const detail = page.getByTestId('workout-detail');
 		await expect(detail).toBeVisible();
-		// Minutes × RPE, whole: a raw fraction would push the page wider than the phone.
+		// Minutes × RPE, whole: a raw fraction would push the page wider than the phone. Every set and
+		// number is one tap away.
+		await detail.getByTestId('workout-numbers').locator('summary').click();
+		await expect(detail.getByTestId('workout-numbers')).toHaveAttribute('open', '');
 		await expect(detail.getByTestId('workout-stats')).toContainText(/Load\s*\d+ AU/);
 		await shoot(page, testInfo, 'history-detail');
 

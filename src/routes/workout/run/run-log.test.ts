@@ -16,6 +16,7 @@ import {
 	nextFreePosition,
 	nextToLog,
 	paceOf,
+	parseClock,
 	prefillOf,
 	runFieldMutation,
 	SEGMENT_WORDS,
@@ -289,5 +290,29 @@ describe('minutesToRun', () => {
 
 	it('is null for an ad-hoc run, which plans no segments', () => {
 		expect(minutesToRun(segmentItems(viewIn(started(AD_HOC))))).toBeNull();
+	});
+});
+
+describe('parseClock', () => {
+	it('reads m:ss and h:mm:ss', () => {
+		expect(parseClock('1:32')).toBe(92);
+		expect(parseClock(' 10:00 ')).toBe(600);
+		expect(parseClock('1:02:10')).toBe(3730);
+	});
+
+	it('reads a phone’s decimal keypad, which has no colon, as minutes and seconds', () => {
+		expect(parseClock('1.32')).toBe(92);
+		expect(parseClock('10.00')).toBe(600);
+	});
+
+	it('reads whole seconds', () => {
+		expect(parseClock('92')).toBe(92);
+		expect(parseClock('0')).toBe(0);
+	});
+
+	it('gives null for anything else', () => {
+		for (const text of ['', 'abc', '1::32', '-5', '1.5.5']) {
+			expect(parseClock(text), text).toBeNull();
+		}
 	});
 });
