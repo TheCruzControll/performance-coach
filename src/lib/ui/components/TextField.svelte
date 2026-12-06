@@ -4,10 +4,13 @@
   placeholder-as-label), hint or error text wired to the input with aria-describedby, and a
   16 px font so iOS Safari does not zoom on focus. `type="date"` takes and gives `YYYY-MM-DD`;
   `min` and `max` bound a date in that form. `hideLabel` keeps the label for assistive tech only,
-  where the screen's own question already says it (the exercise search).
+  where the screen's own question already says it (the exercise search). `icon` draws a leading
+  18 px glyph inside the field (a search field's magnifier), which the text then clears.
 -->
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
+	import type { IconName } from '../icons/icons';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		label: string;
@@ -35,6 +38,8 @@
 		max?: string;
 		/** Monospace, tracked-out text (codes). */
 		mono?: boolean;
+		/** A leading glyph inside the field, for the eye only: the label still names it. */
+		icon?: IconName;
 		input?: HTMLInputElement;
 		oninput?: (event: Event & { currentTarget: HTMLInputElement }) => void;
 		onchange?: (event: Event & { currentTarget: HTMLInputElement }) => void;
@@ -50,6 +55,7 @@
 		error = null,
 		optional = false,
 		mono = false,
+		icon,
 		input = $bindable(),
 		'data-testid': testId,
 		...rest
@@ -60,10 +66,7 @@
 	const describedBy = $derived(error ? `${id}-error` : hint ? `${id}-hint` : undefined);
 </script>
 
-<div class="field" class:invalid={Boolean(error)}>
-	<label class="label" class:visually-hidden={hideLabel} for={id}>
-		{label}{#if optional}<span class="eyebrow">&nbsp;Optional</span>{/if}
-	</label>
+{#snippet control(iconed: boolean)}
 	<input
 		bind:this={input}
 		bind:value
@@ -71,11 +74,26 @@
 		{type}
 		class="input"
 		class:mono
+		class:iconed
 		aria-invalid={error ? 'true' : undefined}
 		aria-describedby={describedBy}
 		data-testid={testId}
 		{...rest}
 	/>
+{/snippet}
+
+<div class="field" class:invalid={Boolean(error)}>
+	<label class="label" class:visually-hidden={hideLabel} for={id}>
+		{label}{#if optional}<span class="eyebrow">&nbsp;Optional</span>{/if}
+	</label>
+	{#if icon}
+		<div class="control">
+			{@render control(true)}
+			<span class="icon"><Icon name={icon} size={18} strokeWidth={2.33} /></span>
+		</div>
+	{:else}
+		{@render control(false)}
+	{/if}
 	{#if error}
 		<p class="error" id="{id}-error" role="alert">{error}</p>
 	{:else if hint}
@@ -115,6 +133,26 @@
 
 	.input::placeholder {
 		color: var(--field-quiet, var(--color-text-tertiary));
+	}
+
+	/* A leading icon: the input only is the box it sits in, not the label above it. */
+	.control {
+		position: relative;
+	}
+
+	/* 18 px from the field's start, centred; the text starts after it (18 + 18 + 12 = 48). */
+	.icon {
+		position: absolute;
+		inset-inline-start: var(--space-4-5);
+		top: 50%;
+		translate: 0 -50%;
+		display: flex;
+		color: var(--color-text-tertiary);
+		pointer-events: none;
+	}
+
+	.input.iconed {
+		padding-inline-start: calc(var(--space-4-5) + 18px + var(--space-3));
 	}
 
 	/* iOS Safari centres a date's value; keep it aligned with every other field's text. */

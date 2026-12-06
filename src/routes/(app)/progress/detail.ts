@@ -16,6 +16,7 @@ import type {
 	FigureRow,
 	HomeData,
 	HomeSummary,
+	LiftsPage,
 	ProgressScreen,
 	ScreenNumbers,
 	ScreenSummary,
@@ -69,15 +70,16 @@ export const detailHref = (view: ProgressView, detail: Detail, period: Period): 
 
 /**
  * What a detail page draws of its screen: How's part (the method, the figures and the lines), the
- * numbers' or a Look closer's. A closer is null when the view has none for this period (the view is
- * in a state, or the detail is absent): the page then says so, in the view's state words when it has
- * them (`state`).
+ * numbers', All lifts' or a Look closer's. A closer is null when the view has none for this period
+ * (the view is in a state, or the detail is absent): the page then says so, in the view's state
+ * words when it has them (`state`). All lifts' page says it by itself (`LiftsPage`).
  */
 export type DetailPart =
 	| { detail: 'how'; how: Omit<ProgressScreen['how'], 'twins'> }
 	| { detail: 'numbers'; numbers: ScreenNumbers | null; twins: Twin[] }
+	| { detail: 'lifts'; lifts: LiftsPage | null }
 	| {
-			detail: CloserDetail;
+			detail: Exclude<CloserDetail, 'lifts'>;
 			closer: Closer | null;
 			state: { statement: string; lead: string; rows: FigureRow[] } | null;
 	  };
@@ -94,6 +96,9 @@ export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
 		}
 		case 'numbers':
 			return { detail, numbers: screen.numbers, twins: screen.how.twins };
+		// All lifts' page is its own (v2/15e): the lifts, or what to say with none.
+		case 'lifts':
+			return { detail, lifts: screen.lifts ?? null };
 		default: {
 			const closer = screen.more?.closers.find((c) => closerDetail(c.key) === detail) ?? null;
 			const { state } = screen;
@@ -113,7 +118,7 @@ export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
  * with no How page (Body weight) keeps its `how`, which its screen draws as a disclosure.
  */
 export function summaryOf(screen: ProgressScreen, period: Period): ScreenSummary {
-	const { numbers: _numbers, more, ...rest } = screen;
+	const { numbers: _numbers, lifts: _lifts, more, ...rest } = screen;
 	const summary = {
 		...rest,
 		more: more && {

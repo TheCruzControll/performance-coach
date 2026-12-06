@@ -937,13 +937,21 @@ type Theme = 'dark' | 'light';
 /** The Instrument v2 input colours each theme resolves to, as getComputedStyle reports them. */
 const INPUT_COLOUR: Record<
 	Theme,
-	{ surface2: string; inverse: string; onInverse: string; secondary: string; danger: string }
+	{
+		surface2: string;
+		inverse: string;
+		onInverse: string;
+		secondary: string;
+		danger: string;
+		tertiary: string;
+	}
 > = {
 	dark: {
 		surface2: 'rgb(25, 25, 28)',
 		inverse: 'rgb(242, 242, 238)',
 		onInverse: 'rgb(17, 17, 19)',
 		secondary: 'rgb(163, 163, 168)',
+		tertiary: 'rgb(134, 134, 142)',
 		danger: 'rgb(255, 90, 82)'
 	},
 	light: {
@@ -951,6 +959,7 @@ const INPUT_COLOUR: Record<
 		inverse: 'rgb(17, 17, 19)',
 		onInverse: 'rgb(242, 242, 238)',
 		secondary: 'rgb(85, 85, 92)',
+		tertiary: 'rgb(102, 102, 110)',
 		danger: 'rgb(187, 44, 40)'
 	}
 };
@@ -1001,6 +1010,28 @@ for (const theme of ['dark', 'light'] as const) {
 			expect(await styleOf(failing, 'borderTopColor')).toBe(NO_COLOUR);
 			const error = page.getByRole('alert').filter({ hasText: 'Give the exercise a name' });
 			expect(await styleOf(error, 'color')).toBe(c.danger);
+		});
+
+		test('a search field keeps the 56 px field and draws its 18 px icon 18 px in, its text starting 48 px in', async ({
+			page
+		}) => {
+			await openInputsIn(page, theme);
+			const search = page.getByRole('searchbox', { name: 'Search, with an icon' });
+			const field = (await search.boundingBox())!;
+			expect(Math.round(field.height)).toBe(56);
+			expect(await styleOf(search, 'backgroundColor')).toBe(c.surface2);
+			expect(await styleOf(search, 'paddingLeft')).toBe('48px');
+			// The icon sits inside the field, 18 px from its start and centred, in tertiary.
+			const icon = faceOf(search).locator('svg');
+			const glyph = (await icon.boundingBox())!;
+			expect(Math.round(glyph.width)).toBe(18);
+			expect(Math.round(glyph.height)).toBe(18);
+			expect(Math.abs(glyph.x - (field.x + 18))).toBeLessThanOrEqual(1);
+			const [centre, middle] = [glyph.y + glyph.height / 2, field.y + field.height / 2];
+			expect(Math.abs(centre - middle)).toBeLessThanOrEqual(1);
+			expect(await styleOf(icon, 'color')).toBe(c.tertiary);
+			// A decoration: the label names the field, not the icon.
+			await expect(icon).toHaveAttribute('aria-hidden', 'true');
 		});
 
 		test('the stepper shows a 64 px tabular value between two round 60 px controls', async ({
