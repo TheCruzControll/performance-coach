@@ -70,6 +70,18 @@ export interface SessionMenu {
 	askHref: string;
 }
 
+/**
+ * A screen in the set's place (v2/11d, All exercises): what the top line shows instead of the ×
+ * and the clock, the way back to the set ('‹ Back squat').
+ */
+export interface AsideTop {
+	/** The back link's words after the chevron: the exercise the screen goes back to. */
+	label: string;
+	'data-testid': string;
+	/** Back to the set. */
+	onback: () => void;
+}
+
 export class ActiveWorkout {
 	current = $state.raw<Restore>({ phase: 'loading' });
 	/**
@@ -92,6 +104,11 @@ export class ActiveWorkout {
 	back = $state.raw<{ label: string; go: () => void } | null>(null);
 	/** The class view's rows in the × menu, while its live screen shows (v2/13); null otherwise. */
 	session = $state.raw<SessionMenu | null>(null);
+	/**
+	 * A screen in the set's place (the strength view's All exercises, v2/11d): the top line shows
+	 * its way back, with no status and no clock; null for none.
+	 */
+	aside = $state.raw<AsideTop | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;
 	/** The route's reducer table, once restore() has loaded it. */
 	#table: AnyTable | null = null;
@@ -194,11 +211,12 @@ export class ActiveWorkout {
 
 	/**
 	 * The view is gone (or hidden by the Shell): its seams go with it, so a view that forgot to
-	 * clear `back` or `session` never leaves a stale back link or class rows on the next screen.
+	 * clear `back`, `session` or `aside` never leaves a stale back link or class rows on the next screen.
 	 */
 	leaveView(): void {
 		this.back = null;
 		this.session = null;
+		this.aside = null;
 	}
 
 	close(): void {

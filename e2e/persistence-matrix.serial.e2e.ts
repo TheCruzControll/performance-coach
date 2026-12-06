@@ -49,7 +49,7 @@ import {
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
-	openClock,
+	openAllExercises,
 	openSets,
 	readOutbox,
 	readWorkout,
@@ -145,9 +145,8 @@ async function fetchHoverChunks(page: Page) {
 		.getByRole('button', { name: /^Edit set/ })
 		.hover();
 	await closeSheet(page, 'sets-sheet');
-	await (await openClock(page)).getByTestId('menu-exercises').click();
-	// Open before Escape: the sheet's chunk is fetched now, and an Escape that comes first is lost.
-	await expect(page.getByTestId('workout-side')).toBeVisible();
+	// Open before Escape: the screen's chunk is fetched now, and an Escape that comes first is lost.
+	await openAllExercises(page);
 	await closeSheet(page, 'workout-side');
 	await page.mouse.move(0, 0);
 	await page.waitForLoadState('networkidle');
@@ -342,12 +341,12 @@ test.describe('a browser crash and reopen', () => {
 					).toBeLessThanOrEqual(1);
 					// The desk's 390 px column, centred both ways (v2/10e).
 					await expectFocusColumn(page, page.getByTestId('rest-timer'));
-					// All exercises (the clock sheet's, the side list's home since v2/10d) marks the resumed
-					// exercise current, with its planned sets done (extra sets never count).
-					await (await openClock(page)).getByTestId('menu-exercises').click();
-					const current = page.getByTestId('workout-side').locator('[aria-current="step"]');
+					// All exercises (a screen beside the set, v2/11d) marks the resumed exercise current, and
+					// says Done: every planned set is done (extra sets never count).
+					const list = await openAllExercises(page);
+					const current = list.locator('[aria-current="step"]');
 					await expect(current).toContainText(exercise);
-					await expect(current).toContainText(`${planned} of ${planned} sets`);
+					await expect(current).toHaveText(/Done\s*$/);
 					await closeSheet(page, 'workout-side');
 				}
 			);

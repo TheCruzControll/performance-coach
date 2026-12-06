@@ -92,11 +92,19 @@
 >
 	<div class="room" aria-hidden="true"></div>
 	{#if holding}
-		<h2 id="set-name" class="visually-hidden" data-testid="set-name">{screen.name}</h2>
+		<h2 id="set-name" class="visually-hidden" tabindex="-1" data-testid="set-name">
+			{screen.name}
+		</h2>
 		<HoldClock line={holding.line} startedAt={holding.startedAt} target={holding.target} />
 	{:else}
 		<div class="block">
-			<h2 id="set-name" class="name" class:visually-hidden={!screen.first} data-testid="set-name">
+			<h2
+				id="set-name"
+				class="name"
+				class:visually-hidden={!screen.first}
+				tabindex="-1"
+				data-testid="set-name"
+			>
 				{screen.name}
 			</h2>
 			<button
