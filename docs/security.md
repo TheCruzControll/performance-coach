@@ -222,6 +222,14 @@ assertion with one of the owner's existing passkeys on this session within the l
 | Step-up                 | Passkey assertion on the session within 5 minutes for sensitive Security actions (see above)              |
 | Management              | List (current marked, recovery sign-ins flagged), sign out one, sign out everywhere else, sign out        |
 
+The one other cookie is `pc-review-seen` (v2/17h): the lineage id of the block whose review this
+device has dealt with (opened, or Later), so Progress's home offers a finished block's review as
+the whole screen once. It is written only through `setDeviceCookie` (`http.ts`), with the session
+cookie's flags (`HttpOnly; SameSite=Lax; Path=/`, `Secure` over HTTPS, no `Domain`), and it expires
+after 60 days. It has no `__Host-` prefix, on purpose: it carries no credential and grants nothing
+(an id the owner already holds, which only hides one screen), and a name that is the same over HTTP
+and HTTPS lets the specs and the local build read and clear it as they would in production.
+
 ### Sign-out
 
 Unsynced workout changes are never deleted without the owner's choice (ADR 0012, 'Losing the

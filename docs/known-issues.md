@@ -35,9 +35,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (the sync files are not touched by `v2/16e`; that is a change under `verify-workout-sync`).
 - **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
   offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
-  (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
-  finished block's day lead to the list or the action first); a daily job would write it before any
-  visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
+  (Progress's home writes it too since `v2/17h`; Today still only reads, so Today's 'Review ready'
+  line and a finished block's day lead to the list, the action or Progress first); a daily job would
+  write it before any visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
   an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
@@ -82,6 +82,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   version. Earlier versions stay in History.' The start sheet's rows read 'Today, 18 November' and
   'Next Monday, 23 November' (`startWords`). Closed by: the owner's
   answers, or each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17h's default the owner has not confirmed: a finished block's review is the whole screen once
+  per device (spec Q12).** The `pc-review-seen` cookie holds the block's lineage for 60 days (written by `setDeviceCookie`, `auth/http.ts`), set by
+  Later and by opening the review (the reviews load sets it whenever it shows a block's review), so
+  another browser, or one that blocks the cookie, sees the screen again until the review is opened
+  there; a per-owner 'read' would need a column. A weekly review gets no full screen. Later returns to
+  the home over the period it was shown on, which the spec's plain `/progress` does not. Closed by:
+  the owner's answer, or the default confirmed when `v2/17` merges its last sub-row.
 - **The easier week's sheet offers 'Skip it' for a deload the rules place in the block's first week,
   and the planner keeps that deload (found at `v2/17g`, and on `main` too).** `deloadChoices` in
   `next-cycle-data.ts` offers `none` for a `first` placement, but `placedDeload`
@@ -544,8 +551,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Closes when the last screen row drops them and `src/lib/ui/components/ListRow.svelte` removes them.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
-- **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`. It
-  closes with its screen row (v2/14).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
@@ -1294,6 +1299,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Page, Home or End key pressed while editing ends editing, but the input keeps focus, so digits
   typed after it are never stored (focus Weight, press ArrowUp, type 90, Tab: 90 is lost). On
   `main` before PR 758 too. Closes when a key step leaves the field editing.
+- **A hover preload of a link into Progress can write a due review and hide Today's line (v2/17h).**
+  Progress's home load writes the reviews that are due (`ensureDueReviews`), and SvelteKit runs a
+  page's load when it preloads a link on hover or touch. A link to `/progress` (the tab bar's, or a
+  Today card's) hovered while a week or block review is due writes that review before the owner
+  opens Progress, so Today's 'This week, Review ready' line is gone on the next visit to Today
+  (it shows only while the review is unwritten). Nothing is lost: the review exists, and Progress's
+  Reviews row opens it. Found in the review of PR 887. Closes when the write moves out of a load
+  that a preload can run (a form action, or `data-sveltekit-preload-data="tap"` on those links).
 
 ## Season journey defects
 

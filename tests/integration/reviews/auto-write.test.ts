@@ -16,6 +16,9 @@
  *   action Today posts) finds it. That is the whole idempotency: the services re-read the live
  *   review under the lock, and the unique index on live reviews would refuse a second.
  * - A write that fails is recorded and returned, never thrown, and leaves nothing half written.
+ * - Progress's home (v2/17h): the prompt with `write: true` writes the finished block's review and
+ *   reads it as `ready`, the whole screen once, with the stored snapshot's words; Today's prompt
+ *   (no `write`) writes nothing and has no `ready`.
  *
  * Los Angeles; today is Wednesday 18 Nov 2026 at noon.
  */
@@ -38,7 +41,10 @@ import { atLocal } from '../../../src/lib/server/test-support/analytics-fixtures
 import { seedAnalyticsFixture } from '../../../src/lib/server/test-support/analytics-fixtures/index';
 import type { ReviewFixtureResult } from '../../../src/lib/server/test-support/analytics-fixtures/reviews';
 import { createCycle } from '../../../src/routes/(app)/progress/reviews/[[key]]/load';
-import { ensureDueReviews } from '../../../src/routes/(app)/progress/review-prompt.server';
+import {
+	ensureDueReviews,
+	loadReviewPrompt
+} from '../../../src/routes/(app)/progress/review-prompt.server';
 import { holdTransaction, lockWaiters, withCommitted } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 
@@ -146,6 +152,33 @@ describe('loading the reviews writes what is due', () => {
 			expect(opened).toMatchObject({ ok: true, key: expect.stringMatching(/^c-/) });
 			await ensureDueReviews(owner, TODAY, deps);
 			expect(await stored(db, owner)).toEqual(before);
+		});
+	});
+});
+
+describe('Progress’s home leads with a finished block’s review (v2/17h)', () => {
+	it('writes it on load and reads it as ready; without write nothing is written', async () => {
+		await withCommitted(async (db) => {
+			const { owner, deps } = await seed(db, 'block-end');
+			const block = await unreviewedBlock(owner, TODAY, deps);
+
+			// Today's read: the block is due, and nothing is written or ready.
+			const today = await loadReviewPrompt(owner, TODAY, deps);
+			expect(today).toMatchObject({ kind: 'cycle', state: 'due' });
+			expect(today?.ready).toBeUndefined();
+			expect(await stored(db, owner)).toMatchObject({ weekly: 0, cycle: 0 });
+
+			// The home's: written first, then the review to read, whole.
+			const home = await loadReviewPrompt(owner, TODAY, { ...deps, write: true });
+			expect(await stored(db, owner)).toMatchObject({ cycleLive: 1 });
+			expect(home).toMatchObject({ kind: 'cycle', state: 'reviewed' });
+			expect(home?.ready).toEqual({
+				id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+				lineage: block!.blockLineage,
+				statement: `${block!.name} is finished. Your review is ready`,
+				lead: expect.stringMatching(/^Four weeks.*Here’s what it built, and what I’d change for \S/)
+			});
+			expect(home?.href).toBe(`/progress/reviews/c-${home!.ready!.id}`);
 		});
 	});
 });

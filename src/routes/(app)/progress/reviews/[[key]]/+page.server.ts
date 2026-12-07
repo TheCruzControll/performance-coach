@@ -1,10 +1,12 @@
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { version } from '$app/env';
 import { resolve } from '$app/paths';
+import { setDeviceCookie } from '#lib/server/auth/http.ts';
 import { testRoutesEnabled } from '#lib/server/env.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
 import { decideCycle, decideReview, proposeDeloadAgainAction } from '#lib/server/forms/reviews.ts';
 import { ensureDueReviews } from '../../review-prompt.server';
+import { reviewSeen } from '../../review-seen';
 import type { Actions, PageServerLoad } from './$types';
 import {
 	createCycle,
@@ -63,15 +65,19 @@ export const load: PageServerLoad = async (event) => {
 		event,
 		untrack(() => event.url.pathname)
 	);
+	// A block's review shown is dealt with on this device: Progress's home stops offering it as the
+	// whole screen (v2/17h). The URL is copied without tracking, as the path is read.
+	const site = untrack(() => new URL(event.url));
+	const seen = (lineage: string) => setDeviceCookie(cookies, site, reviewSeen(lineage));
 	return loadReviews(
 		ownerId(locals),
 		{ key: params.key, origin },
 		new Date(),
 		forced === 'reviews'
-			? { list: failing }
+			? { list: failing, seen }
 			: forced === 'reviews-write'
-				? { ensure: failingWrite }
-				: {}
+				? { ensure: failingWrite, seen }
+				: { seen }
 	);
 };
 
