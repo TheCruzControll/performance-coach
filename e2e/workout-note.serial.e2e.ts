@@ -121,6 +121,8 @@ const panel = (dialog: Locator) => dialog.locator(':scope > .sheet');
 
 /** A 480 px dialog, centred across the window and down it (Paper 13: every sheet at a desk). */
 async function expectCentredDialog(page: Page, dialog: Locator) {
+	// Once it has risen, or the step's change of height has settled.
+	await expect.poll(() => panel(dialog).evaluate((el) => el.getAnimations().length)).toBe(0);
 	const box = await boxOf(panel(dialog));
 	const width = await layoutWidth(page);
 	const height = page.viewportSize()!.height;
@@ -148,7 +150,8 @@ test.describe('a note on an exercise', () => {
 		await audit(page, 'the exercise note');
 
 		await field(page).fill(NOTE);
-		await sheet(page).getByTestId('save-exercise-note').click();
+		// A double tap on Save note, before the sheet has closed, stores one note, not two.
+		await sheet(page).getByTestId('save-exercise-note').dblclick();
 		await expect(sheet(page)).toBeHidden();
 		await synced(page);
 		expect(await stored(workoutId)).toEqual([{ note: NOTE, position: 1 }]);
@@ -160,6 +163,14 @@ test.describe('a note on an exercise', () => {
 		await expect(field(page)).toHaveValue(NOTE);
 		await field(page).fill('Something else');
 		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		expect(await outbox(page)).toEqual([]);
+
+		// The sheet's × closes a reopened step without saving, as Escape does.
+		await openSheet(page);
+		await openNote(page);
+		await field(page).fill('Typed, then closed');
+		await sheet(page).getByRole('button', { name: 'Close' }).click();
 		await expect(sheet(page)).toBeHidden();
 		expect(await outbox(page)).toEqual([]);
 

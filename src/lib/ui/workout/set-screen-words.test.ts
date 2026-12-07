@@ -996,6 +996,10 @@ describe('a name inside a sentence (v2/11b: moved from finish.ts)', () => {
 		expect(inSentence('RDL')).toBe('RDL');
 		expect(inSentence('Romanian deadlift')).toBe('Romanian deadlift');
 		expect(inSentence('Bulgarian split squat')).toBe('Bulgarian split squat');
+		// A session's title: Muay Thai keeps its capitals, 'A note on Muay Thai' and 'Leave Muay Thai?'.
+		expect(inSentence('Muay Thai')).toBe('Muay Thai');
+		expect(inSentence('Muay Thai pad work')).toBe('Muay Thai pad work');
+		expect(inSentence('Pad work')).toBe('pad work');
 		expect(inSentence('SkiErg')).toBe('SkiErg');
 		expect(inSentence('')).toBe('');
 	});

@@ -218,6 +218,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   note another device is about to send, so two notes written offline on two devices within a clock's
   skew can order the wrong way. The coach does not read notes (spec Q19). Closes when the owner
   answers, or when the server orders ties by its own `created_at`.
+- **v2/11k's precache is 0.3 KB over its sub-row cap.** The row was planned at +1.5 KB (spec section 15) and measured +1.8 KB (1,089.3 to 1,091.1 KB, run 47832013861 against 47828300484), almost all of
+  it JS (+1.7 KB) in the note step, `noteExercise`, History's note line and Done's note sheet. No
+  route's initial JS or CSS moved, v2/11 in all stays under its +3 KB net, and the precache is 8.9 KB
+  under its limit. Closes when a row that deletes code brings the precache back, or the owner
+  accepts it.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no

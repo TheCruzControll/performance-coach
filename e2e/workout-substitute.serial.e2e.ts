@@ -228,13 +228,15 @@ test.describe('the exercise sheet', () => {
 		expect(ids).toEqual([
 			'action-machine_unavailable',
 			'action-plates',
+			'action-note',
 			'ask-coach',
 			'action-dislike'
 		]);
 		await expect(sheet(page).getByTestId('action-machine_unavailable')).toHaveText(
 			'Swap it for today'
 		);
-		await expect(sheet(page).getByTestId('action-plates')).toHaveText(/^Plates for /);
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText(/^\s*Plates for /);
+		await expect(sheet(page).getByTestId('action-note')).toHaveText('Add a note');
 		await expect(sheet(page).getByTestId('ask-coach')).toHaveText('Ask the coach about it');
 		await expect(sheet(page).getByTestId('action-dislike')).toHaveText('Don’t give me this again');
 		// With a planned set at hand, This hurts and Skip exercise are What happened?'s; Suggest an
@@ -290,7 +292,7 @@ test.describe('machine unavailable', () => {
 		await expect(heading(page)).toHaveText('Hack squat');
 		await expect(slotState(page)).toHaveText('Swapped for this session, instead of Leg press');
 		// Its own last session: none, so nothing to start from but the effort (W5).
-		await expect(hint(page)).toHaveText(/^Find a weight that feels like \d+ of 10\./);
+		await expect(hint(page)).toHaveText(/^\s*Find a weight that feels like \d+ of 10\./);
 		await expect(setScreen(page)).not.toContainText('200 kg');
 		await expect(xl(page)).toHaveText('—');
 
@@ -457,7 +459,7 @@ test.describe('machine unavailable', () => {
 		// Its last session cannot be fetched offline, but the kit holds its last top set, which
 		// gives the load: the hint says where it comes from, which says more than that this device
 		// holds no earlier sets of it (12, 13's order), and never the leg press's 200 kg.
-		await expect(hint(page)).toHaveText(/^Effort \d+ · from its last top set\s*$/);
+		await expect(hint(page)).toHaveText(/^\s*Effort \d+ · from its last top set\s*$/);
 		await expect(hint(page)).not.toContainText('140 kg × 8');
 		await expect(xl(page)).not.toHaveText('200');
 		await expect

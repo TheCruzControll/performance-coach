@@ -51,12 +51,13 @@ and updates milestones.md.
   noted and never started shows too, as a row of its name alone. Follow-ups of 11j's and 11h's
   reviews are in: a note follows its exercise (after a swap the new one has none), a note is
   stamped after its slot's latest so a fast clock cannot pin an old one, the Fix sheet says
-  'Discard drops the note and any change to this exercise made after it.', the domain README counts
+  'Discard drops the note, and any swap, skip, pain report or note made at this place after it. Logged sets stay.', the domain README counts
   17 mutation types, `notes.test.ts` names what it proves and refuses another owner's custom
   exercise, and `workout-pain.serial` covers the pain sheet's 'Nothing is left to skip in …' and a
   double tap on Stop. e2e written, CI's to run: the new `workout-note.serial`,
   `workout-pain.serial`, `workout-finish.serial` (the note sheet's title). `precacheKb` and
-  `precacheFiles` are not changed.
+  `precacheFiles` are not changed. CI measured 290 files and 1,091.1 KB (+1.8 KB, 0.3 KB over the
+  row's +1.5 KB), and no route moved (`docs/performance.md`, `docs/known-issues.md`).
 - **A run's Before you start says what each part asks and how long it is (`v2/13h`), from
   `v2/13g`'s review.** The line under the title gives minutes only when every part, recoveries
   included, has a time, so an effort-only or part-paced plan no longer reads short (the distance alone, or
@@ -429,24 +430,12 @@ and updates milestones.md.
   'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
   to prove.
 - **Instrument v2 rows open or being built.** `v2/11g` (PR 898) and `v2/11h` (PR 900) merged
-  through train PR 904. `v2/13h` (PR 906) is in review. `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
-  Still to build: `v2/11k` and `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress`
-  and needs the goal's code kept out of the home's initial JS, or an owner decision). `v2/05`,
-  `v2/08`, `v2/10`, `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
+  through train PR 904, and `v2/13h` (PR 906) through train PR 909. `v2/11k` (PR 908) is in review.
+  `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it. Still to
+  build: `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress` and needs the goal's
+  code kept out of the home's initial JS, or an owner decision). `v2/05`, `v2/08`, `v2/10`, `v2/11`
+  (with `v2/11k`), `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
   (`plan/queue.md`).
-- **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
-  PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
-  `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
-  built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
-  is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
-- **Instrument v2 rows open or being built.** Open pull requests: `v2/11i` (PR 882), `v2/12d`
-  (PR 879, the last of `v2/12`), `v2/13e` (PR 881) and `perf/progress-headroom` (PR 875, room on
-  Progress's home for `v2/17h` and `v2/18d`). `v2/15g` (PR 842) is parked over the lift route's
-  JS budget and `v2/15h` waits on it. Still to build: `v2/13f`
-  and `v2/13g`, `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
-  JS budget and `v2/15h` waits on it. Still to build: `v2/11e` to `v2/11h` and `v2/11k`,
-  `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
-  `v2/19` and `v2/20` are complete (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
   found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
   set or an effort chip, and one on Start next set landed on the next set's Done and logged a set
