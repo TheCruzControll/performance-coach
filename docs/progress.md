@@ -38,6 +38,20 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a class's "How was it?" (`v2/13e`), the fifth of seven for `v2/13`.**
+  `/workout/session` draws Paper's F8 in the page, still under the workout header (`v2/13f` takes
+  the header away): the heading, the duration as a 60 px stepper, the effort question inline
+  (`EffortRow`, 1 to 10 in two rows, Leave it out), What kind, the plan's metrics as rows (a
+  session of your own ends with a quieter 'Add something to track'), then Save and 'Add a note' (a
+  sheet for the one note). Save says `Save class`, `Save session`, or `Save changes` once saved,
+  and still only logs: the finish is the header's. The tab's title reads `How was it? · Session`.
+  `EffortScale`, the Effort, Notes and More to keep rows, and their words are gone. Kept for now,
+  for `v2/13f` to take: the plan's line (`session-plan`, `session-line`), the status word and
+  Session options. e2e written, CI's to run: `workout-other.serial` (fields only, titles
+  unchanged), `journey-run-muay-thai.serial`, `season-story`'s `logOtherSession` and
+  `perf-workout`'s class (four taps, were six). Unit: `session-words.test.ts`. `precacheKb` and
+  `precacheFiles` are not changed; the sheets and `EffortScale` leave the class's lazy chunk, CI
+  measures it.
 - **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
   seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
   (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal

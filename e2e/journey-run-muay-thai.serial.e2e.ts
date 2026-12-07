@@ -314,7 +314,6 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 	await test.step('the class logged: 90 min, RPE 8, rounds 6, sparred, and saved', async () => {
 		const entry = page.getByTestId('session-entry');
 		const stepper = (testId: string) => entry.getByTestId(testId).getByRole('spinbutton');
-		const dialog = (name: string) => page.getByRole('dialog', { name, exact: true });
 		/** Closes the open sheets, the top one first. */
 		const closeSheets = async () => {
 			const open = page.locator('dialog[open]');
@@ -324,17 +323,14 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 			}
 		};
 		await type(stepper('session-duration'), '90');
-		// Effort, rounds and sparred: each row opens its sheet.
-		await page.getByTestId('session-effort').click();
-		await dialog('How hard was it').getByRole('radio', { name: '8', exact: true }).check();
-		await closeSheets();
-		await expect(page.getByTestId('session-effort')).toContainText('Hard');
-		await page.getByTestId('session-keep').click();
-		await dialog('More to keep').getByTestId('keep-rounds').click();
+		// Effort is on the page; the metrics are rows, each opening its sheet.
+		const radio = page.getByTestId('effort').getByRole('radio', { name: '8', exact: true });
+		await radio.check();
+		await expect(radio).toBeChecked();
+		await page.getByTestId('keep-rounds').click();
 		await type(page.getByTestId('metric-rounds').getByRole('spinbutton'), '6');
 		await closeSheets();
-		await page.getByTestId('session-keep').click();
-		await dialog('More to keep').getByTestId('keep-sparred').click();
+		await page.getByTestId('keep-sparred').click();
 		await page.getByTestId('metric-sparred').getByRole('switch', { name: 'Sparred' }).check();
 		await closeSheets();
 		await page.getByTestId('save-session').click();

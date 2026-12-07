@@ -1,8 +1,9 @@
 /**
  * Logging an other session on /workout/session against the real server (sync 'real'): the
  * fixture's Muay Thai class, seeded as an ad-hoc workout, saved with its minutes, effort and
- * metrics and stored in Postgres; the page is the duration's stepper and rows, each opening its
- * sheet (What kind, Effort, Notes, More to keep and a metric's own); a change after it synced edits the one record with one audit row; an
+ * metrics and stored in Postgres; the page is How was it?: the duration's stepper, the effort
+ * question inline, then What kind and the metrics as rows, each opening its sheet, and Add a note
+ * under Save; a change after it synced edits the one record with one audit row; an
  * ad-hoc conditioning session takes a metric of the owner's own; a refused other.log on a planned
  * class is fixed from the sync sheet; a reload restores what was changed but not saved. Each test
  * asserts only its own workout's rows, by client id. Serial, with the other workout specs that
@@ -40,8 +41,9 @@ const stepper = (scope: Locator, testId: string) =>
 /** The session's title: the workout header's. */
 const title = (page: Page) => page.getByTestId('workout-header').getByRole('heading', { level: 1 });
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
-const effortSheet = (page: Page) => sheet(page, 'How hard was it');
-const keepSheet = (page: Page) => sheet(page, 'More to keep');
+const effortGroup = (page: Page) => page.getByTestId('effort');
+const effortRadio = (page: Page, n: string) =>
+	effortGroup(page).getByRole('radio', { name: n, exact: true });
 const save = (page: Page) => page.getByTestId('save-session');
 const pill = (page: Page) => page.getByTestId('sync-pill');
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
@@ -61,26 +63,25 @@ async function closeSheets(page: Page) {
 	}
 }
 
-/** Effort `n` from its row's sheet, which stays open until closed. */
+/** Effort `n`, picked on the page: a pick applies at once. */
 async function effort(page: Page, n: string) {
-	await page.getByTestId('session-effort').click();
-	await effortSheet(page).getByRole('radio', { name: n, exact: true }).check();
-	await closeSheets(page);
+	await effortRadio(page, n).check();
+	await expect(effortRadio(page, n)).toBeChecked();
 }
 
-/** More to keep's sheet, opened from its row. */
-async function keep(page: Page) {
-	await page.getByTestId('session-keep').click();
-	await expect(keepSheet(page)).toBeVisible();
-	return keepSheet(page);
-}
-
-/** A metric's own sheet, opened from its row in More to keep: its control (MetricField). */
+/** A metric's own sheet, opened from its row on the page: its control (MetricField). */
 async function metric(page: Page, key: string) {
-	await (await keep(page)).getByTestId(`keep-${key}`).click();
+	await page.getByTestId(`keep-${key}`).click();
 	const field = page.getByTestId(`metric-${key}`);
 	await expect(field).toBeVisible();
 	return field;
+}
+
+/** The note's sheet, opened from the link under Save. */
+async function notesSheet(page: Page) {
+	await page.getByTestId('session-note').click();
+	await expect(sheet(page, 'A note about this session')).toBeVisible();
+	return sheet(page, 'A note about this session');
 }
 
 /** Opens the session page against the real server, the store connected. */
@@ -138,41 +139,52 @@ test.describe('logging an other session', () => {
 		const workoutId = await seedWorkout(page, kit);
 		await open(page);
 		await expect(title(page)).toHaveText('Muay Thai class');
+		await expect(page.getByTestId('session-after').getByRole('heading', { level: 2 })).toHaveText(
+			'How was it?'
+		);
+		await expect(page).toHaveTitle('How was it? · Session · Performance Coach');
 		// Ad hoc: its own line, not a plan's.
 		await expect(page.getByTestId('session-line')).toHaveText(/ · your own session$/);
 		await expect(page.getByTestId('session-plan')).toHaveCount(0);
 		await expect(page.getByTestId('session-kind')).toContainText('Class');
 		// The stopwatch's minutes until changed: the workout started 12 minutes ago.
 		await expect(stepper(entry(page), 'session-duration')).toHaveValue('12');
-		await expect(page.getByTestId('session-effort')).toContainText('Add');
-		await expect(page.getByTestId('session-keep')).toContainText('Rounds, sparred');
+		// The effort question is on the page, none picked, and Leave it out waits for a pick.
+		await expect(page.getByTestId('effort-clear')).toBeHidden();
+		await expect(effortGroup(page).getByRole('radio')).toHaveCount(10);
+		await expect(effortGroup(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await expect(effortGroup(page)).toContainText('How hard was it?');
+		// The plan's metrics are rows on the page, with their values.
+		await expect(page.getByTestId('keep-rounds')).toContainText('6');
+		await expect(page.getByTestId('keep-sparred')).toContainText('No');
+		await expect(page.getByTestId('add-metric')).toHaveCount(0);
 		await expect((await metric(page, 'rounds')).getByRole('spinbutton')).toHaveValue('6');
-		await expect(keepSheet(page).getByTestId('keep-sparred')).toContainText('No');
-		await audit(page, 'a metric’s sheet over More to keep');
+		await audit(page, 'a metric’s sheet over How was it?');
 		await closeSheets(page);
 		await expect(page.getByTestId('session-status')).toHaveText('Not saved yet');
+		await expect(save(page)).toHaveText('Save class');
 
 		// What kind is a pick: a tap picks and closes, and the row says it.
 		await page.getByTestId('session-kind').click();
 		await sheet(page, 'What kind').getByRole('radio', { name: 'Sparring' }).click();
 		await expect(sheet(page, 'What kind')).toBeHidden();
 		await expect(page.getByTestId('session-kind')).toContainText('Sparring');
+		await expect(save(page)).toHaveText('Save session');
 		await page.getByTestId('session-kind').click();
 		await sheet(page, 'What kind').getByRole('radio', { name: 'Class' }).click();
 		await expect(page.getByTestId('session-kind')).toContainText('Class');
+		await expect(save(page)).toHaveText('Save class');
 
 		await type(stepper(entry(page), 'session-duration'), '90');
-		await page.getByTestId('session-effort').click();
-		await effortSheet(page).getByRole('radio', { name: '8', exact: true }).check();
-		await expect(effortSheet(page).getByRole('status')).toHaveText(
-			'8 is hard. It shows as Hard on the session.'
-		);
-		await audit(page, 'the effort sheet');
-		await closeSheets(page);
-		await expect(page.getByTestId('session-effort')).toContainText('Hard');
+		await effort(page, '8');
+		// Leave it out takes the pick back; a pick again.
+		await page.getByTestId('effort-clear').click();
+		await expect(effortGroup(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await effort(page, '8');
+		await audit(page, 'the effort question on the page');
 		await (await metric(page, 'sparred')).getByRole('switch', { name: 'Sparred' }).check();
-		await expect(keepSheet(page).getByTestId('keep-sparred')).toContainText('Yes');
 		await closeSheets(page);
+		await expect(page.getByTestId('keep-sparred')).toContainText('Yes');
 		await save(page).click();
 		await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
 		await expect(save(page)).toBeDisabled();
@@ -216,7 +228,7 @@ test.describe('logging an other session', () => {
 
 		await type((await metric(page, 'rounds')).getByRole('spinbutton'), '7');
 		await closeSheets(page);
-		await expect(page.getByTestId('session-keep')).toContainText('Rounds, sparred');
+		await expect(page.getByTestId('keep-rounds')).toContainText('7');
 		await expect(page.getByTestId('session-status')).toHaveText('Changes not saved');
 		await expect(save(page)).toHaveText('Save changes');
 		await save(page).click();
@@ -250,24 +262,25 @@ test.describe('logging an other session', () => {
 			other: { kind: 'conditioning', durationMinutes: 30, targetRpe: null, metrics: [] }
 		});
 		await open(page);
-		await expect(page.getByTestId('session-keep')).toContainText('Add');
-		const kept = await keep(page);
-		await expect(kept).toContainText('Name it once and pick number, yes or no, or a few words.');
-		await kept.getByTestId('add-metric').click();
-		const adding = sheet(page, 'Track something else');
+		// A session of your own has no metrics yet, and one way to add: its quiet last row.
+		await expect(page.locator('[data-testid^="keep-"]')).toHaveCount(0);
+		await page.getByTestId('add-metric').click();
+		const adding = sheet(page, 'Add something to track');
+		await expect(adding).toContainText('Name it once and pick number, yes or no, or a few words.');
 		// A name it cannot use is said at the field, and nothing is added.
 		await adding.getByTestId('confirm-metric').click();
 		await expect(adding).toContainText('Name the metric');
 		await adding.getByTestId('metric-name').fill('Bike calories');
 		await adding.getByTestId('confirm-metric').click();
 		await expect(adding).toBeHidden();
-		await kept.getByTestId('keep-bike_calories').click();
+		await page.getByTestId('keep-bike_calories').click();
 		// A fraction typed into a new metric (it starts at 0, a whole number) is kept, not rounded.
 		const calories = page.getByTestId('metric-bike_calories');
 		await type(calories.getByRole('spinbutton'), '120.5');
 		await expect(calories.getByRole('spinbutton')).toHaveValue('120.5');
 		await closeSheets(page);
-		await expect(page.getByTestId('session-keep')).toContainText('Bike calories');
+		await expect(page.getByTestId('keep-bike_calories')).toContainText('120.5');
+		await expect(save(page)).toHaveText('Save session');
 		await save(page).click();
 
 		await synced(page);
@@ -289,10 +302,11 @@ test.describe('logging an other session', () => {
 		await effort(page, '6');
 		await (await metric(page, 'sparred')).getByRole('switch', { name: 'Sparred' }).check();
 		await closeSheets(page);
-		await page.getByTestId('session-notes-row').click();
-		await page.getByTestId('session-notes').fill('Clinch work');
-		await closeSheets(page);
-		await expect(page.getByTestId('session-notes-row')).toContainText('Edit');
+		await expect(page.getByTestId('session-note')).toHaveText('Add a note');
+		await (await notesSheet(page)).getByTestId('session-notes').fill('Clinch work');
+		await page.getByTestId('save-note').click();
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		await expect(page.getByTestId('session-note')).toHaveText('Change the note');
 		// Typed and still focused: no Enter, no blur, yet each number is kept as it is typed.
 		await (await metric(page, 'rounds')).getByRole('spinbutton').fill('5');
 		await expect.poll(drafted).toMatchObject({
@@ -309,18 +323,16 @@ test.describe('logging an other session', () => {
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(stepper(entry(page), 'session-duration')).toHaveValue('75');
-		await expect(page.getByTestId('session-effort')).toContainText('Moderate');
-		await page.getByTestId('session-effort').click();
-		await expect(effortSheet(page).getByRole('radio', { name: '6', exact: true })).toBeChecked();
-		await closeSheets(page);
+		await expect(effortRadio(page, '6')).toBeChecked();
 		await expect((await metric(page, 'rounds')).getByRole('spinbutton')).toHaveValue('5');
 		await closeSheets(page);
 		await expect(
 			(await metric(page, 'sparred')).getByRole('switch', { name: 'Sparred' })
 		).toBeChecked();
 		await closeSheets(page);
-		await page.getByTestId('session-notes-row').click();
-		await expect(page.getByTestId('session-notes')).toHaveValue('Clinch work');
+		await expect(page.getByTestId('session-note')).toHaveText('Change the note');
+		const noting = await notesSheet(page);
+		await expect(noting.getByTestId('session-notes')).toHaveValue('Clinch work');
 		await closeSheets(page);
 		await expect(page.getByTestId('session-status')).toHaveText('Not saved yet');
 		expect(await readOutbox(page)).toEqual([]);
@@ -401,7 +413,7 @@ test.describe('on a desktop window', () => {
 		await seedWorkout(page, kit);
 		await open(page);
 
-		const main = await boxOf(page.getByTestId('session-main'));
+		const main = await boxOf(page.getByTestId('session-after'));
 		const readable = await tokenPx(page, '--content-readable');
 		expect(Math.abs(main.width - readable), `the column is ${main.width}px`).toBeLessThanOrEqual(1);
 		const right = (await layoutWidth(page)) - (main.x + main.width);
@@ -434,22 +446,25 @@ test.describe('on a desktop window', () => {
 		await expect(sparred).toBeChecked();
 		await closeSheets(page);
 
-		// Effort by keyboard: Enter opens its sheet, a centred dialog; the arrows move the pick, and
-		// Escape gives the focus back to the row.
-		const effortRow = page.getByTestId('session-effort');
-		await effortRow.focus();
+		// Effort by keyboard: its radios are one Tab stop and the arrows move the pick.
+		const seven = effortRadio(page, '7');
+		await seven.check();
+		await seven.press('ArrowRight');
+		await expect(effortRadio(page, '8')).toBeChecked();
+		await expect(effortRadio(page, '8')).toBeFocused();
+
+		// What kind by keyboard: Enter opens its sheet, a centred dialog; Escape gives the focus
+		// back to the row.
+		const kindRow = page.getByTestId('session-kind');
+		await kindRow.focus();
 		await page.keyboard.press('Enter');
-		const scale = effortSheet(page);
-		await expect(scale).toBeVisible();
-		const panel = await boxOf(scale.locator('.sheet'));
+		const kinds = sheet(page, 'What kind');
+		await expect(kinds).toBeVisible();
+		const panel = await boxOf(kinds.locator('.sheet'));
 		expect(panel.width).toBeLessThanOrEqual(481);
-		await scale.getByRole('radio', { name: '7', exact: true }).check();
-		await scale.getByRole('radio', { name: '7', exact: true }).press('ArrowRight');
-		await expect(scale.getByRole('radio', { name: '8', exact: true })).toBeChecked();
 		await page.keyboard.press('Escape');
-		await expect(scale).toBeHidden();
-		await expect(effortRow).toBeFocused();
-		await expect(effortRow).toContainText('Hard');
+		await expect(kinds).toBeHidden();
+		await expect(kindRow).toBeFocused();
 
 		await save(page).focus();
 		await page.keyboard.press('Enter');
@@ -457,11 +472,11 @@ test.describe('on a desktop window', () => {
 
 		// Hover tints a row.
 		await page.mouse.move(0, 0);
-		const background = () => effortRow.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const background = () => kindRow.evaluate((el) => getComputedStyle(el).backgroundColor);
 		const resting = await background();
-		await effortRow.hover();
+		await kindRow.hover();
 		await expect.poll(background).not.toBe(resting);
-		expect((await boxOf(effortRow)).height).toBeGreaterThanOrEqual(44);
+		expect((await boxOf(kindRow)).height).toBeGreaterThanOrEqual(44);
 
 		await captureScreen(page, testInfo, 'desktop-workout-muay-thai');
 		await audit(page, 'the session on a desktop');

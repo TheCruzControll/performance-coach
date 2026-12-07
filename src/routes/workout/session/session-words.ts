@@ -20,29 +20,6 @@ export const KIND_CHOICES: readonly { value: OtherSessionKind; label: string }[]
 	{ value: 'custom', label: 'Something else' }
 ];
 
-/** An effort in a word: 1–3 Easy, 4–6 Moderate, 7–8 Hard, 9 Very hard, 10 All out. */
-export function effortWord(rpe: number): string {
-	if (rpe >= 10) return 'All out';
-	if (rpe >= 9) return 'Very hard';
-	if (rpe >= 7) return 'Hard';
-	if (rpe >= 4) return 'Moderate';
-	return 'Easy';
-}
-
-/** The sentence under the effort scale. */
-export const effortSentence = (rpe: number | null): string =>
-	rpe === null
-		? 'Tap a number. 1 is easy, 10 is all out.'
-		: `${rpe} is ${effortWord(rpe).toLowerCase()}. It shows as ${effortWord(rpe)} on the session.`;
-
-/** More to keep's value: the metrics' names, the first capitalised ('Rounds, clinch'), or 'Add'. */
-export function keptSummary(metrics: readonly CustomMetric[]): string {
-	if (metrics.length === 0) return 'Add';
-	return metrics
-		.map((m, i) => (i === 0 ? m.label : m.label.charAt(0).toLowerCase() + m.label.slice(1)))
-		.join(', ');
-}
-
 /** A metric's value in its row: '5', '120.5 kcal', 'Yes', 'No', the text, or 'Add'. */
 export function metricValue(m: CustomMetric): string {
 	if (typeof m.value === 'boolean') return m.value ? 'Yes' : 'No';
@@ -50,8 +27,16 @@ export function metricValue(m: CustomMetric): string {
 	return m.value.trim() || 'Add';
 }
 
-/** The Notes row's value. */
-export const notesValue = (notes: string | null): string => (notes?.trim() ? 'Edit' : 'Add');
+/** How was it?'s fixed words (Paper F8): the heading, the effort question, the note's sheet. */
+export const AFTER_WORDS = {
+	title: 'How was it?',
+	effort: 'How hard was it?',
+	noteTitle: 'A note about this session'
+} as const;
+
+/** The link under Save: it opens the one note's sheet. */
+export const noteLink = (notes: string | null): string =>
+	notes?.trim() ? 'Change the note' : 'Add a note';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = [
