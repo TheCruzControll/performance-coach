@@ -93,6 +93,52 @@ describe('FigureRows', () => {
 		expect(text(bare(noted).replace(HIDDEN, ''))).toContain('4 Oct · Riverside');
 	});
 
+	describe('a button row (onopen, v2/18e: a weigh-in that opens its sheet)', () => {
+		const entry: FigureRow = {
+			...weight,
+			key: '12',
+			name: 'Monday 16 November',
+			value: '78.4 kg',
+			change: null,
+			label: 'Monday 16 November, 78.4 kg',
+			testid: 'weigh-in',
+			data: { day: '2026-11-16' }
+		};
+		const opens = (rows: FigureRow[]) =>
+			bare(render(FigureRows, { props: { rows, onopen: () => {} } }).body);
+
+		it('is a button that opens a dialog, named by its label as a link is', () => {
+			const body = opens([entry]);
+			const button = /<button\b[^>]*>[\s\S]*?<\/button>/.exec(body)![0];
+			expect(button).toContain('type="button"');
+			expect(button).toContain('aria-haspopup="dialog"');
+			expect(button).toContain('data-testid="weigh-in"');
+			expect(button).toContain('data-day="2026-11-16"');
+			expect(button).toContain('data-value="78.4"');
+			// The label is its name; the drawn name and value are for the eye only.
+			expect(button).toMatch(/<span class="visually-hidden">Monday 16 November, 78.4 kg<\/span>/);
+			expect(button.match(HIDDEN)).toHaveLength(2);
+			expect(button).not.toMatch(/<a\b/);
+		});
+
+		it('is a button for every row with no href, and a link stays a link', () => {
+			const body = opens([entry, { ...entry, key: '13' }, running]);
+			expect(body.match(/<button\b/g)).toHaveLength(2);
+			expect(body.match(/<a\b/g)).toHaveLength(1);
+		});
+
+		it('is a plain row when the list has no onopen', () => {
+			const body = bare(render(FigureRows, { props: { rows: [entry] } }).body);
+			expect(body).not.toContain('<button');
+			expect(body).not.toContain('aria-haspopup');
+		});
+
+		it('says its label once, never its rest again after the name', () => {
+			const body = opens([entry]);
+			expect(text(body).split('Monday 16 November, 78.4 kg')).toHaveLength(2);
+		});
+	});
+
 	it('draws a list with no change as two columns, but keeps a wide list’s value column (3.2)', () => {
 		const still = [{ ...weight, change: null }];
 		const list = (wide: boolean) =>

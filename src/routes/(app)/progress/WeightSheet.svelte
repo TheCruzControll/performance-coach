@@ -1,16 +1,20 @@
 <!--
   @component
-  Body weight's log sheet (Instrument v2, spec v2/18 5.1 to 5.3 and 5.7; Paper 7 · "Log weight",
-  "Another day sheet", "Day already has one"; 13 · "Logging a weight"). One sheet and three steps:
-  the stepper that logs a weight for a day (`log`), the day to log it for (`day`, four days and
-  "An earlier day") and a date field for a day further back (`earlier`). Each step has one way
-  to save: the log step's one filled button; the others go back to it. Progress loads it on intent
-  (LazySheet), so Progress ships and hydrates without it. From 1024 px it is a 480 px dialog.
+  Body weight's weight sheet (Instrument v2, spec v2/18 5.1 to 5.4 and 5.7; Paper 7 · "Log weight",
+  "Another day sheet", "Day already has one", "Edit entry"; 13 · "Logging a weight"). One sheet, five
+  steps. Logging (`mode` log): the stepper that logs a weight for a day (`log`), the day to log it
+  for (`day`, four days and "An earlier day") and a date field for a day further back (`earlier`).
+  Changing (`mode` edit, one weigh-in): the stepper at the entry's weight over its own day, which
+  stays (`edit`), and Delete this entry, which asks once, in the same sheet (`confirm`). Each step
+  has one way to save: its one filled button; the others go back. Progress and Weigh-ins load it on
+  intent (LazySheet), so they ship and hydrate without it. From 1024 px it is a 480 px dialog.
 
   It starts from the weigh-ins the page held as it opened (`weight`, a snapshot: the page's data
   is read again as the sheet goes, which must not move what a closing sheet shows). A saved weight
-  closes the sheet, reads the page again at once, and says what was done as the focus is back.
-  Route-local to Progress.
+  closes the sheet, reads the page again at once, and says what was done as the focus is back; when
+  the focus is nowhere (a tap that focused nothing, a delete that took its row) it goes to the row
+  that was changed, the first one, or Log. The owner's day turning while it is open starts it
+  again from the new day. Route-local to Progress.
 -->
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
@@ -23,49 +27,72 @@
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import NumberStepper from '#lib/ui/components/NumberStepper.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
-	import type { WeightParts } from './screen.ts';
+	import type { SheetWeight, WeighIn, WeightMode } from './screen.ts';
 	import {
+		changedToast,
+		changeLabel,
+		changePayload,
 		dayChoices,
 		dayLine,
+		DELETED_TOAST,
 		futureDay,
+		GONE,
 		logPayload,
 		saveLabel,
 		savedToast,
+		SERVER_GONE,
 		startFor,
+		stepperValue,
 		useDayLabel,
 		weightFigure
 	} from './weight-sheet-words.ts';
 
 	interface Props {
 		open: boolean;
-		weight: WeightParts;
+		/** What the sheet starts from: the weigh-ins the page holds, the owner's unit and day. */
+		weight: SheetWeight;
+		/** Log (the default), or change one weigh-in. */
+		mode?: WeightMode;
 		/** The sheet has closed with a weight saved and the focus is back: what to tell the owner. */
 		onsaved: (toast: string) => void;
 		/** The owner closed it, or a save did. */
 		onclose?: () => void;
-		/** It has closed and its opener has had the focus back: the page puts it somewhere if it is nowhere. */
-		onclosed?: () => void;
 	}
 
-	let { open = $bindable(), weight, onsaved, onclose, onclosed }: Props = $props();
+	const LOG: WeightMode = { kind: 'log' };
 
-	type Step = 'log' | 'day' | 'earlier';
+	let { open = $bindable(), weight, mode = LOG, onsaved, onclose }: Props = $props();
+
+	type Step = 'log' | 'day' | 'earlier' | 'edit' | 'confirm';
 	const TITLES: Record<Step, string> = {
 		log: 'Log your weight',
 		day: 'Which day?',
-		earlier: 'An earlier day'
+		earlier: 'An earlier day',
+		edit: 'Change this weigh-in',
+		confirm: 'Delete this weigh-in?'
 	};
 	const NOT_SAVED = 'That didn’t save. Try again.';
+
+	/** The step, day and stepper a sheet opens with: the log's today, or the entry's own. */
+	function begin(w: SheetWeight, m: WeightMode): { step: Step; day: IsoDate; value: number } {
+		if (m.kind === 'edit') {
+			return { step: 'edit', day: m.entry.day, value: stepperValue(m.entry.weight) };
+		}
+		return { step: 'log', day: w.today, value: startFor(w.today, w.today, w.recent, w.unit).value };
+	}
+	// What it is created with is a real day and a real start, never a later effect's (the day '' threw).
+	const first = untrack(() => begin(weight, mode));
 
 	// What the sheet opened with, and the owner's work since: set again each time it opens.
 	// svelte-ignore state_referenced_locally
 	let snap = $state.raw(weight);
-	let step = $state<Step>('log');
-	// Set again as it opens (reset); starting from the page's own, so the first draw is a real day.
-	let day = $state<IsoDate>(untrack(() => weight.today));
-	let value = $state(
-		untrack(() => startFor(weight.today, weight.today, weight.recent, weight.unit).value)
+	/** The weigh-in being changed; null when logging. */
+	let target = $state.raw<WeighIn | null>(
+		untrack(() => (mode.kind === 'edit' ? mode.entry : null))
 	);
+	let step = $state<Step>(first.step);
+	let day = $state<IsoDate>(first.day);
+	let value = $state(first.value);
 	/** The day the day step has under the cursor; it becomes the day when the step is left. */
 	let picked = $state<IsoDate | null>(null);
 	/** What the earlier day's field holds: 'YYYY-MM-DD', or ''. */
@@ -76,6 +103,12 @@
 	let error = $state<string | null>(null);
 	/** What to say once the sheet has closed on a saved weight. */
 	let toast: string | null = null;
+	/** The weigh-in was deleted: its row is gone, so the focus goes to the first. */
+	let deleted = false;
+	/** The weigh-in was already gone: the page reads again once the sheet has closed. */
+	let gone = false;
+	/** The page's read, started as a save closed the sheet. */
+	let refreshing: Promise<unknown> | null = null;
 	/** Which opening a save belongs to: an answer that comes back to another one is dropped. */
 	let opening = 0;
 
@@ -95,20 +128,30 @@
 		else opening++;
 	});
 
+	// The owner's day turned while it was open (the page read again as the app came back): the day
+	// line, Which day? and the stepper's start are yesterday's, so it starts again from the new day.
+	$effect.pre(() => {
+		if (open && weight.today !== untrack(() => snap.today)) untrack(reset);
+	});
+
 	onDestroy(() => opening++);
 
 	function reset() {
 		opening++;
 		snap = weight;
-		step = 'log';
-		day = weight.today;
-		value = startFor(day, weight.today, weight.recent, weight.unit).value;
+		target = mode.kind === 'edit' ? mode.entry : null;
+		({ step, day, value } = begin(weight, mode));
 		picked = null;
 		typed = '';
 		saving = false;
 		valueError = dayError = error = null;
 		toast = null;
+		deleted = gone = false;
 	}
+
+	/** A control of the sheet showing, by its test id (the dialog is drawn by BottomSheet). */
+	const control = (id: string) =>
+		document.querySelector<HTMLElement>(`[data-testid="weight-sheet"] [data-testid="${id}"]`);
 
 	/** Move to a step, and the focus with it: the picked day, the date field, the control that asked. */
 	async function go(next: Step) {
@@ -119,6 +162,8 @@
 			const radios = [...(days?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])];
 			(radios.find((radio) => radio.checked) ?? radios[0])?.focus();
 		} else if (next === 'earlier') dateInput?.focus();
+		else if (next === 'confirm') control('weight-delete-keep')?.focus();
+		else if (next === 'edit') control('weight-delete')?.focus();
 		else dayButton?.focus();
 	}
 
@@ -155,26 +200,33 @@
 		else useDay(typedDay);
 	}
 
-	async function submit() {
+	/**
+	 * Post a step's one save. The answer closes the sheet, the page reads again at once, and `words`
+	 * is said once the focus is back. An answer to a sheet that has closed or gone is dropped, but
+	 * for the page's read: the weigh-in is saved.
+	 */
+	async function post(
+		action: string,
+		payload: unknown,
+		words: (data?: { replaced?: unknown }) => string,
+		removes = false
+	) {
 		if (saving) return;
 		saving = true;
 		valueError = dayError = error = null;
 		const mine = opening;
-		const outcome = await save<{ replaced: unknown }>(
-			'?/logWeight',
-			logPayload(value, unit, day, snap.today)
-		);
-		// Closed or torn down meanwhile: the weight is saved, so the page reads again, and nothing else.
+		const outcome = await save<{ replaced?: unknown }>(action, payload);
 		if (mine !== opening) {
 			if (outcome.ok) void refreshAll();
 			return;
 		}
 		if (outcome.ok) {
 			// Still saving as it closes: the controls stay disabled until it opens again (reset).
-			toast = savedToast(value, unit, day, snap.today, !!outcome.data?.replaced);
+			toast = words(outcome.data);
+			deleted = removes;
 			open = false;
 			onclose?.();
-			void refreshAll();
+			refreshing = refreshAll().catch(() => {});
 			return;
 		}
 		saving = false;
@@ -182,22 +234,71 @@
 		valueError = tooMuch ?? null;
 		dayError = measuredOn ?? null;
 		error = outcome.failed ?? Object.values(rest)[0] ?? (tooMuch || measuredOn ? null : NOT_SAVED);
+		// A weigh-in that is gone (changed or deleted elsewhere), in this sheet's words; the page
+		// reads again once the sheet has closed.
+		if (target && error === SERVER_GONE) {
+			error = GONE;
+			gone = true;
+		}
 		if (valueError) focusFirstError();
 	}
 
+	const submit = () =>
+		post('?/logWeight', logPayload(value, unit, day, snap.today), (data) =>
+			savedToast(value, unit, day, snap.today, !!data?.replaced)
+		);
+
+	const change = () =>
+		post('?/editWeight', changePayload(target!.id, value, unit), () =>
+			changedToast(value, unit, day, snap.today)
+		);
+
+	const remove = () => post('?/deleteWeight', { id: target!.id }, () => DELETED_TOAST, true);
+
+	/**
+	 * Where the focus goes when the dialog's own return left it nowhere (a tap that focused no
+	 * opener, a row that is gone): the weigh-in changed, the first, or Log; after a delete, the first.
+	 */
+	function land() {
+		const at = document.activeElement;
+		if (at && at !== document.body && !at.closest('dialog') && !deleted) return;
+		const ofDay = target && !deleted ? `[data-testid="weigh-in"][data-day="${target.day}"]` : null;
+		const entry = target ? '[data-testid="weigh-in"]' : null;
+		for (const selector of [
+			ofDay,
+			entry,
+			'[data-testid="weight-log"]',
+			'[data-testid="back-to-weight"]'
+		]) {
+			const el = selector && document.querySelector<HTMLElement>(selector);
+			if (el) return el.focus();
+		}
+	}
+
 	/** It has closed and the focus is back: now a saved weight is said. */
-	function closed() {
+	async function closed() {
 		const words = toast;
 		toast = null;
-		onclosed?.();
+		if (gone) refreshing = refreshAll().catch(() => {});
+		// A deleted weigh-in's row is gone once the page has read again.
+		if (deleted) {
+			await refreshing;
+			await tick();
+		}
+		land();
+		deleted = gone = false;
 		if (words) onsaved(words);
 	}
 </script>
 
+<!-- The confirm step's second row is a sentence: no chevron. -->
+{#snippet plain()}{/snippet}
+
 <BottomSheet
 	bind:open
 	title={TITLES[step]}
-	hideTitle={step === 'log'}
+	description={step === 'confirm' ? 'It can’t be undone.' : undefined}
+	hideTitle={step === 'log' || step === 'edit'}
 	desktop="dialog"
 	{onclose}
 	onclosed={closed}
@@ -263,7 +364,7 @@
 				data-testid="weight-earlier-day"
 			/>
 		</div>
-	{:else}
+	{:else if step === 'earlier'}
 		<TextField
 			type="date"
 			label="Day"
@@ -279,6 +380,61 @@
 				{useDayLabel(typedDay, snap.today)}
 			</Button>
 		</div>
+	{:else if step === 'edit'}
+		<fieldset class="controls" disabled={saving}>
+			<!-- An entry keeps its day: the line is words, not a button (D14). -->
+			<p class="day" data-testid="weight-day">{dayLine(day, snap.today)}</p>
+			<div class="stepper">
+				<NumberStepper
+					bind:value
+					label="Body weight"
+					hideLabel
+					size="lg"
+					format={weightFigure}
+					min={snap.range[0]}
+					max={snap.range[1]}
+					step={0.1}
+					bigStep={1}
+					decimals={1}
+					chars={5}
+					{unit}
+					error={valueError}
+					data-testid="weight-stepper"
+				/>
+			</div>
+		</fieldset>
+		{#if error}<p class="error line" role="alert" data-testid="weight-error">{error}</p>{/if}
+		<Button size="lg" block busy={saving} onclick={change} data-testid="weight-save">
+			{changeLabel(value, unit)}
+		</Button>
+		<div class="delete">
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={saving}
+				onclick={() => go('confirm')}
+				data-testid="weight-delete"
+			>
+				Delete this entry
+			</Button>
+		</div>
+	{:else if step === 'confirm'}
+		<div class="asks">
+			<ListRow
+				title="Delete for good"
+				danger
+				aria-busy={saving}
+				onclick={remove}
+				data-testid="weight-delete-confirm"
+			/>
+			<ListRow
+				title="Keep it"
+				trailing={plain}
+				onclick={() => !saving && go('edit')}
+				data-testid="weight-delete-keep"
+			/>
+		</div>
+		{#if error}<p class="error line" role="alert" data-testid="weight-error">{error}</p>{/if}
 	{/if}
 </BottomSheet>
 
@@ -290,13 +446,16 @@
 		border: 0;
 	}
 
-	/* The day line is 22 tall in the layout; its hit area is 44 (Paper's line, the target's size). */
+	/* The day line is 22 tall in the layout; its button's hit area is 44 (Paper's line, the target's size). */
 	.day {
 		position: relative;
 		display: block;
-		/* Never under the ×: its 44 px hit area (40 of it inside the sheet's edge) is the corner's. */
+		/*
+		 * Never under the ×: its hit area is 46 px (IconButton sm's 36 and the target's inset), 41 of it
+		 * inside the sheet's edge, so the line stops 42 short of it.
+		 */
 		width: fit-content;
-		max-width: calc(100% - 2.5rem);
+		max-width: calc(100% - 2.625rem);
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -306,19 +465,19 @@
 		text-align: start;
 	}
 
-	.day::after {
+	button.day::after {
 		content: '';
 		position: absolute;
 		inset: -11px 0;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.day:hover {
+		button.day:hover {
 			color: var(--color-text);
 		}
 	}
 
-	.day:focus-visible {
+	button.day:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
 		border-radius: var(--radius-sm);
@@ -371,5 +530,17 @@
 
 	.use {
 		padding-top: var(--space-6);
+	}
+
+	/* Delete this entry: centred, 20 under Change. */
+	.delete {
+		display: flex;
+		justify-content: center;
+		padding-top: var(--space-5);
+	}
+
+	/* Delete for good and Keep it: the rows of GoalActions' ask; the sheet's body has the gutters. */
+	.asks {
+		display: grid;
 	}
 </style>

@@ -290,6 +290,60 @@ export async function getWeightView(
 	};
 }
 
+/** Weigh-ins lists at most this many months (a whole number, one or more). */
+export const WEIGH_INS_MAX_MONTHS = 120;
+
+/** The first day of the month `back` months before `today`'s month. */
+export function monthsBack(today: IsoDate, back: number): IsoDate {
+	const index = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 - back;
+	return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+}
+
+/** Every weigh-in of the last `months` months, as Weigh-ins lists them. */
+export interface WeighInsList {
+	unit: WeightUnit;
+	today: IsoDate;
+	/** The first day listed: the first of the month `months − 1` before today's month. */
+	from: IsoDate;
+	/** The weigh-ins from `from` to today, newest first, their weights in the owner's unit. */
+	rows: RecentWeighIn[];
+	/** The owner has a weigh-in before `from`. */
+	older: boolean;
+}
+
+/**
+ * Weigh-ins (`/progress/weight`): the owner's weigh-ins from the first day of the month `months − 1`
+ * before today's month to today, newest first, and whether any is older. `months` is a whole number
+ * from 1 to WEIGH_INS_MAX_MONTHS, clamped. Read-only and scoped to the owner.
+ */
+export async function listWeighIns(
+	ownerId: string,
+	today: IsoDate,
+	{ months }: { months: number },
+	deps: WeightReadDeps = {}
+): Promise<WeighInsList> {
+	const db = deps.db ?? getDb();
+	const count = Math.min(WEIGH_INS_MAX_MONTHS, Math.max(1, Math.trunc(months) || 1));
+	const from = monthsBack(today, count - 1);
+	return measure('db', async () => {
+		const unit: WeightUnit =
+			(await createProfileRepository(db).getProfile(ownerId))?.weightUnit ?? 'kg';
+		const repo = createWeightRepository(db);
+		const rows = await repo.listRange(ownerId, from, today);
+		return {
+			unit,
+			today,
+			from,
+			rows: rows.reverse().map((row) => ({
+				id: row.id,
+				day: row.measuredOn,
+				weight: shown(row.value, row.unit, unit)
+			})),
+			older: await repo.existsBefore(ownerId, from)
+		};
+	});
+}
+
 export interface WeightToday {
 	unit: WeightUnit;
 	today: IsoDate;

@@ -1,14 +1,15 @@
 /**
- * WeightRows as the server renders it (spec v2/18 3.5): the weigh-ins as plain rows in one `ul`,
- * the hairline rule under each row but the last. The entry that opens its sheet and the link and
- * goal rows come with v2/18d to v2/18f.
+ * WeightRows as the server renders it (spec v2/18 3.5, Weigh-ins' own list): the weigh-ins as rows
+ * in one `ul`, the hairline rule under each row but the last, across an entry and a link in one
+ * list. An entry that opens its sheet is a button, one with no `onentry` a plain row; Show older is
+ * quiet and has no chevron, Earlier entries has one.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { WeightRow } from './screen.ts';
 import WeightRows from './WeightRows.svelte';
 
-const NBSP = ' ';
+const NBSP = ' ';
 const entry = (id: number, day: string, name: string, value: string): WeightRow => ({
 	kind: 'entry',
 	id,
@@ -18,9 +19,22 @@ const entry = (id: number, day: string, name: string, value: string): WeightRow 
 	value: `${value}${NBSP}kg`
 });
 const ENTRIES = [
-	entry(2, '2026-11-16', 'Monday 16 November', '78.4'),
-	entry(1, '2026-11-14', 'Saturday 14 November', '78.6')
+	entry(2, '2026-11-16', 'Monday 16', '78.4'),
+	entry(1, '2026-11-14', 'Saturday 14', '78.6')
 ];
+const OLDER: WeightRow = {
+	kind: 'link',
+	key: 'older',
+	name: 'Show older',
+	href: '/progress/weight?months=6',
+	quiet: true
+};
+const EARLIER: WeightRow = {
+	kind: 'link',
+	key: 'earlier',
+	name: 'Earlier entries',
+	href: '/progress/weight'
+};
 /** The markup without Svelte's hydration comments. */
 const html = (props: Record<string, unknown>) =>
 	render(WeightRows, { props: props as never }).body.replace(/<!--[\s\S]*?-->/g, '');
@@ -38,7 +52,7 @@ describe('WeightRows, the weigh-ins as one list', () => {
 		expect(tagOf(body, 'weight-rows')).toMatch(/^<ul\b/);
 	});
 
-	it('draws an entry as a plain row, no button, with its day and weight', () => {
+	it('draws an entry with no onentry as a plain row, no button, with its day and weight', () => {
 		const body = html({ rows: ENTRIES });
 		expect(body).not.toContain('<button');
 		expect(body).not.toContain('aria-haspopup');
@@ -48,7 +62,61 @@ describe('WeightRows, the weigh-ins as one list', () => {
 		expect(body).toContain(`78.6${NBSP}kg`);
 	});
 
+	it('draws an entry with onentry as a button that opens a dialog, named from its drawn words', () => {
+		const body = html({ rows: ENTRIES, onentry: () => {} });
+		const buttons = body.match(/<button\b[^>]*data-testid="weigh-in"[^>]*>/g) ?? [];
+		expect(buttons).toHaveLength(2);
+		for (const button of buttons) {
+			expect(button).toContain('type="button"');
+			expect(button).toContain('aria-haspopup="dialog"');
+		}
+		expect(buttons[0]).toContain(`aria-label="Monday 16, 78.4${NBSP}kg"`);
+		expect(buttons[0]).toContain('data-day="2026-11-16"');
+		expect(buttons[0]).toContain('data-value="78.4"');
+		expect(body).not.toContain('<div class="row');
+	});
+
 	it('draws a list of no rows as an empty list', () => {
 		expect(html({ rows: [] })).not.toContain('<li');
+	});
+});
+
+describe('the links in the list', () => {
+	it('draws Show older last, in the same ul, quiet and with no chevron', () => {
+		const body = html({ rows: [...ENTRIES, OLDER], onentry: () => {} });
+		expect(body.match(/<ul\b/g)).toHaveLength(1);
+		expect(body.match(/<li\b/g)).toHaveLength(3);
+		const link = tagOf(body, 'weigh-ins-older');
+		expect(link).toMatch(/^<a\b/);
+		expect(link).toContain('href="/progress/weight?months=6"');
+		expect(link).toMatch(/class="row link [^"]*quiet"/);
+		// It keeps the page's place and the focus, as a Show older that adds rows below must.
+		expect(link).toContain('data-sveltekit-noscroll');
+		expect(link).toContain('data-sveltekit-keepfocus');
+		const text = body.slice(body.indexOf('data-testid="weigh-ins-older"'));
+		expect(text).toContain('Show older');
+		expect(text).not.toContain('<svg');
+		expect(body.lastIndexOf('<li')).toBeLessThan(body.indexOf('weigh-ins-older'));
+	});
+
+	it('draws Earlier entries as a link with a chevron', () => {
+		const body = html({ rows: [...ENTRIES, EARLIER] });
+		const link = tagOf(body, 'weight-earlier');
+		expect(link).toMatch(/^<a\b/);
+		expect(link).toContain('href="/progress/weight"');
+		expect(link).not.toContain('data-sveltekit-noscroll');
+		expect(body.slice(body.indexOf('data-testid="weight-earlier"'))).toContain('<svg');
+	});
+
+	it('keeps one hairline rule across entry and link rows: the one li:last-child rule', () => {
+		const body = html({ rows: [...ENTRIES, OLDER] });
+		expect(body.match(/<ul\b/g)).toHaveLength(1);
+		expect(body.match(/<li\b/g)).toHaveLength(3);
+	});
+
+	it('stands alone as a list of one link', () => {
+		const body = html({ rows: [OLDER] });
+		expect(body.match(/<li\b/g)).toHaveLength(1);
+		expect(body).not.toContain('data-testid="weigh-in"');
 	});
 });

@@ -13,6 +13,9 @@
   - A row that links nowhere is a div, which takes no name, so it reads in order: its name, the
     rest of its label (visually hidden), then its notes; its drawn value and change are hidden. A
     row whose label is only its name hides nothing.
+  A row with no href in a list that has `onopen` is a button that opens something (a sheet): named
+  as a link is, by its label, with `aria-haspopup="dialog"`; `onopen` is called with the row's
+  index, and `onintent` as a finger or a button goes down on it (to fetch what it opens).
   A null value reads "—" with "No data yet" for a screen reader. A row with a `valueTestid` gives
   its value cell that kept test id and the row's data-value (best-e1rm, pace, longest-run). The
   row whose key is `current` is the page shown (a view beside the list at a desk, 8.2):
@@ -56,6 +59,10 @@
 		current?: string;
 		/** The value is 15/18 secondary: rows that are a chart's points, not figures (8.2). */
 		quiet?: boolean;
+		/** Every row without an href is a button, which calls this with its index (Body weight's entries). */
+		onopen?: (index: number) => void;
+		/** A pointer went down on a button row: the sheet it opens can start loading. */
+		onintent?: () => void;
 		'data-testid'?: string;
 	}
 
@@ -67,6 +74,8 @@
 		compact = false,
 		current,
 		quiet = false,
+		onopen,
+		onintent,
 		'data-testid': testId
 	}: Props = $props();
 
@@ -88,7 +97,7 @@
 
 	/** What a plain row's label says after its name: ", 5:58 per km, 12 seconds quicker"; '' for none. */
 	const restOf = (row: FigureRow) =>
-		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
+		!row.href && !onopen && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
 </script>
 
 <ul
@@ -103,22 +112,27 @@
 >
 	{#each rows as row, i (i)}
 		{@const rest = restOf(row)}
-		{@const drawn = row.href || rest ? 'true' : undefined}
+		{@const opens = !row.href && !!onopen}
+		{@const drawn = row.href || opens || rest ? 'true' : undefined}
 		<li>
 			<!-- The drawn value and change are for the eye only when the label says them (`drawn`). -->
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is built on the server (progressQuery, screen.ts) -->
 			<svelte:element
-				this={row.href ? 'a' : 'div'}
+				this={row.href ? 'a' : opens ? 'button' : 'div'}
 				class="row"
 				class:strong={row.strong}
 				href={row.href}
+				type={opens ? 'button' : undefined}
+				aria-haspopup={opens ? 'dialog' : undefined}
 				aria-current={row.href && row.key === current ? 'page' : undefined}
+				onclick={opens ? () => onopen?.(i) : undefined}
+				onpointerdown={opens ? onintent : undefined}
 				data-testid={row.testid ?? `row-${row.key}`}
 				data-value={row.dataValue}
 				{...dataset(row.data)}
 			>
-				{#if row.href}<span class="visually-hidden">{row.label}</span>{/if}
-				<span class="name" aria-hidden={row.href ? 'true' : undefined}>
+				{#if row.href || opens}<span class="visually-hidden">{row.label}</span>{/if}
+				<span class="name" aria-hidden={row.href || opens ? 'true' : undefined}>
 					{row.name}{#if rest}<span class="visually-hidden">{rest}</span>{/if}
 					{#each row.notes ?? [] as note, j (j)}
 						<span class="note" data-testid={note.testid}>{note.text}</span>
@@ -172,6 +186,17 @@
 		color: inherit;
 		text-decoration: none;
 		border-radius: var(--radius-sm);
+	}
+
+	/* A button row (an entry that opens its sheet) is a plain row: nothing of a button's own. */
+	button.row {
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		text-align: start;
 	}
 
 	.name {
@@ -255,12 +280,12 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		a.row:hover .name {
+		:is(a, button).row:hover .name {
 			color: var(--color-text-secondary);
 		}
 	}
 
-	a.row:focus-visible {
+	:is(a, button).row:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: -2px;
 	}
