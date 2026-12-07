@@ -26,6 +26,7 @@ import {
 	freeItem,
 	minutesToRun,
 	normalized,
+	prefillOf,
 	SEGMENT_WORDS,
 	segmentTitle,
 	type SegmentItem,
@@ -422,12 +423,6 @@ export interface BeforeLine {
 	detail: string;
 }
 
-/** A segment's size, targetShort's: '400 m', '10 min', '1:30'; '' with neither. */
-const sizeWords = (target: SegmentTarget, unit: ProfileDistanceUnit) =>
-	target.distanceMetres === null && target.durationSeconds === null
-		? ''
-		: targetShort(target, unit);
-
 /** '3:45 to 4:00 per km', or ''. */
 function paceTargetWords(target: SegmentTarget, unit: ProfileDistanceUnit): string {
 	const pace = paceRangeWords(target, unit);
@@ -460,14 +455,17 @@ export function beforeLines(
 			const work = members.filter((m) => m.kind !== 'recovery');
 			const recovery = members.filter((m) => m.kind === 'recovery');
 			const [only] = work;
-			const rest = recovery.map((m) => joined([sizeWords(m, unit), 'recovery'], ' ')).join(' + ');
+			const rest = recovery.map((m) => joined([targetShort(m, unit), 'recovery'], ' ')).join(' + ');
 			lines.push({
-				title: `${head.repeats ?? 1} × ${work.map((m) => sizeWords(m, unit)).join(' + ')}`.trim(),
-				detail: joined([only && work.length === 1 && paceTargetWords(only, unit), rest])
+				title: `${head.repeats ?? 1} × ${work.map((m) => targetShort(m, unit)).join(' + ')}`,
+				detail: joined([
+					only && work.length === 1 && (paceTargetWords(only, unit) || intensityWords(only)),
+					rest
+				])
 			});
 			continue;
 		}
-		const size = sizeWords(head, unit);
+		const size = targetShort(head, unit);
 		const intensity = intensityWords(head);
 		if (segments.length === 1) {
 			lines.push({
@@ -490,12 +488,16 @@ export const plannedItems = (segments: readonly RunSegment[]): SegmentItem[] =>
 
 /**
  * The line under Before you start's title: '14 km · about 82 min' when every segment but a
- * recovery has a distance, else 'About 38 min'; the minutes are minutesToRun's. Without minutes
- * the distance stands alone, and a plan with neither says nothing ('').
+ * recovery has a distance, else 'About 38 min'. The minutes are minutesToRun's, said only when
+ * every segment, recoveries included, has a time to take (its own, or its distance at its pace):
+ * else the sum would understate the run. Without minutes the distance stands alone when every part
+ * has one, else the line says nothing ('').
  */
 export function beforeSubline(items: readonly SegmentItem[], unit: ProfileDistanceUnit): string {
-	const minutes = minutesToRun(items);
 	const worked = items.filter((i) => i.kind !== 'recovery');
+	// A recovery counts too: one given as a distance with no pace would add nothing to the sum.
+	const timed = worked.length > 0 && items.every((i) => prefillOf(i).durationSeconds !== null);
+	const minutes = timed ? minutesToRun(items) : null;
 	const distances = worked.map((i) => i.target?.distanceMetres ?? null);
 	if (worked.length > 0 && distances.every((d) => d !== null)) {
 		const total = distanceText(

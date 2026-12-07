@@ -305,7 +305,7 @@ test.describe('starting a planned session', () => {
 
 	test('a workout in progress is answered before Before you start', async ({ page }) => {
 		await page.goto(startUrl(run()));
-		await startFromOverview(page);
+		await startFromOverview(page, { path: /\/workout\/run$/ });
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await page.goto(startUrl(strength()));
 		await expect(conflict(page)).toBeVisible();
@@ -326,6 +326,8 @@ test.describe('starting a planned session', () => {
 		await expect(page).toHaveURL(startUrl(run()));
 		expect(await activeWorkout(page)).toBeNull();
 		await expect(overview.getByRole('heading', { level: 1 })).toHaveText('Intervals');
+		// The heading takes the focus as the overview replaces the skeleton, as a strength session's.
+		await expect(overview.getByRole('heading', { level: 1 })).toBeFocused();
 		await expect(overview).toContainText('About 38 min');
 		// Fourteen segments are three lines: the warm-up, the repeat group, the cool-down.
 		const lines = overview.getByRole('listitem');
@@ -363,7 +365,7 @@ test.describe('starting a planned session', () => {
 
 	test('the run starts on its own route with its planned segments', async ({ page }) => {
 		await page.goto(startUrl(run()));
-		await startFromOverview(page);
+		await startFromOverview(page, { path: /\/workout\/run$/ });
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(page.getByTestId('run-entry').getByRole('heading', { level: 2 })).toHaveText(
 			'Warm-up'

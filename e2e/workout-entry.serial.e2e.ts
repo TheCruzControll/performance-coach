@@ -200,8 +200,7 @@ test('the session screen’s Start starts it at its kind’s page, then reads Re
 
 	await start.click();
 	// A planned run is read in Before you start first (v2/13g), as a strength session is.
-	await startFromOverview(page);
-	await expect(page).toHaveURL(/\/workout\/run$/);
+	await startFromOverview(page, { path: /\/workout\/run$/ });
 	await expect(page.getByTestId('run-entry')).toBeVisible();
 	expect(await activeLineage(page)).toBe(lineageOf(RUN));
 

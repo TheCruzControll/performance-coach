@@ -323,15 +323,18 @@ export async function openSets(page: Page) {
 export const beforeStart = (page: Page) => page.getByTestId('before-start');
 
 /**
- * Taps Before you start's Start and waits for the workout page it opens (`/workout`, or
- * `/workout/run` for a run, its query gone). Every helper and journey that starts a planned
- * strength session or run goes through it.
+ * Taps Before you start's Start and waits for the workout page it opens, its query gone: `path`
+ * is that page's address, `/workout` for a strength session, `/\/workout\/run$/` for a run. Every
+ * helper and journey that starts a planned strength session or run goes through it.
  */
-export async function startFromOverview(page: Page, { timeout = 15_000 } = {}) {
+export async function startFromOverview(
+	page: Page,
+	{ timeout = 15_000, path = /\/workout$/ }: { timeout?: number; path?: RegExp } = {}
+) {
 	const overview = beforeStart(page);
 	await expect(overview).toBeVisible({ timeout });
 	await overview.getByTestId('start-workout').click();
-	await expect(page).toHaveURL(/\/workout(\/run)?$/, { timeout });
+	await expect(page).toHaveURL(path, { timeout });
 }
 
 /**
@@ -349,7 +352,10 @@ export async function arriveAtWorkout(page: Page): Promise<string> {
 			{ message: 'Before you start, or the run or class page' }
 		)
 		.toBe(true);
-	if (await beforeStart(page).isVisible()) await startFromOverview(page);
+	// The kind is not known before it is read: a strength session or a run.
+	if (await beforeStart(page).isVisible()) {
+		await startFromOverview(page, { path: /\/workout(\/run)?$/ });
+	}
 	return new URL(page.url()).pathname;
 }
 
