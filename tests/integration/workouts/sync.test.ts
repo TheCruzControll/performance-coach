@@ -871,8 +871,8 @@ describe('refusals and failures', () => {
 
 			// A log: claim, workout, exercise, insert. An edit: claim, set, exercise, actor, update.
 			// The update: claim, lock, actor, update. Then the canonical read: the workout, its sets,
-			// substitutions, pain reports, run, other session and exercises.
-			expect(sent).toHaveLength(12 * 4 + 12 * 5 + 4 + 7);
+			// substitutions, pain reports, exercise notes, run, other session and exercises.
+			expect(sent).toHaveLength(12 * 4 + 12 * 5 + 4 + 8);
 			expect(header).toMatch(/^db;dur=[\d.]+;desc="\d+ ops", total;dur=/);
 		});
 	});

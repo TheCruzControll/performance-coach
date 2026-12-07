@@ -36,6 +36,7 @@ import {
 	trainingAudit,
 	WORKOUT_KINDS,
 	workouts,
+	workoutExerciseNotes,
 	workoutSubstitutions,
 	type Executor
 } from '../../../src/lib/server/db';
@@ -56,7 +57,8 @@ type Logged =
 	| 'run_record_segments'
 	| 'other_session_records'
 	| 'recovery_notes'
-	| 'workout_substitutions';
+	| 'workout_substitutions'
+	| 'workout_exercise_notes';
 type Table = Logged | 'training_audit';
 
 /** The column each logged table's audit rows name their row by. */
@@ -67,7 +69,8 @@ const KEY: Record<Logged, string> = {
 	run_record_segments: 'id',
 	other_session_records: 'workout_id',
 	recovery_notes: 'id',
-	workout_substitutions: 'id'
+	workout_substitutions: 'id',
+	workout_exercise_notes: 'id'
 };
 const LOGGED = Object.keys(KEY).sort() as Logged[];
 
@@ -81,6 +84,7 @@ const INSERT: Record<Table, (tx: Executor, row: Row) => Promise<unknown>> = {
 	other_session_records: (tx, row) => tx.insert(otherSessionRecords).values(row as never),
 	recovery_notes: (tx, row) => tx.insert(recoveryNotes).values(row as never),
 	workout_substitutions: (tx, row) => tx.insert(workoutSubstitutions).values(row as never),
+	workout_exercise_notes: (tx, row) => tx.insert(workoutExerciseNotes).values(row as never),
 	training_audit: (tx, row) => tx.insert(trainingAudit).values(row as never)
 };
 
@@ -267,6 +271,18 @@ async function storeLog(db: Executor) {
 			reason: 'equipment_unavailable'
 		})
 		.returning();
+	const [exerciseNote] = await db
+		.insert(workoutExerciseNotes)
+		.values({
+			ownerId,
+			clientMutationId: deviceId(),
+			workoutId: strength,
+			exercisePosition: 1,
+			exerciseId: squat,
+			note: 'Left knee felt stiff on the way down.',
+			notedAt: at('17:30')
+		})
+		.returning();
 	return {
 		ownerId,
 		...plan,
@@ -280,7 +296,8 @@ async function storeLog(db: Executor) {
 		set: set!.id,
 		segment: segment!.id,
 		note: note!.id,
-		swap: swap!.id
+		swap: swap!.id,
+		exerciseNote: exerciseNote!.id
 	};
 }
 
@@ -294,7 +311,8 @@ const rowIds = (log: Log): Record<Logged, string> => ({
 	run_record_segments: log.segment,
 	other_session_records: log.other,
 	recovery_notes: log.note,
-	workout_substitutions: log.swap
+	workout_substitutions: log.swap,
+	workout_exercise_notes: log.exerciseNote
 });
 
 /** A valid new row for each table, with fresh device ids; the 1:1 rows go to the bare workouts. */
@@ -369,6 +387,16 @@ const rowsFor = (log: Log): Record<Table, () => Row> => ({
 		fromExerciseId: log.frontSquat,
 		toExerciseId: log.squat,
 		reason: 'situational'
+	}),
+	workout_exercise_notes: () => ({
+		ownerId: log.ownerId,
+		clientMutationId: deviceId(),
+		workoutId: log.strength,
+		plannedExerciseLineageId: deviceId(),
+		exercisePosition: 2,
+		exerciseId: log.squat,
+		note: 'Fine by set two.',
+		notedAt: at('17:45')
 	}),
 	training_audit: () => ({
 		ownerId: log.ownerId,
@@ -460,7 +488,9 @@ const edits = (log: Log): Record<Logged, SQL> => ({
 		set metrics = '[{"key": "rounds", "label": "Rounds", "unit": null, "value": 5}]'
 		where workout_id = ${log.other}`,
 	recovery_notes: sql`update recovery_notes set energy = 2 where id = ${log.note}`,
-	workout_substitutions: sql`update workout_substitutions set reason = 'pain' where id = ${log.swap}`
+	workout_substitutions: sql`update workout_substitutions set reason = 'pain' where id = ${log.swap}`,
+	workout_exercise_notes: sql`update workout_exercise_notes set note = 'Fine by set two'
+		where id = ${log.exerciseNote}`
 });
 
 /**
@@ -485,7 +515,9 @@ const noops = (log: Log): Record<Logged, SQL[]> => {
 			where workout_id = ${log.other}`,
 		recovery_notes: sql`update recovery_notes set sleep_hours = 7.5 where id = ${log.note}`,
 		workout_substitutions: sql`update workout_substitutions set reason = 'equipment_unavailable'
-			where id = ${log.swap}`
+			where id = ${log.swap}`,
+		workout_exercise_notes: sql`update workout_exercise_notes set exercise_position = 1
+			where id = ${log.exerciseNote}`
 	};
 	return Object.fromEntries(LOGGED.map((table) => [table, [same[table], touch(table)]])) as Record<
 		Logged,
@@ -590,6 +622,11 @@ function badValues(log: Log): Record<Table, Bad[]> {
 			['a swap for the same exercise', { toExerciseId: log.frontSquat }, 'exercises'],
 			['slot 0', { exercisePosition: 0 }, 'exercise_position']
 		],
+		workout_exercise_notes: [
+			['slot 0', { exercisePosition: 0 }, 'exercise_position'],
+			['an empty note', { note: '' }, 'note'],
+			['a note of 501 characters', { note: 'x'.repeat(501) }, 'note']
+		],
 		training_audit: [
 			['an unknown action', { action: 'insert' }, 'action'],
 			['an unknown actor', { actor: 'assistant' }, 'actor']
@@ -682,6 +719,11 @@ function goodValues(log: Log): Record<Table, Good[]> {
 			['in its slot', { exercisePosition: 3 }],
 			['a reason of its own', { reason: 'too_crowded' }]
 		],
+		workout_exercise_notes: [
+			['off plan', { plannedExerciseLineageId: null }],
+			['a cleared note', { note: null }],
+			['a note of 500 characters', { note: 'x'.repeat(500) }]
+		],
 		training_audit: [
 			['a delete', { action: 'delete' }],
 			['a restore', { action: 'restore' }],
@@ -708,6 +750,10 @@ describe('training log rows', () => {
 				run_record_segments: ['clientMutationId', 'run_record_segments_client_mutation_id_uq'],
 				recovery_notes: ['clientMutationId', 'recovery_notes_client_mutation_id_uq'],
 				workout_substitutions: ['clientMutationId', 'workout_substitutions_client_mutation_id_uq'],
+				workout_exercise_notes: [
+					'clientMutationId',
+					'workout_exercise_notes_client_mutation_id_uq'
+				],
 				// One record per workout.
 				run_records: ['workoutId', 'run_records_pkey'],
 				other_session_records: ['workoutId', 'other_session_records_pkey']
@@ -1094,7 +1140,9 @@ describe('training log structure', () => {
 		training_audit_row_idx:
 			'CREATE INDEX training_audit_row_idx ON public.training_audit USING btree (owner_id, table_name, row_id)',
 		workout_substitutions_workout_idx:
-			'CREATE INDEX workout_substitutions_workout_idx ON public.workout_substitutions USING btree (workout_id)'
+			'CREATE INDEX workout_substitutions_workout_idx ON public.workout_substitutions USING btree (workout_id)',
+		workout_exercise_notes_workout_idx:
+			'CREATE INDEX workout_exercise_notes_workout_idx ON public.workout_exercise_notes USING btree (workout_id)'
 	};
 
 	it('has every history index, in the shape the history queries use', async () => {
@@ -1114,9 +1162,13 @@ describe('training log structure', () => {
 				...Object.keys(HISTORY_INDEXES),
 				...TABLES.map((table) => `${table}_pkey`),
 				'workouts_client_id_uq',
-				...['set_records', 'run_record_segments', 'recovery_notes', 'workout_substitutions'].map(
-					(table) => `${table}_client_mutation_id_uq`
-				)
+				...[
+					'set_records',
+					'run_record_segments',
+					'recovery_notes',
+					'workout_substitutions',
+					'workout_exercise_notes'
+				].map((table) => `${table}_client_mutation_id_uq`)
 			].sort()
 		);
 	});
@@ -1171,6 +1223,7 @@ describe('training log structure', () => {
 				other_session_records: 1,
 				recovery_notes: 1,
 				workout_substitutions: 1,
+				workout_exercise_notes: 1,
 				training_audit: 1
 			});
 		});

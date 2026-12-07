@@ -16,7 +16,8 @@ export function exerciseIdsOf(rows: CanonicalRows): string[] {
 		...new Set([
 			...rows.sets.map((s) => s.exerciseId),
 			...rows.substitutions.flatMap((s) => [s.fromExerciseId, s.toExerciseId]),
-			...rows.pain.flatMap((p) => (p.exerciseId ? [p.exerciseId] : []))
+			...rows.pain.flatMap((p) => (p.exerciseId ? [p.exerciseId] : [])),
+			...rows.exerciseNotes.map((n) => n.exerciseId)
 		])
 	];
 }
@@ -32,7 +33,7 @@ export function toCanonicalWorkout(
 	rows: CanonicalRows,
 	exercises: ReadonlyMap<string, ExerciseDef>
 ): CanonicalWorkout {
-	const { workout, sets, substitutions, pain, run, segments, other } = rows;
+	const { workout, sets, substitutions, pain, exerciseNotes, run, segments, other } = rows;
 	return {
 		v: 1,
 		workout: {
@@ -97,6 +98,15 @@ export function toCanonicalWorkout(
 			note: p.note,
 			reportedAt: instant(p.reportedAt),
 			deletedAt: maybe(p.deletedAt)
+		})),
+		exerciseNotes: exerciseNotes.map((n) => ({
+			id: n.clientMutationId,
+			position: n.exercisePosition,
+			plannedLineage: n.plannedExerciseLineageId,
+			exerciseId: n.exerciseId,
+			note: n.note,
+			notedAt: instant(n.notedAt),
+			deletedAt: maybe(n.deletedAt)
 		})),
 		run: run && {
 			distanceMetres: run.distanceMetres,

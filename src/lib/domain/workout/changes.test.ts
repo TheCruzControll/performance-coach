@@ -84,6 +84,10 @@ const pain = make('pain.report', {
 		note: null
 	}
 });
+const note = (text: string | null, exerciseId = SQUAT) =>
+	make('exercise.note', {
+		payload: { position: 1, plannedLineage: slot(1).plannedLineage, exerciseId, note: text }
+	});
 const skip = (position: number, ...setIndexes: number[]) =>
 	make('exercise.skip', {
 		payload: {
@@ -131,6 +135,8 @@ describe('namedRows', () => {
 		]);
 		expect(namedRows(substitute)).toContain(substitute.id);
 		expect(namedRows(pain)).toContain(pain.id);
+		const noted = note('Left knee felt stiff');
+		expect(namedRows(noted)).toEqual([noted.id, noted.entityId]);
 	});
 });
 
@@ -150,6 +156,26 @@ describe('changedRows', () => {
 		expect(changes.substitutions.map((s) => s.id)).toEqual([substitute.id]);
 		expect(changes.pain).toEqual([]);
 		expect(Object.keys(changes.exercises).sort()).toEqual([SQUAT, LEG_PRESS, SWAP].sort());
+	});
+
+	it('keeps the named exercise notes, and the exercises only they name', () => {
+		const first = note('Left knee felt stiff', PLANK);
+		const second = note('Fine by set two');
+		const rows = rowsAfter([start, logAt(1, 1), first, second]);
+
+		const changes = changedRows(rows, new Set(namedRows(second)));
+
+		expect(changes.exerciseNotes?.map((n) => n.id)).toEqual([second.id]);
+		expect(changes.sets).toEqual([]);
+		expect(Object.keys(changes.exercises)).toEqual([SQUAT]);
+		expect(changedRows(rows, new Set()).exerciseNotes).toEqual([]);
+	});
+
+	it('names no notes for rows stored with none', () => {
+		const rows = rowsAfter([start, logAt(1, 1)]);
+		expect(rows.exerciseNotes).toBeUndefined();
+		const changes = changedRows(rows, new Set(namedRows(note('Stiff'))));
+		expect('exerciseNotes' in changes).toBe(false);
 	});
 
 	it('keeps nothing but the workout row for a change that names no row', () => {
@@ -175,6 +201,34 @@ describe('mergeRows', () => {
 
 		expect(merged).toStrictEqual(server);
 		expect(merged.sets[0]).toMatchObject({ id: one.id, reps: 3 });
+	});
+
+	it('folds the changed notes into the held ones, in place or last', () => {
+		const one = logAt(1, 1);
+		const first = note('Left knee felt stiff');
+		const held = rowsAfter([start, one, first]);
+		const second = note('Fine by set two');
+		const server = rowsAfter([start, one, first, second]);
+
+		const merged = mergeRows(held, changedRows(server, new Set(namedRows(second))));
+
+		expect(merged).toStrictEqual(server);
+		expect(merged.exerciseNotes?.map((n) => n.id)).toEqual([first.id, second.id]);
+	});
+
+	it('holds notes for rows stored without any, once an answer carries one', () => {
+		const one = logAt(1, 1);
+		const held = rowsAfter([start, one]);
+		expect(held.exerciseNotes).toBeUndefined();
+		const noted = note('Left knee felt stiff');
+		const server = rowsAfter([start, one, noted]);
+
+		const merged = mergeRows(held, changedRows(server, new Set(namedRows(noted))));
+
+		expect(merged).toStrictEqual(server);
+		// An answer from a server with none changes nothing about their absence.
+		const bare = mergeRows(held, changedRows(held, new Set(namedRows(logAt(1, 2)))));
+		expect('exerciseNotes' in bare).toBe(false);
 	});
 
 	it('keeps the held exercises and takes the workout row the answer carries', () => {
