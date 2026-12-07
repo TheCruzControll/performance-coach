@@ -2,7 +2,8 @@
   @component
   Multi-line text (notes, constraints): label above, 16 px text so iOS never zooms, hint or error
   wired with aria-describedby, grows with its content where CSS `field-sizing` is supported
-  (elsewhere it starts at `rows` and can be resized).
+  (elsewhere it starts at `rows` and can be resized). `hideLabel` keeps the label for assistive
+  technology and draws none, where a sheet's title already says what the field is (a note's).
 -->
 <script lang="ts">
 	interface Props {
@@ -15,6 +16,8 @@
 		maxlength?: number;
 		/** Show "Optional" beside the label. */
 		optional?: boolean;
+		/** The label is read, not drawn (visually hidden); its words still name the field. */
+		hideLabel?: boolean;
 		rows?: number;
 		'data-testid'?: string;
 	}
@@ -27,6 +30,7 @@
 		placeholder,
 		maxlength,
 		optional = false,
+		hideLabel = false,
 		rows = 3,
 		'data-testid': testId
 	}: Props = $props();
@@ -37,7 +41,7 @@
 </script>
 
 <div class="field" class:invalid={Boolean(error)}>
-	<label class="label" for={id}>
+	<label class="label" class:visually-hidden={hideLabel} for={id}>
 		{label}{#if optional}<span class="eyebrow">&nbsp;Optional</span>{/if}
 	</label>
 	<textarea

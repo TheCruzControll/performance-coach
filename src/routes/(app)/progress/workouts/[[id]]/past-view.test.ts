@@ -15,6 +15,7 @@ import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { summarizeWorkout, type PriorBests } from '#lib/domain/workout/summary.ts';
 import type {
+	CanonicalExerciseNote,
 	CanonicalOther,
 	CanonicalRun,
 	CanonicalSegment,
@@ -280,6 +281,85 @@ function plannedStrength() {
 	};
 	return detailOf(canonical, planned, prior);
 }
+
+// ---- The notes on exercises (v2/11k) ------------------------------------------------------------
+
+describe('a note on an exercise', () => {
+	const note = (
+		position: number,
+		exerciseId: string,
+		text: string | null,
+		minute: number
+	): CanonicalExerciseNote => ({
+		id: id(),
+		position,
+		plannedLineage: null,
+		exerciseId,
+		note: text,
+		notedAt: `2026-11-18T18:${String(minute).padStart(2, '0')}:00.000Z`,
+		deletedAt: null
+	});
+	const view = (exerciseNotes: CanonicalExerciseNote[]) =>
+		pastDetail(
+			detailOf(
+				canonicalOf({
+					workout: workoutRow('strength'),
+					sets: [
+						setRow({ exerciseId: SQUAT, position: 1, setIndex: 1 }),
+						setRow({ exerciseId: BENCH, position: 2, setIndex: 1 })
+					],
+					exerciseNotes
+				})
+			),
+			LONDON
+		);
+
+	it('shows under its exercise: the latest note, none when the latest clears it', () => {
+		const detail = view([
+			note(1, SQUAT, 'Left knee felt stiff', 10),
+			note(1, SQUAT, 'Left knee felt stiff. Fine by set two.', 20),
+			note(2, BENCH, 'Gone', 10),
+			note(2, BENCH, null, 20)
+		]);
+		expect(detail.exercises.map((e) => [e.name, e.note])).toEqual([
+			['Back squat', 'Left knee felt stiff. Fine by set two.'],
+			['Bench press', undefined]
+		]);
+	});
+
+	it('shows for an exercise with no set, in its place, by position', () => {
+		const detail = view([note(3, PLANK, 'Skipped: wrist sore', 10), note(1, SQUAT, 'Heavy', 11)]);
+		expect(detail.exercises.map((e) => [e.name, e.note, e.cols.length])).toEqual([
+			['Back squat', 'Heavy', 2],
+			['Bench press', undefined, 2],
+			['Plank', 'Skipped: wrist sore', 0]
+		]);
+		const [, , plank] = detail.exercises;
+		expect(plank).toMatchObject({ exerciseId: PLANK, testid: 'exercise-history-open' });
+		expect(new Set(detail.exercises.map((e) => e.key)).size).toBe(3);
+	});
+
+	it('is not drawn under another exercise at the same position, nor for a cleared one alone', () => {
+		const detail = view([
+			note(1, PULL_UP, 'Was for the pull-up', 10),
+			note(3, PLANK, null, 10),
+			note(4, LAT, 'Cleared after', 10),
+			note(4, LAT, null, 11)
+		]);
+		// The pull-up's note at position 1 is its own row (it did no set there), not the squat's.
+		expect(detail.exercises.find((e) => e.name === 'Back squat')!.note).toBeUndefined();
+		expect(detail.exercises.map((e) => e.name)).toEqual(['Back squat', 'Pull-up', 'Bench press']);
+		expect(detail.exercises.map((e) => e.note)).toEqual([
+			undefined,
+			'Was for the pull-up',
+			undefined
+		]);
+	});
+
+	it('leaves a workout stored before notes as it was', () => {
+		expect(view([]).exercises.every((e) => e.note === undefined)).toBe(true);
+	});
+});
 
 describe('a planned strength session', () => {
 	const view = pastDetail(plannedStrength(), LONDON);

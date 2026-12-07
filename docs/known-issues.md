@@ -209,6 +209,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rep count after the sessions (Q17; v2/16d had left them to Progress). The spec's own example
   reads 'take you to romanian deadlift'; the as-built `inSentence` keeps the proper adjective, so
   the sheet says 'Romanian deadlift' (D7). Closes when the owner answers.
+- **v2/11k's notes have three edges nobody has asked about.** A note belongs to the exercise it was
+  written on, so after a swap the set screen's row says 'Add a note' and History shows the old
+  exercise's note under a row of its name alone, with the exercise done after it in its own row.
+  An exercise noted and never started is that same row in History, with no sets beside its name. And
+  a note's order is the device's clock: this device stamps a note after the latest it holds, which
+  stops a fast clock pinning an old one, but a device that has not synced yet cannot know of a
+  note another device is about to send, so two notes written offline on two devices within a clock's
+  skew can order the wrong way. The coach does not read notes (spec Q19). Closes when the owner
+  answers, or when the server orders ties by its own `created_at`.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no

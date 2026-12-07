@@ -15,11 +15,14 @@ import { applyLocal, applyMutation, replay, viewOf } from '#lib/domain/workout/p
 import type { WorkoutState } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { slotAt } from '#lib/domain/workout/selectors.ts';
+import { validate } from '#lib/domain/validation.ts';
 import {
 	alternativesFor,
 	correctedReport,
 	dislike,
 	nextAfterSkip,
+	NOTE_MAX,
+	noteExercise,
 	ownTarget,
 	replaceWithOwn,
 	reportPain,
@@ -252,6 +255,87 @@ describe('dislike', () => {
 		});
 		const slot = slotAt(viewOfState(apply(state, m)), LEG_PRESS)!;
 		expect(slot).toMatchObject({ exerciseId: 'hack_squat', state: 'wont_prescribe' });
+	});
+});
+
+describe('noteExercise (v2/11k: a note on an exercise)', () => {
+	const noted = (state: WorkoutState, text: string, at = AT) => {
+		const m = noteExercise(viewOfState(state), LEG_PRESS, text, at) as MutationOf<'exercise.note'>;
+		return { m, next: apply(state, m) };
+	};
+
+	it('sends one exercise.note with the text trimmed, which the slot then holds', () => {
+		const { m, next } = noted(started(), '  Left knee felt stiff.  ');
+		expect(m.type).toBe('exercise.note');
+		expect(m.id).toBe(m.entityId);
+		expect(m.at).toBe(AT);
+		expect(m.payload).toEqual({
+			position: LEG_PRESS,
+			plannedLineage: KIT.exercises[LEG_PRESS - 1]!.plannedLineage,
+			exerciseId: 'leg_press',
+			note: 'Left knee felt stiff.'
+		});
+		expect(slotAt(viewOfState(next), LEG_PRESS)!.note).toBe('Left knee felt stiff.');
+	});
+
+	it('sends null for an emptied or blank note, which clears it', () => {
+		const first = noted(started(), 'Stiff');
+		const { m, next } = noted(first.next, '   ', '2026-11-06T18:05:00.000Z');
+		expect(m.payload.note).toBeNull();
+		expect(slotAt(viewOfState(next), LEG_PRESS)!.note).toBeNull();
+	});
+
+	it('is stamped after the slot’s latest note when this clock is behind it', () => {
+		// Another device's clock ran an hour fast: its note must not pin this one's answer.
+		const fast = '2026-11-06T19:00:00.000Z';
+		const first = noted(started(), 'From the fast clock', fast);
+		const second = noted(first.next, 'Mine, later', AT);
+		expect(second.m.at).toBe('2026-11-06T19:00:00.001Z');
+		expect(slotAt(viewOfState(second.next), LEG_PRESS)!.note).toBe('Mine, later');
+		// A clock ahead of the note is used as it is.
+		const later = noted(second.next, 'Later still', '2026-11-06T20:00:00.000Z');
+		expect(later.m.at).toBe('2026-11-06T20:00:00.000Z');
+	});
+
+	it('is stamped after a cleared note too', () => {
+		const fast = '2026-11-06T19:00:00.000Z';
+		const cleared = noted(noted(started(), 'Stiff').next, '', fast);
+		const again = noted(cleared.next, 'Back again', AT);
+		expect(again.m.at).toBe('2026-11-06T19:00:00.001Z');
+		expect(slotAt(viewOfState(again.next), LEG_PRESS)!.note).toBe('Back again');
+	});
+
+	it('is not shown under another exercise after a swap: a note follows its exercise', () => {
+		const first = noted(started(), 'Left knee felt stiff');
+		const swap = substitute(
+			viewOfState(first.next),
+			LEG_PRESS,
+			'hack_squat',
+			'machine_unavailable',
+			AT
+		);
+		const swapped = slotAt(viewOfState(apply(first.next, swap)), LEG_PRESS)!;
+		expect(swapped).toMatchObject({ exerciseId: 'hack_squat', note: null, notedAt: null });
+		// A note on the new exercise is its own, and the stamp ignores the old one's.
+		const mine = noteExercise(viewOfState(apply(first.next, swap)), LEG_PRESS, 'Easier', AT);
+		expect(mine.at).toBe(AT);
+	});
+
+	it('is bounded as the schema bounds it, so the field never offers more', async () => {
+		const { envelopeSchema } = await import('#lib/domain/workout/schemas.ts');
+		const view = viewOfState(started());
+		const parse = (text: string) => {
+			const m = noteExercise(view, LEG_PRESS, text, AT) as MutationOf<'exercise.note'>;
+			// The test kit's exercise ids are keys; the schema takes the library's uuids.
+			const payload = { ...m.payload, exerciseId: crypto.randomUUID() };
+			return validate(envelopeSchema, { ...m, payload }).ok;
+		};
+		expect(parse('x'.repeat(NOTE_MAX))).toBe(true);
+		expect(parse('x'.repeat(NOTE_MAX + 1))).toBe(false);
+	});
+
+	it('throws for a position with no exercise', () => {
+		expect(() => noteExercise(viewOfState(started()), 99, 'x', AT)).toThrow(RangeError);
 	});
 });
 

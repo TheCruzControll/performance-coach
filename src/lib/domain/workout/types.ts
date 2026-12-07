@@ -311,8 +311,10 @@ export interface SlotView {
 	kit: KitExercise | null;
 	state: SlotState;
 	substitution: Viewed<CanonicalSubstitution> | null;
-	/** The owner's note on this slot (v2/11 D6): its latest row's; null when none, or cleared. */
+	/** The owner's note on this slot's exercise (v2/11 D6): its latest row's; null when none, or cleared. */
 	note: string | null;
+	/** When the latest note row of this slot's exercise was written, a cleared one too; else null. */
+	notedAt: Instant | null;
 	/** In order, deleted sets left out. */
 	sets: Viewed<CanonicalSet>[];
 }

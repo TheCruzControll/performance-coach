@@ -34,6 +34,7 @@ const slot = (exerciseId: string, kit = LEG_PRESS): SlotView => ({
 	state: exerciseId === kit?.exercise.id ? 'planned' : 'swapped',
 	substitution: null,
 	note: null,
+	notedAt: null,
 	sets: []
 });
 

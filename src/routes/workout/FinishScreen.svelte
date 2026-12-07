@@ -23,8 +23,9 @@
     online, once the server has it within about 300 ms, the History detail opens; otherwise the
     page shows Finished. A tap before the store opens waits for it, and is taken back if Done is
     left first; a second tap sends nothing.
-    'Add a note' opens a sheet that keeps the note for Finish. The way back to the workout is the
-    top line's (TopLine's `back`, D12), and Escape.
+    'Add a note' opens a sheet that keeps the note for Finish (titled 'A note on {the workout}',
+    the exercise note's shape). The way back to the workout is the top line's (TopLine's `back`,
+    D12), and Escape.
   - Finished (F3, `completed`): the same heading and facts, the line saying where the workout is
     (finish.ts finishedLine): nothing while this device is still writing the finish; then synced
     (the title and duration, a new best's sentence, and 'See it in history'), saved on this
@@ -50,6 +51,7 @@
 	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import {
 		FINISHED_WORDS,
+		inSentence,
 		minutesLabel,
 		openSetsLine,
 		SAVED_HERE
@@ -388,17 +390,23 @@
 			>
 		{/snippet}
 	</BottomSheet>
-	<BottomSheet bind:open={noting} title="A note about this workout" data-testid="finish-note-sheet">
+	<!-- The workout's note takes the exercise note's shape (v2/11k, Paper D6). -->
+	<BottomSheet
+		bind:open={noting}
+		title={`A note on ${inSentence(title)}`}
+		data-testid="finish-note-sheet"
+	>
 		<TextArea
 			label="Note"
-			optional
+			hideLabel
+			rows={4}
 			maxlength={NOTES_MAX}
 			bind:value={draft}
 			data-testid="finish-note"
 		/>
-		{#snippet footer()}
+		<div class="note-action">
 			<Button size="lg" block onclick={saveNote} data-testid="save-note">Save note</Button>
-		{/snippet}
+		</div>
 	</BottomSheet>
 {/if}
 
@@ -416,6 +424,11 @@
 
 	.room {
 		flex: 1;
+	}
+
+	/* The button 28 under the note's field, as the exercise's note (Paper D6). */
+	.note-action {
+		margin-top: var(--space-7);
 	}
 
 	/* Paper "S5 Finished" › Summary: gap 8, 36 under it, the gutter at the sides. */

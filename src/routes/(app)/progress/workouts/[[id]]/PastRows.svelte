@@ -16,6 +16,8 @@
   - Hover (a fine pointer) takes the row's own colour to secondary, so the name follows and the
     values keep theirs; focus is the amber ring, inset; `aria-current` sets the name in 600;
     `aria-busy` (its workout loads) sets the name in secondary. No press state: a row is not a card.
+  - A row's `note` (a session's exercise, v2/11k) is one paragraph under it, inside its hairline,
+    in the detail's note style: body text, line breaks kept.
   - The list is a `role="list"` (Safari drops the semantics of a list with no markers), and its
     rows are keyed by their `key`, which must be unique within it.
   Route-local to History.
@@ -72,6 +74,7 @@
 				{#if row.hidden !== undefined}<span class="visually-hidden">{row.hidden}</span>{/if}
 			</svelte:element>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{#if row.note}<p class="note" data-testid="exercise-note-line">{row.note}</p>{/if}
 		</li>
 	{/each}
 </ul>
@@ -113,6 +116,16 @@
 	a.row,
 	button.row {
 		cursor: pointer;
+	}
+
+	/* Under the name: the row's own text, a little closer than the next row. */
+	.note {
+		margin: 0;
+		padding: 0 0 var(--space-4);
+		font: var(--type-body);
+		color: var(--color-text);
+		white-space: pre-line;
+		overflow-wrap: anywhere;
 	}
 
 	.lead {

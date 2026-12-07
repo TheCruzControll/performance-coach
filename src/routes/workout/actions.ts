@@ -6,6 +6,7 @@
  *   the slot performs now to the one chosen.
  * - Skip exercise sends a skipped set for each planned set not done yet (unfinishedSets), each
  *   under its own client id, and moves on to the next exercise with something left to do.
+ * - A note on an exercise is one exercise.note, its text trimmed (noteExercise).
  * - This hurts sends the owner's choice with its pain report, the choice first (reportPain).
  * - Add my own exercise, when nothing fits: the new exercise under the device's client id, then
  *   today's swap to it (replaceWithOwn), so its sets log at once, offline too. The form's Save
@@ -153,6 +154,29 @@ export function dislike(
 		note: null
 	};
 	return createMutation('exercise.dislike', { workoutId: view.workout.id, at, payload });
+}
+
+/** The longest note, as the exercise.note schema bounds it (actions.test.ts proves they agree). */
+export const NOTE_MAX = 500;
+
+/**
+ * The owner's note on what `position` performs, as one exercise.note: the text trimmed, null when
+ * nothing is left (which clears the note). Stamped `at`, or 1 ms after the slot's latest note
+ * where this device's clock is behind it (another device's fast clock must not pin an old note).
+ */
+export function noteExercise(
+	view: WorkoutView,
+	position: number,
+	note: string,
+	at: string
+): Mutation {
+	const { plannedLineage, exerciseId, notedAt } = slotOf(view, position);
+	const stamp = notedAt === null ? at : new Date(Math.max(Date.parse(at), Date.parse(notedAt) + 1));
+	return createMutation('exercise.note', {
+		workoutId: view.workout.id,
+		at: new Date(stamp).toISOString(),
+		payload: { position, plannedLineage, exerciseId, note: note.trim() || null }
+	});
 }
 
 /**

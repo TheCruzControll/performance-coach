@@ -38,6 +38,25 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a note on an exercise, and on the workout, in one shape (`v2/11k`), the last of
+  eleven for `v2/11`.** The exercise sheet (C5) has a row 'Add a note', or 'Change the note' once
+  there is one, between Plates and Ask the coach; it opens a step titled 'A note on back squat' with
+  a field (`TextArea`'s new `hideLabel`: the label 'Note on Back squat' is read, not drawn), focused,
+  and 'Save note'. Save sends one `exercise.note` with the trimmed text (`noteExercise`; null when
+  emptied, which clears it) and closes; unchanged text sends nothing; Escape and × close without
+  saving. It works offline: the note waits in the outbox and the row says 'Change the note' at once.
+  Done's note sheet has the same shape, titled 'A note on lower body & pull' (was 'A note about this
+  workout'). History's detail draws each exercise's note as one paragraph under it
+  (`exercise-note-line`), read from the canonical rows by position and exercise, so an exercise
+  noted and never started shows too, as a row of its name alone. Follow-ups of 11j's and 11h's
+  reviews are in: a note follows its exercise (after a swap the new one has none), a note is
+  stamped after its slot's latest so a fast clock cannot pin an old one, the Fix sheet says
+  'Discard drops the note and any change to this exercise made after it.', the domain README counts
+  17 mutation types, `notes.test.ts` names what it proves and refuses another owner's custom
+  exercise, and `workout-pain.serial` covers the pain sheet's 'Nothing is left to skip in …' and a
+  double tap on Stop. e2e written, CI's to run: the new `workout-note.serial`,
+  `workout-pain.serial`, `workout-finish.serial` (the note sheet's title). `precacheKb` and
+  `precacheFiles` are not changed.
 - **Instrument v2 Sets so far and the set editor in rows (`v2/11g`), the seventh of eleven for
   `v2/11`.** Sets so far (`SetsSheet.svelte`, `SetRow.svelte`, C2): 'Set n' follows the row's
   colour (tertiary on a to-do row, which draws no state word but keeps it in its name), the current
@@ -408,7 +427,7 @@ and updates milestones.md.
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/11i` (PR 882), `v2/12d`
   (PR 879, the last of `v2/12`), `v2/13e` (PR 881) and `perf/progress-headroom` (PR 875, room on
   Progress's home for `v2/17h` and `v2/18d`). `v2/15g` (PR 842) is parked over the lift route's
-  JS budget and `v2/15h` waits on it. Still to build: `v2/11e` to `v2/11h` and `v2/11k`, `v2/13f`
+  JS budget and `v2/15h` waits on it. Still to build: `v2/13f`
   and `v2/13g`, `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
   `v2/19` and `v2/20` are complete (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
