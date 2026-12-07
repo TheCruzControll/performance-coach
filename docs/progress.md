@@ -48,7 +48,8 @@ and updates milestones.md.
   `EffortScale`, the Effort, Notes and More to keep rows, and their words are gone. Kept for now,
   for `v2/13f` to take: the plan's line (`session-plan`, `session-line`), the status word and
   Session options. e2e written, CI's to run: `workout-other.serial` (fields only, titles
-  unchanged), `journey-run-muay-thai.serial`, `season-story`'s `logOtherSession` and
+  unchanged; Leave it out's clear and the note sheet's Escape, Close, focus and one send are
+  tests of their own), `journey-run-muay-thai.serial`, `season-story`'s `logOtherSession` and
   `perf-workout`'s class (four taps, were six). Unit: `session-words.test.ts`. `precacheKb` and
   `precacheFiles` are not changed; the sheets and `EffortScale` leave the class's lazy chunk, CI
   measures it.

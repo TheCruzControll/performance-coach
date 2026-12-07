@@ -110,7 +110,7 @@
 			errors = result.errors;
 			// The first value Save refused: its field, or the row that opens it.
 			await tick();
-			main?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input')?.focus();
+			main?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 			return;
 		}
 		active.store?.dispatch(...result.actions);
@@ -145,6 +145,18 @@
 		noting = false;
 	}
 
+	// The page's title is the screen's while it shows. Not a <title> element: Svelte never puts a
+	// page's title back, so finishing through the header would leave this one in the tab.
+	$effect(() => {
+		const before = document.title;
+		const mine = `${AFTER_WORDS.title} · Session · Performance Coach`;
+		document.title = mine;
+		return () => {
+			// Whatever took the screen's place may have set its own title already.
+			if (document.title === mine) document.title = before;
+		};
+	});
+
 	// The quick actions: fetched on the row's first intent, opened on each tap.
 	let Actions = $state.raw<typeof SessionActionsSheet | null>(null);
 	let acting = $state.raw<object | null>(null);
@@ -159,10 +171,6 @@
 		acting = {};
 	}
 </script>
-
-<svelte:head>
-	<title>{AFTER_WORDS.title} · Session · Performance Coach</title>
-</svelte:head>
 
 <section
 	class="main"
@@ -206,7 +214,7 @@
 				data-testid="session-duration"
 			/>
 		</div>
-		<div class="effort" data-invalid={errors.rpe ? '' : undefined}>
+		<div class="effort">
 			<EffortRow
 				scale="ten"
 				clearable
@@ -259,7 +267,6 @@
 		>
 			{view.other ? 'Save changes' : saveWords(values.kind)}
 		</Button>
-		{#if errors.notes}<p class="error" role="alert">{errors.notes}</p>{/if}
 		<button
 			type="button"
 			class="link"
@@ -271,7 +278,6 @@
 	<BottomSheet bind:open={noting} title={AFTER_WORDS.noteTitle} data-testid="session-note-sheet">
 		<TextArea
 			label="Note"
-			optional
 			maxlength={500}
 			error={errors.notes}
 			bind:value={noteDraft}
@@ -316,7 +322,7 @@
 	.head {
 		display: grid;
 		gap: var(--space-2);
-		padding-top: var(--space-6);
+		padding-top: var(--space-10);
 	}
 
 	.title {
@@ -370,11 +376,6 @@
 		font: var(--type-secondary);
 		color: var(--color-text-tertiary);
 		text-align: center;
-	}
-
-	.error {
-		font: var(--type-secondary);
-		color: var(--color-danger);
 	}
 
 	/* The one link under Save, centred: its box the 44 px target. */

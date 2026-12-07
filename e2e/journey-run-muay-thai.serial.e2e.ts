@@ -333,6 +333,7 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		await page.getByTestId('keep-sparred').click();
 		await page.getByTestId('metric-sparred').getByRole('switch', { name: 'Sparred' }).check();
 		await closeSheets();
+		await expect(page.getByTestId('save-session')).toHaveText('Save class');
 		await page.getByTestId('save-session').click();
 		await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
 		await synced(page);

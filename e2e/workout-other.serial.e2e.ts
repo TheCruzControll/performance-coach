@@ -154,10 +154,11 @@ test.describe('logging an other session', () => {
 		await expect(effortGroup(page).getByRole('radio')).toHaveCount(10);
 		await expect(effortGroup(page).getByRole('radio', { checked: true })).toHaveCount(0);
 		await expect(effortGroup(page)).toContainText('How hard was it?');
-		// The plan's metrics are rows on the page, with their values.
+		// A session of your own: the fixture's metrics are rows with their values, and the last row
+		// is the one that adds another.
 		await expect(page.getByTestId('keep-rounds')).toContainText('6');
 		await expect(page.getByTestId('keep-sparred')).toContainText('No');
-		await expect(page.getByTestId('add-metric')).toHaveCount(0);
+		await expect(page.getByTestId('add-metric')).toContainText('Add something to track');
 		await expect((await metric(page, 'rounds')).getByRole('spinbutton')).toHaveValue('6');
 		await audit(page, 'a metric’s sheet over How was it?');
 		await closeSheets(page);
@@ -337,6 +338,103 @@ test.describe('logging an other session', () => {
 		await expect(page.getByTestId('session-status')).toHaveText('Not saved yet');
 		expect(await readOutbox(page)).toEqual([]);
 		expect(await recordOf(workoutId)).toEqual([]);
+	});
+
+	test('Leave it out after a saved effort sends a clear: Postgres has the effort null', async ({
+		page
+	}) => {
+		const workoutId = await seedWorkout(page, kit);
+		await open(page);
+		await type(stepper(entry(page), 'session-duration'), '90');
+		await effort(page, '8');
+		await save(page).click();
+		await synced(page);
+		expect((await recordOf(workoutId)).map((r) => r.rpe)).toEqual([8]);
+
+		await page.getByTestId('effort-clear').click();
+		await expect(effortGroup(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await expect(page.getByTestId('session-status')).toHaveText('Changes not saved');
+		await expect(save(page)).toHaveText('Save changes');
+		await save(page).click();
+		// The one record is edited, so the poll reads the row and not the outbox, which may not have
+		// taken the second change yet.
+		await expect
+			.poll(async () => (await recordOf(workoutId)).map((r) => r.rpe), { timeout: 15_000 })
+			.toEqual([null]);
+		await synced(page);
+		expect((await recordOf(workoutId)).map((r) => [r.minutes, r.rpe])).toEqual([[90, null]]);
+	});
+
+	test('a typed note dismissed with Escape or Close is not kept, here or on the server', async ({
+		page
+	}) => {
+		const workoutId = await seedWorkout(page, kit);
+		await open(page);
+		const link = page.getByTestId('session-note');
+
+		await (await notesSheet(page)).getByTestId('session-notes').fill('Dropped by Escape');
+		await page.keyboard.press('Escape');
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		await expect(link).toHaveText('Add a note');
+		await expect((await notesSheet(page)).getByTestId('session-notes')).toHaveValue('');
+
+		await sheet(page, 'A note about this session')
+			.getByTestId('session-notes')
+			.fill('Dropped by Close');
+		await sheet(page, 'A note about this session').getByRole('button', { name: 'Close' }).click();
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		await expect(link).toHaveText('Add a note');
+		await expect((await notesSheet(page)).getByTestId('session-notes')).toHaveValue('');
+		await closeSheets(page);
+
+		await type(stepper(entry(page), 'session-duration'), '90');
+		await save(page).click();
+		await synced(page);
+		expect(await recordOf(workoutId)).toEqual([expect.objectContaining({ notes: null })]);
+	});
+
+	test('the note’s sheet gives the focus back to Add a note, after Save note and after Escape', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		const link = page.getByTestId('session-note');
+
+		await (await notesSheet(page)).getByTestId('session-notes').fill('Clinch work');
+		await page.getByTestId('save-note').click();
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		await expect(link).toBeFocused();
+
+		await link.click();
+		await expect(sheet(page, 'A note about this session')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		await expect(link).toBeFocused();
+	});
+
+	test('a saved note reaches the server once: one record with the note, one other.log', async ({
+		page
+	}) => {
+		const workoutId = await seedWorkout(page, kit);
+		await open(page);
+		await type(stepper(entry(page), 'session-duration'), '90');
+		await (await notesSheet(page)).getByTestId('session-notes').fill('Clinch work');
+		await page.getByTestId('save-note').click();
+		// The note is a draft until Save: nothing has been sent.
+		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		expect(await recordOf(workoutId)).toEqual([]);
+		await save(page).click();
+		await synced(page);
+
+		expect(await recordOf(workoutId)).toEqual([
+			expect.objectContaining({ minutes: 90, notes: 'Clinch work' })
+		]);
+		const [logged] = await query<{ n: number }>(
+			`select count(*)::int as n from sync_mutations
+			  where workout_client_id = $1 and type = 'other.log'`,
+			[workoutId]
+		);
+		expect(logged!.n).toBe(1);
 	});
 
 	test('a refused other.log on a planned class: Fix opens the fields with the error at that metric, and the corrected change lands once', async ({
