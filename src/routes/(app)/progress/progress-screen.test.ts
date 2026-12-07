@@ -487,6 +487,21 @@ describe('a view with its own rows and its foot’s room (v2/18c)', () => {
 		expect(body).toMatch(/<div class="foot[^"]*" data-testid="progress-foot">(<!---->)*<\/div>/);
 	});
 
+	it('draws the `foot` snippet in the foot, after How and the rows', () => {
+		const body = rendered(
+			{ weight: {} as NonNullable<ScreenData['weight']> },
+			{ body: mark('weight-rows'), foot: mark('weight-log') }
+		);
+		expect(body).toMatch(
+			/<div class="foot[^"]*" data-testid="progress-foot">(<!---->)*<div data-testid="weight-log">/
+		);
+		expect(at(body, 'how-worked-out')).toBeLessThan(at(body, 'weight-log'));
+		expect(at(body, 'weight-rows')).toBeLessThan(at(body, 'weight-log'));
+		// A view with no foot of its own is not given one.
+		const other = rendered({ view: 'strength', label: 'Strength' }, { foot: mark('weight-log') });
+		expect(other).not.toContain('weight-log');
+	});
+
 	it('draws no foot and no footed screen for a view without one', () => {
 		const body = rendered({ view: 'strength', label: 'Strength' });
 		expect(body).not.toMatch(/\bfooted\b/);

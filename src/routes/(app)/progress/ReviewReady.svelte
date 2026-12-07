@@ -51,7 +51,7 @@
 			const result = (await response.json()) as { type?: string; location?: string };
 			if (result.type === 'redirect' && result.location?.startsWith('/')) {
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the action's own redirect, built on the server (page.server.ts)
-				await goto(result.location, { invalidateAll: true });
+				await goto(result.location, { refreshAll: true });
 				status = undefined;
 			} else status = 'failed';
 		} catch {
