@@ -1542,16 +1542,11 @@ const sumOf = <K extends string>(items: readonly Record<K, number>[], key: K) =>
 async function logOtherSession(page: Page, minutes: number, rpe: number) {
 	const entry = page.getByTestId('session-entry');
 	await enter(stepperIn(entry, 'session-duration'), String(minutes));
-	await page.getByTestId('session-effort').click();
+	// The effort is on the page (How was it?), no sheet.
 	await page
-		.getByRole('dialog', { name: 'How hard was it', exact: true })
+		.getByTestId('effort')
 		.getByRole('radio', { name: String(rpe), exact: true })
 		.check();
-	const open = page.locator('dialog[open]');
-	for (let n = await open.count(); n > 0; n--) {
-		await page.keyboard.press('Escape');
-		await expect(open).toHaveCount(n - 1);
-	}
 	await page.getByTestId('save-session').click();
 	await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
 }
