@@ -1,5 +1,5 @@
 /**
- * The weight sheet's words (weight-sheet-words.ts, spec v2/18 5.2 to 5.4 and 5.9): one case per
+ * The weight sheet's words (weight-sheet-words.ts, spec v2/18 5.2 to 5.6 and 5.9): one case per
  * template, kg and lb. 2026-11-18 is a Wednesday.
  */
 import { readFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import type { WeighIn } from './screen.ts';
 import {
+	asksPhase,
 	changedToast,
 	changeLabel,
 	changePayload,
@@ -16,9 +17,21 @@ import {
 	DELETED_TOAST,
 	FIRST_WEIGHT,
 	futureDay,
+	GOAL_CLEARED,
+	GOAL_DAYS,
+	GOAL_SAVED,
+	goalPayload,
+	goalRate,
+	goalStart,
 	GONE,
 	logPayload,
 	longDay,
+	notAfterToday,
+	phaseKeep,
+	phaseSwitch,
+	phaseTitle,
+	phaseToast,
+	phaseWords,
 	RECENT_LIMIT,
 	saveLabel,
 	savedToast,
@@ -263,5 +276,134 @@ describe('changing a weigh-in', () => {
 		// What the server answers a 404 with (forms/profile.ts `attempt`), which GONE replaces.
 		const forms = readFileSync(resolve('src/lib/server/forms/profile.ts'), 'utf8');
 		expect(forms).toContain(`'${SERVER_GONE}'`);
+	});
+});
+
+describe('where the goal starts (v2/18f)', () => {
+	const sheet = {
+		unit: 'kg' as const,
+		today: TODAY,
+		recent: [entry(1, '2026-11-17', 80.04)],
+		trend: 80.04,
+		goal: { targetWeight: 77.5, targetOn: '2027-03-28' as IsoDate, startWeight: 79 }
+	};
+
+	it('is the goal’s own target and day', () => {
+		expect(goalStart(sheet, false)).toEqual({ value: 77.5, by: '2027-03-28' });
+	});
+
+	it('is the trend today and twelve weeks on, with no goal or from What next', () => {
+		expect(GOAL_DAYS).toBe(84);
+		expect(goalStart({ ...sheet, goal: null }, false)).toEqual({ value: 80, by: '2027-02-10' });
+		expect(goalStart(sheet, true)).toEqual({ value: 80, by: '2027-02-10' });
+	});
+
+	it('is twelve weeks on for a goal whose day has passed, a day it can be saved for', () => {
+		const passed = { ...sheet, goal: { ...sheet.goal, targetOn: TODAY } };
+		expect(goalStart(passed, false)).toEqual({ value: 77.5, by: '2027-02-10' });
+	});
+
+	it('falls back to the newest weigh-in, then 70.0 kg (155.0 lb), with no trend', () => {
+		expect(goalStart({ ...sheet, goal: null, trend: null }, true).value).toBe(80);
+		expect(
+			goalStart({ ...sheet, unit: 'lb', recent: [], goal: null, trend: null }, true).value
+		).toBe(155);
+	});
+});
+
+describe('the goal’s rate line', () => {
+	it('holds within the tolerance of the trend', () => {
+		expect(goalRate(80, '2027-02-10', 80, TODAY, 'kg', 0.5)).toBe('That holds you where you are.');
+		expect(goalRate(80.4, '2027-02-10', 80, TODAY, 'kg', 0.5)).toBe(
+			'That holds you where you are.'
+		);
+		expect(goalRate(175.9, '2027-02-10', 175, TODAY, 'lb', 1)).toBe(
+			'That holds you where you are.'
+		);
+	});
+
+	it('says the weight a week from here, to one place, at least 0.1', () => {
+		// 2 kg over twelve weeks is 0.17 a week; over ten, 0.2.
+		expect(goalRate(78, '2027-02-10', 80, TODAY, 'kg', 0.5)).toBe(
+			`That is about 0.2${NB}kg a week from here.`
+		);
+		expect(goalRate(78, '2027-01-27', 80, TODAY, 'kg', 0.5)).toBe(
+			`That is about 0.2${NB}kg a week from here.`
+		);
+		expect(goalRate(82, '2027-11-18', 80, TODAY, 'kg', 0.5)).toBe(
+			`That is about 0.1${NB}kg a week from here.`
+		);
+		expect(goalRate(170, '2027-02-10', 176, TODAY, 'lb', 1)).toBe(
+			`That is about 0.5${NB}lb a week from here.`
+		);
+	});
+
+	it('never divides by no time: a day not after today reads as one day', () => {
+		expect(goalRate(78, TODAY, 80, TODAY, 'kg', 0.5)).toBe(
+			`That is about 14.0${NB}kg a week from here.`
+		);
+	});
+});
+
+describe('the goal’s day and what Save goal posts', () => {
+	it('must be after today', () => {
+		expect(notAfterToday(TODAY, TODAY)).toBe('Pick a day after today');
+		expect(notAfterToday('2026-11-01', TODAY)).toBe('Pick a day after today');
+		expect(notAfterToday('2026-11-19', TODAY)).toBeNull();
+	});
+
+	it('posts the target, its day and the owner’s unit', () => {
+		expect(goalPayload(78, '2027-02-10', 'kg')).toEqual({
+			targetWeight: 78,
+			targetOn: '2027-02-10',
+			unit: 'kg'
+		});
+	});
+});
+
+describe('the phase question', () => {
+	it('follows a suggested phase only when the goal moves the weight by the tolerance', () => {
+		expect(asksPhase('cut', 78, 80, 0.5)).toBe(true);
+		expect(asksPhase('bulk', 80.5, 80, 0.5)).toBe(true);
+		expect(asksPhase('cut', 79.6, 80, 0.5)).toBe(false);
+		expect(asksPhase(null, 78, 80, 0.5)).toBe(false);
+		expect(asksPhase(undefined, 78, 80, 0.5)).toBe(false);
+		expect(asksPhase('cut', 174, 175, 1)).toBe(true);
+	});
+
+	it('names the phase it would switch to, and no speed', () => {
+		expect(phaseTitle('cut')).toBe('Switch to a cut?');
+		expect(phaseTitle('bulk')).toBe('Switch to a bulk?');
+		expect(phaseSwitch('cut')).toBe('Switch to a cut');
+		expect(phaseSwitch('bulk')).toBe('Switch to a bulk');
+	});
+
+	it('says what the goal means, how the owner eats now, and what a switch does', () => {
+		expect(phaseWords('cut', 2, 'kg', null)).toBe(
+			`This goal means losing 2.0${NB}kg, and you haven’t said how you’re eating. If you switch, your next plan is built for a cut.`
+		);
+		expect(phaseWords('cut', 1.4, 'kg', 'maintenance')).toBe(
+			`This goal means losing 1.4${NB}kg, and you’re eating to hold your weight. If you switch, your next plan is built for a cut.`
+		);
+		expect(phaseWords('bulk', 3, 'lb', 'recomp')).toBe(
+			`This goal means gaining 3.0${NB}lb, and you’re eating to recomp. If you switch, your next plan is built for a bulk.`
+		);
+		expect(phaseWords('cut', 2, 'kg', 'bulk')).toContain('and you’re eating to gain.');
+		expect(phaseWords('bulk', 2, 'kg', 'cut')).toContain('and you’re eating to lose.');
+	});
+
+	it('keeps the phase as it is, in its own words', () => {
+		expect(phaseKeep('maintenance')).toBe('Keep holding my weight');
+		expect(phaseKeep(null)).toBe('Not now');
+		expect(phaseKeep('recomp')).toBe('Keep my recomp');
+		expect(phaseKeep('bulk')).toBe('Keep bulking');
+		expect(phaseKeep('cut')).toBe('Keep cutting');
+	});
+
+	it('says a goal saved, with the phase switched, and cleared', () => {
+		expect(GOAL_SAVED).toBe('Goal saved');
+		expect(phaseToast('cut')).toBe('Goal saved. You’re on a cut now');
+		expect(phaseToast('bulk')).toBe('Goal saved. You’re on a bulk now');
+		expect(GOAL_CLEARED).toBe('Goal cleared');
 	});
 });

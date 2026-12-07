@@ -19,6 +19,7 @@ const weight: WeightParts = {
 	recent: [{ id: 1, day: '2026-11-17', weight: 80 }],
 	rows: [],
 	entries: [],
+	more: [],
 	trend: 80,
 	goal: null,
 	goalName: null,
@@ -46,6 +47,23 @@ describe('WeightSheet, opened', () => {
 		});
 		expect(body).toContain('Change this weigh-in');
 		expect(body).not.toContain('Log your weight');
+	});
+
+	it('renders open on the goal, named by its step, with a goal or none (v2/18f)', () => {
+		for (const goal of [null, { targetWeight: 78, targetOn: '2027-02-10', startWeight: 80 }]) {
+			for (const hold of [false, true]) {
+				const { body } = render(WeightSheet, {
+					props: {
+						open: true,
+						weight: { ...weight, goal },
+						mode: { kind: 'goal', hold },
+						onsaved: () => {}
+					}
+				});
+				expect(body).toContain('Your goal');
+				expect(body).not.toContain('Log your weight');
+			}
+		}
 	});
 
 	it('renders open for a first weigh-in, with no weigh-in to start from', () => {

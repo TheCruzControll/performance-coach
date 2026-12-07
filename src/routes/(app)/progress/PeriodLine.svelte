@@ -12,9 +12,9 @@
 
   Body weight (v2/18) draws no period button on a phone: `periodAt="desk"` shows the button only in
   the desk's list column (from 1024 px with the list beside the view), where it is the list's line.
-  The weight view's Goal at the line's end (an `end` snippet, left out of that column, which has its
-  own) comes with v2/18d to v2/18f, within the page's 62 KB. Offline the line's words are drawn at
-  every width, the one sign of it on a phone. The noscript links stay: without JavaScript they are
+  The weight view's Goal at the line's end is the page's own (v2/18f), placed over the line, which
+  keeps its end clear for it. Offline the line's words are drawn at every width, the one sign of it
+  on a phone. The noscript links stay: without JavaScript they are
   the only way to change the period.
   The focus only goes to what is drawn: where the button is not (a phone's weight view), to the way
   back, else it stays where it is.

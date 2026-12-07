@@ -84,6 +84,14 @@ export const weekdayDate = (day: IsoDate): string =>
 export const EARLIER_ENTRIES = 'Earlier entries';
 export const SHOW_OLDER = 'Show older';
 
+/** The rows that open the goal sheet (3.5): with no goal, and once the goal is reached (v2/18f). */
+export const SET_A_GOAL = { name: 'Set a goal', answer: 'A weight and a date' } as const;
+export const WHAT_NEXT = { name: 'What next', answer: 'Hold here or a new goal' } as const;
+
+/** Goal's accessible name, its drawn word first (3.2): 'Goal, 77.0 kg by 28 March'. */
+export const goalName = (target: number, by: IsoDate, unit: WeightUnit, today: IsoDate): string =>
+	`Goal, ${bodyWeightText(target, unit)} by ${dayWords(by, today)}`;
+
 // ---- The pace and where it lands (Q4) -----------------------------------------------------------
 
 /**

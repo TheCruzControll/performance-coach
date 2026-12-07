@@ -1302,6 +1302,39 @@ The route is **+0.7 KB** against the 0.9 KB it had, so **0.2 KB was left for `v2
 precached), and `precacheKb` and `precacheFiles` are not changed. (The first head read 61.5 KB and
 294 files, 1,080.7 KB against an older main, 1,079.0 KB.)
 
+## The goal as a sheet, the phase it suggests, and each goal's way on (v2/18f) — measured 2026-12-07
+
+The home had about 0.15 KB left under its 62 KB, so every goal step is in `WeightSheet`, the lazy
+chunk (Your goal, By when?, Switch to a cut?, Clear the goal, and their words in
+`weight-sheet-words.ts`), and the page draws only what the server words: one Goal button (its name
+`Goal, 78.0 kg by 28 March` from `screens/weight.ts`), which CSS places at the end of the phone's top
+line and of the desk column's name line, and the rows after the entries as `ListRow` props built on
+the server (`weight.more`: Earlier entries, Set a goal, What next), spread in one `ListRow` call that
+replaced the Earlier entries block. No new component and no word function on the home.
+
+Two local builds (`pnpm build && pnpm budgets`, 4.9 GB free, no other build running), the first once
+the home's part was written, the second at the end:
+
+| Measure                                |           First build |            Final build | Budget              |
+| -------------------------------------- | --------------------: | ---------------------: | ------------------- |
+| Initial JS of `/(app)/progress`        |    61.9 KB (63,399 B) | **61.9 KB (63,397 B)** | 62 KB (63,488 B)    |
+| Route CSS of the same                  |               11.0 KB |                11.0 KB | 14.5 KB             |
+| Initial JS of `/(app)/progress/weight` |               53.1 KB |                53.1 KB | 62 KB               |
+| Precache                               | 290 files, 1,090.5 KB |  290 files, 1,090.5 KB | 300 files, 1,100 KB |
+
+The page's chunk (`nodes/26`) is the only one the row changes: about **+73 B** against `v2/18e`'s
+61.84 KB on its builder's local build (63,324 B; CI read 61.8 KB), so **91 B are left**. The goal's
+steps add nothing to it (the two builds differ by 2 B, the sheet's own changes being lazy); the sheet's
+chunk is 5.4 KB gzip. The page's cost, by compiling, minifying and gzipping its modules with and
+without each part: the Goal button (its template, its name, its two handlers and the `if`) is most of
+it; one `openWeight` for every opener and a lookup for the failed sheet's words (`Couldn’t open your
+goal`) about 20 B; the goal row about nothing, as its `ListRow` call replaced the Earlier entries
+block. A Goal in each place, as the spec draws it (`end` in `PeriodLine`, `aside` in
+`ProgressScreen`), was not tried: it renders the button twice and adds to `PeriodLine`'s chunk,
+which `/(app)/progress/[view]/[detail]` (61.7 KB) loads too. `/(app)/progress/weight` gains only the
+focus fix after Try again. Neither build adds a precached file (the sheet's chunk is not
+precached); main's own precache, and the pull request's figures, are CI's budgets job's.
+
 ## Change or delete a weigh-in, and Weigh-ins (v2/18e) — measured by CI (run 47814457341) 2026-12-07
 
 With 0.2 KB left, the row takes spec 13.4's fallback: the home's two entries are `FigureRows`
@@ -1314,12 +1347,13 @@ loaded by the home. The edit and delete steps are in `WeightSheet`, the lazy chu
 | -------------------------------------- | --------------------: | --------------------: | ------------------- |
 | Initial JS of `/(app)/progress`        |               61.8 KB |           **61.8 KB** | 62 KB               |
 | Route CSS of the same                  |               11.0 KB |               10.9 KB | 14.5 KB             |
-| Initial JS of `/(app)/progress/weight` |                     – |               52.9 KB | 62 KB               |
+| Initial JS of `/(app)/progress/weight` |                     – |               53.1 KB | 62 KB               |
 | Route CSS of the same                  |                     – |                7.4 KB | 14.5 KB             |
 | Precache                               | 294 files, 1,084.1 KB | 290 files, 1,085.7 KB | 300 files, 1,100 KB |
 
 CI's line for the head, after main (`e69975e7`) was merged in: `/(app)/progress` 61.8 KB JS and
-10.9 KB CSS, `/(app)/progress/weight` 52.9 KB and 7.4 KB, and "290 files, 1085.7 KB decoded (456.5
+10.9 KB CSS, `/(app)/progress/weight` 52.9 KB and 7.4 KB (run 47814457341; the fix round's head,
+run 47820000516, read 53.1 KB: the rows' Spinner and pointer wiring), and "290 files, 1085.7 KB decoded (456.5
 KB gzip)" for the precache, against main's 290 files and 1,085.8 KB (the table's 294 files were an older base's). The page was 61.84 KB on the builder's local build (the
 first build of the head read 61.89 KB, with the entries' pointer hook on a wrapper element and each
 row found by its id; a row's index and a hook on the button itself took 0.04 KB back). Replacing

@@ -24,15 +24,18 @@
   Each view has its own title ('Strength · Progress'), which SvelteKit announces on a switch.
 
   Body weight (v2/18c) is a view like the others, with its own rows (the `body` snippet: the two
-  newest weigh-ins as FigureRows' button rows, v2/18e, and Earlier entries, a ListRow under its own
-  hairline, leading to Weigh-ins, /progress/weight) and no period on a phone (PeriodLine `periodAt="desk"`: the period is the list's line at
-  a desk, and changes on the home). Its screen fills the window above the tab bar, so what stands
-  at its foot (the one button, from v2/18d; nothing yet, v2/18c) is at the foot of a phone. The
-  button opens the log sheet (WeightSheet, v2/18d), and a weigh-in the same sheet to change or
-  delete it (v2/18e), fetched on intent as the period sheet is and never in the page's own
+  newest weigh-ins as FigureRows' button rows, v2/18e, then ListRows under their own hairline:
+  Earlier entries, leading to Weigh-ins, /progress/weight, and Set a goal or What next, v2/18f,
+  each row's props built on the server) and no period on a phone (PeriodLine `periodAt="desk"`:
+  the period is the list's line at a desk, and changes on the home). Its screen fills the window
+  above the tab bar, so what stands at its foot (the one button, from v2/18d; nothing yet, v2/18c)
+  is at the foot of a phone. The button opens the log sheet (WeightSheet, v2/18d), a weigh-in the
+  same sheet to change or delete it (v2/18e), and Goal, Set a goal and What next the same sheet at
+  the goal (v2/18f), fetched on intent as the period sheet is and never in the page's own
   JavaScript: the buttons and the hook that fetches it are all this page adds to the 62 KB it may
-  ship (which is why the entries are FigureRows' rows, not WeightRows', which Weigh-ins draws). A
-  sheet whose code cannot load says so above the button.
+  ship (which is why the entries are FigureRows' rows, not WeightRows', which Weigh-ins draws, and
+  why Goal is one button that CSS places at the end of the phone's top line and of the desk
+  column's name line, not one in each). A sheet whose code cannot load says so above the button.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -130,16 +133,20 @@
 		'weight'
 	);
 
+	/** A finger or a pointer went down on what opens it: its code can start on its way. */
+	const prefetchWeight = logSheet.prefetch;
+
 	let mode = $state.raw<WeightMode>({ kind: 'log' });
 
-	function openLog() {
-		mode = { kind: 'log' };
-		logSheet.show();
-	}
+	/** What a sheet whose code did not load was to open, by its mode. */
+	const OPENS = { log: 'the log', edit: 'that weigh-in', goal: 'your goal' };
 
-	/** An entry was pressed: its sheet changes it (the rows are the first of `recent`, in order). */
-	function openEntry(i: number) {
-		mode = { kind: 'edit', entry: data.screen!.weight!.recent[i]! };
+	/**
+	 * The weight sheet, for what was pressed: Log, an entry (the rows are the first of `recent`, in
+	 * order), Goal, or Set a goal and What next (`hold`: at today's trend, v2/18f).
+	 */
+	function openWeight(next: WeightMode) {
+		mode = next;
 		logSheet.show();
 	}
 
@@ -267,20 +274,21 @@
      that opens its sheet, and under a hairline of its own the way to the rest. -->
 {#snippet weightRows()}
 	{#if data.screen?.weight}
-		{@const earlier = data.screen.weight.rows.at(-1)}
 		<FigureRows
 			rows={data.screen.weight.entries}
-			onopen={openEntry}
-			onintent={logSheet.prefetch}
+			onopen={(i) => openWeight({ kind: 'edit', entry: data.screen!.weight!.recent[i]! })}
+			onintent={prefetchWeight}
 			data-testid="weight-rows"
 		/>
-		{#if earlier?.kind === 'link'}
-			<div class="more">
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- built on the server (screens/weight.ts) -->
-				<ListRow title={earlier.name} href={earlier.href} data-testid="weight-earlier" />
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</div>
-		{/if}
+		<!-- Earlier entries, a link, and Set a goal or What next, which opens the goal sheet at today's
+		     trend (ListRow's link takes no onclick): each row's props built on the server. -->
+		{#each data.screen.weight.more as row (row.title)}
+			<ListRow
+				{...row}
+				onpointerdown={prefetchWeight}
+				onclick={() => openWeight({ kind: 'goal', hold: true })}
+			/>
+		{/each}
 	{/if}
 {/snippet}
 
@@ -291,7 +299,7 @@
 		<div class="sheet-failed">
 			<Notice
 				tone="danger"
-				title="Couldn’t open {mode.kind === 'edit' ? 'that weigh-in' : 'the log'}"
+				title="Couldn’t open {OPENS[mode.kind]}"
 				data-testid="weight-sheet-failed"
 			>
 				<Button variant="link" onclick={logSheet.show}>Try again</Button>
@@ -303,8 +311,8 @@
 		block
 		busy={logSheet.busy}
 		aria-haspopup="dialog"
-		onpointerdown={logSheet.prefetch}
-		onclick={openLog}
+		onpointerdown={prefetchWeight}
+		onclick={() => openWeight({ kind: 'log' })}
 		data-testid="weight-log">{data.screen?.weight?.log}</Button
 	>
 	<noscript><p class="noscript">Logging a weight needs JavaScript.</p></noscript>
@@ -378,6 +386,20 @@
 		>
 			{#if data.view !== DEFAULT_VIEW && split && home}
 				<ProgressList list={home.list} views current={data.view} />
+			{/if}
+			<!-- Body weight's Goal, when a goal is set: one button, which CSS puts at the end of a phone's
+			     top line and at the top of the view's column beside the list, so the focus meets it
+			     after the way back, or after the list at a desk (v2/18f). -->
+			{#if data.screen?.weight?.goalName}
+				<button
+					type="button"
+					class="goal"
+					aria-haspopup="dialog"
+					aria-label={data.screen.weight.goalName}
+					onpointerdown={prefetchWeight}
+					onclick={() => openWeight({ kind: 'goal' })}
+					data-testid="weight-goal-link">Goal</button
+				>
 			{/if}
 			{#if failed}
 				<section class="failed" data-testid="progress-failed">
@@ -469,9 +491,58 @@
 		padding-top: var(--space-10);
 	}
 
-	/* Earlier entries: the hairline above it is its own, as the entries' last row has none. */
-	.more {
+	/* Earlier entries, or Set a goal: the hairline above the first is its own, as the entries' last
+	   row has none; between them and after the last, ListRow's own. An answer ("Hold here or a new
+	   goal") wraps at the row's end and leaves the name room at 320 px. */
+	.progress :global(.body > ul + .row) {
 		border-top: 1px solid var(--color-hairline);
+	}
+
+	.progress :global(.body > .row .value) {
+		max-width: 60%;
+		text-align: end;
+	}
+
+	/*
+	 * Body weight's Goal (v2/18f, spec 3.2 and 7): one button, placed over the screen. On a phone and
+	 * in one column it is the top line's end (12 down, 44 tall; 48 down from 1024 px, as the line);
+	 * beside the list it is the end of the column's name line ("Body weight", 48 down, 22 tall), its
+	 * 44 px target centred on it. Both ends are the root's right edge. The top line keeps its end
+	 * clear for the words it says offline.
+	 */
+	.progress[data-view='weight'] {
+		position: relative;
+	}
+
+	.progress[data-view='weight']:has(> .period-content > .goal) .head :global(.top) {
+		padding-inline-end: var(--space-12);
+	}
+
+	.goal {
+		position: absolute;
+		top: var(--space-3);
+		right: 0;
+		display: flex;
+		align-items: center;
+		min-height: var(--touch-target);
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.goal:hover {
+			color: var(--color-text);
+		}
+	}
+
+	.goal:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
 	/* The notice above the button, and the line under it for a page with no script (3.6). */
@@ -510,6 +581,15 @@
 	@media (width >= 64rem) {
 		.head :global(.top) {
 			margin-top: var(--space-12);
+		}
+
+		.goal {
+			top: var(--space-12);
+		}
+
+		/* 11 above the 22 px name line: the target's centre is the line's. */
+		[data-layout='split'] .goal {
+			top: calc(var(--space-12) - (var(--touch-target) - 1.375rem) / 2);
 		}
 
 		.progress[data-layout='split']:global(.pc-progress-screen) {

@@ -183,6 +183,21 @@ export type WeightRow =
 	| { kind: 'link'; key: 'earlier' | 'older'; name: string; href: string; quiet?: boolean }
 	| { kind: 'goal'; name: string; answer: string; hold: boolean };
 
+/**
+ * A row after Body weight's entries as Progress draws it (v2/18f): Earlier entries, a link, and Set
+ * a goal or What next, which open the goal sheet. ListRow's own props, built on the server, so the
+ * page (which has a budget) spreads them and maps nothing.
+ */
+export interface WeightMoreRow {
+	title: string;
+	/** The goal row's answer: 'A weight and a date', 'Hold here or a new goal'. */
+	value?: string;
+	/** Earlier entries' page. */
+	href?: string;
+	'aria-haspopup'?: 'dialog';
+	'data-testid': 'weight-earlier' | 'weight-goal-row';
+}
+
 /** A weigh-in row of Weigh-ins (WeightRows), as its button hands it to the page. */
 export type WeightEntryRow = Extract<WeightRow, { kind: 'entry' }>;
 
@@ -202,6 +217,8 @@ export interface WeightParts {
 	 * by its day and weight. Built here so the page, which has a budget, maps nothing.
 	 */
 	entries: FigureRow[];
+	/** The rows of `rows` after the entries, as Progress's home draws them (ListRow's props). */
+	more: WeightMoreRow[];
 	/** The trend today; null with no weigh-in. */
 	trend: number | null;
 	goal: { targetWeight: number; targetOn: IsoDate; startWeight: number } | null;
@@ -212,11 +229,19 @@ export interface WeightParts {
 	log: string;
 }
 
-/** What the weight sheet is for: logging a weight, or changing (and deleting) one weigh-in (spec v2/18, 5.1). */
-export type WeightMode = { kind: 'log' } | { kind: 'edit'; entry: WeighIn };
+/**
+ * What the weight sheet is for: logging a weight, changing (and deleting) one weigh-in, or the goal
+ * (spec v2/18, 5.1); `hold` starts the goal at today's trend (Set a goal, What next), not its own.
+ */
+export type WeightMode =
+	{ kind: 'log' } | { kind: 'edit'; entry: WeighIn } | { kind: 'goal'; hold?: boolean };
 
-/** What a weight sheet starts from: Body weight's parts, and Weigh-ins' own (spec v2/18, 9.2). */
-export type SheetWeight = Pick<WeightParts, 'unit' | 'today' | 'range' | 'tolerance' | 'recent'>;
+/**
+ * What a weight sheet starts from: Body weight's parts, and Weigh-ins' own (spec v2/18, 9.2). The
+ * goal's sheet (v2/18f) also reads the trend, the goal and the phase, which only Body weight sends.
+ */
+export type SheetWeight = Pick<WeightParts, 'unit' | 'today' | 'range' | 'tolerance' | 'recent'> &
+	Partial<Pick<WeightParts, 'trend' | 'goal' | 'phase'>>;
 
 /** One month of Weigh-ins: its rows, newest first, named by weekday and date (spec v2/18, 6). */
 export interface WeighInGroup {
