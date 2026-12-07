@@ -57,6 +57,10 @@ and updates milestones.md.
   `workout-sets` (and `.desktop`, whose keyboard walk now goes through the rows' sheets),
   `workout-sync.serial`, `history-fix.serial`, `design-workout`. `precacheKb` and `precacheFiles`
   are not changed.
+  Fix round 1: the editor's tests read its own sheet (`:scope > .sheet`; the RPE and Missed reps
+  sheets nest in its dialog), a double tap on Delete it or Undo the skip acts once, a refused skip
+  keeps the title 'Fix set n', Keep it is no longer described by Undo's sentence, and the two
+  rows' sheets give focus back to their row (`BottomSheet`'s `returnTo`).
 - **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
   the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
   the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the

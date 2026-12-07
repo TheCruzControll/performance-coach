@@ -116,6 +116,7 @@ test.describe('set actions on a desktop', () => {
 		await tabTo(page, misses.getByRole('button', { name: 'Use 1' }));
 		await page.keyboard.press('Enter');
 		await expect(misses).toBeHidden();
+		await expect(missed).toBeFocused();
 		await expect(missed).toContainText('1');
 
 		// The set was logged with no RPE (v2/10b), so the sheet's one tab stop is its checked 'No RPE',
@@ -132,6 +133,7 @@ test.describe('set actions on a desktop', () => {
 		await expect(efforts.getByRole('radio', { name: '8', exact: true })).toBeChecked();
 		await page.keyboard.press('Enter');
 		await expect(efforts).toBeHidden();
+		await expect(rpe).toBeFocused();
 		await expect(rpe).toContainText('8');
 
 		const warmUp = editor(page).getByRole('switch', { name: 'Warm-up' });

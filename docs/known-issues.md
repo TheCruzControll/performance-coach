@@ -1387,6 +1387,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **No e2e opens the Fix editor on a refused skip (`v2/11g` fix round).** A refused `set.skip` opens
+  the editor on the undo step: the dialog stays named 'Fix set n' and 'Undo skipping set n?' is a
+  line under the red 'Not sent.' one. No sync spec raises a refusal of a skip
+  cheaply (a skip carries a place and a unit, no value to bound), so that screen is read from the
+  markup only. Closed by: a refusal the server gives a skip, injected in `workout-sync.serial`.
 - **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Written and not run here (no
   Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: Log, the replaced day, Which
   day?, An earlier day, offline, the failed chunk and its Try again, the first weigh-in, and the

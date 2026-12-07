@@ -10,7 +10,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation, MutationType, StrengthKit } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { captureScreen } from './support';
@@ -145,12 +145,15 @@ test.describe('set actions (IndexedDB only)', () => {
 		).toBeChecked();
 		await page.keyboard.press('Escape');
 		await expect(answerSheet(page, 'RPE')).toBeHidden();
+		// Focus is back on the row that asked, also where a tap gives a button no focus (WebKit).
+		await expect(editor(page).getByTestId('edit-rpe')).toBeFocused();
 		await editor(page).getByTestId('edit-missed').click();
 		await expect(
 			answerSheet(page, 'How many reps did you miss?').getByRole('spinbutton')
 		).toHaveAttribute('aria-valuenow', '0');
 		await page.keyboard.press('Escape');
 		await expect(answerSheet(page, 'How many reps did you miss?')).toBeHidden();
+		await expect(editor(page).getByTestId('edit-missed')).toBeFocused();
 		// Editing a logged set has the steppers of Changing a number: 60 px circles (v2/11g).
 		for (const name of [/^Decrease /, /^Increase /]) {
 			const box = await editor(page)
@@ -254,14 +257,16 @@ test.describe('set actions (IndexedDB only)', () => {
 		expect(await outboxOf(page, 'set.delete')).toEqual([]);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
 		await editButton(page, 0).click();
-		await editor(page).getByTestId('confirm-delete').click();
+		await editor(page).getByTestId('confirm-delete').dblclick();
 		await expect(editor(page)).toBeHidden();
 		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'current');
 		await closeSheet(page, 'sets-sheet');
 		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
-		const [remove] = await outboxOf(page, 'set.delete');
-		expect(remove).toMatchObject({ entityId: skip!.id, payload: {} });
+		// A double tap on Undo the skip acts once, though the step stays up while the sheet closes.
+		const removes = await outboxOf(page, 'set.delete');
+		expect(removes).toHaveLength(1);
+		expect(removes[0]).toMatchObject({ entityId: skip!.id, payload: {} });
 	});
 
 	test('3 of 5 reps: I got fewer reps asks how many, from one under the target, and the set.log records 2 missed', async ({
@@ -291,6 +296,46 @@ test.describe('set actions (IndexedDB only)', () => {
 			[3, 2],
 			[5, 0]
 		]);
+	});
+
+	test("Sets so far's rows: Set n follows the row's colour, a to-do row draws no state word, the current row is 600, the last keeps its hairline (C2)", async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		await complete(page);
+		await openSets(page);
+		await expect(rows(page).nth(0)).toHaveAttribute('data-state', 'done');
+		await expect(rows(page).nth(1)).toHaveAttribute('data-state', 'current');
+		await expect(rows(page).nth(2)).toHaveAttribute('data-state', 'todo');
+
+		const colour = (target: Locator) => target.evaluate((el) => getComputedStyle(el).color);
+		const done = rows(page).nth(0);
+		const todo = rows(page).nth(2);
+		// A done row's 'Set n' is in the text colour (the row's own), a to-do row's is quieter.
+		const text = await colour(done.locator('.set'));
+		expect(await colour(done.locator('.index'))).toBe(text);
+		expect(await colour(todo.locator('.index'))).not.toBe(text);
+		expect(await colour(todo.locator('.text'))).not.toBe(text);
+		// A to-do row draws no state word: it is there for assistive tech, a pixel wide.
+		const word = (await todo.locator('.state').boundingBox())!;
+		expect(Math.max(word.width, word.height)).toBeLessThanOrEqual(1);
+		await expect(done.locator('.state')).toHaveText('Done');
+		expect((await done.locator('.state').boundingBox())!.width).toBeGreaterThan(8);
+		// The current row's words are 600; a done row's are not.
+		const weight = (target: Locator) => target.evaluate((el) => getComputedStyle(el).fontWeight);
+		expect(await weight(rows(page).nth(1).locator('.text'))).toBe('600');
+		expect(await weight(done.locator('.text'))).not.toBe('600');
+		// The last set keeps its hairline above Add a set, as every other row does.
+		const rule = (target: Locator) =>
+			target.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return `${style.borderBottomWidth} ${style.borderBottomColor}`;
+			});
+		const hairline = await rule(done);
+		expect(hairline).toMatch(/^1px /);
+		expect(hairline).not.toMatch(/rgba\(0, 0, 0, 0\)/);
+		expect(await rule(rows(page).last())).toBe(hairline);
 	});
 
 	test('an extra set: is_extra in its set.log; deleted after the confirmation, its row goes', async ({
@@ -368,13 +413,15 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(editor(page).getByRole('heading', { name: 'Set 4' })).toBeVisible();
 		await expect(editor(page).getByTestId('delete-set')).toBeFocused();
 		await editor(page).getByTestId('delete-set').click();
-		await editor(page).getByTestId('confirm-delete').click();
+		// A double tap on Delete it acts once, though the step stays up while the sheet closes.
+		await editor(page).getByTestId('confirm-delete').dblclick();
 		await expect(editor(page)).toBeHidden();
 		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
 
 		await expect.poll(async () => (await outboxOf(page, 'set.delete')).length).toBe(1);
 		const [remove] = await outboxOf(page, 'set.delete');
+		expect(await outboxOf(page, 'set.delete')).toHaveLength(1);
 		expect(remove).toMatchObject({ entityId: extra.entityId, payload: {} });
 		expect(remove!.id).toMatch(UUID);
 		expect(remove!.id).not.toBe(extra.id);

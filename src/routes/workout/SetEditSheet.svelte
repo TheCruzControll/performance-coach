@@ -15,7 +15,8 @@
   editor for set mutations (v2/12d): `Fix set n`, the sentence the sheet passes (`fix`) on one red
   line ('Not sent. Weight: Up to 1000 kg.'), only the fields that can fix it (the load and the
   amount, and any `fixFields` it names, in the same rows), and Save and send. Discard is the sync
-  sheet's, so it offers Delete only for a skip.
+  sheet's, so it offers Delete only for a skip: the dialog stays `Fix set n`, and the undo step's
+  question ('Undo skipping set 2?') is a line under the red one.
   History's Fix reuses it for a set of a finished workout (spec v2/16 9.3): `deletable` false
   leaves out Delete and its confirmation (there is no deleting from History), `saving` (given by a
   host whose save takes a request) makes Save busy and leaves closing to the host, which closes the
@@ -126,12 +127,17 @@
 
 	/** The delete step ('Delete set 2?'), or a skipped set's undo, which it opens on. */
 	const asking = $derived(skipped || (deletable && mine.confirming));
+	/** A skipped set's step asks this: its title, or, fixing, the line under the red one. */
+	const undoQuestion = $derived(`Undo skipping set ${setIndex}?`);
+	// Fixing keeps the dialog named for what it is, whatever step it is on.
 	const title = $derived(
-		skipped
-			? `Undo skipping set ${setIndex}?`
-			: asking
-				? `Delete set ${setIndex}?`
-				: `${fix ? 'Fix set' : 'Set'} ${setIndex}`
+		fix
+			? `Fix set ${setIndex}`
+			: skipped
+				? undoQuestion
+				: asking
+					? `Delete set ${setIndex}?`
+					: `Set ${setIndex}`
 	);
 	const missedShows = $derived(amount === 'reps' && (!fix || named('missedReps')));
 	const rpeShows = $derived(!fix || named('rpe'));
@@ -177,7 +183,18 @@
 		if (saving === undefined) open = false;
 	}
 
+	/**
+	 * The step stays drawn while the sheet closes (420 ms): a second tap on Delete it or Undo the
+	 * skip must not act again. Set by the first, cleared when the sheet opens.
+	 */
+	let acted = false;
+	$effect(() => {
+		if (open) acted = false;
+	});
+
 	function remove() {
+		if (acted) return;
+		acted = true;
 		ondelete?.();
 		open = false;
 	}
@@ -192,16 +209,22 @@
 			<p class="fix" role="alert" data-testid="fix-reason">Not sent. {fix}</p>
 		{/if}
 		{#if asking}
+			{#if fix && skipped}
+				<p class="question">{undoQuestion}</p>
+			{/if}
 			<p class="sentence" id="{id}-sentence">
 				{skipped ? 'It becomes a set to do again.' : 'There’s no undo. You can log it again after.'}
 			</p>
 			<div class="rows" {@attach safe}>
 				{#if deletable}
-					<MenuRow danger={!skipped} onclick={remove} data-testid="confirm-delete"
-						>{skipped ? 'Undo the skip' : 'Delete it'}</MenuRow
+					<MenuRow
+						danger={!skipped}
+						onclick={remove}
+						describedby="{id}-sentence"
+						data-testid="confirm-delete">{skipped ? 'Undo the skip' : 'Delete it'}</MenuRow
 					>
 				{/if}
-				<MenuRow onclick={keepIt} describedby="{id}-sentence" data-testid="keep-set"
+				<MenuRow onclick={keepIt} data-testid="keep-set"
 					>{skipped ? 'Keep it skipped' : 'Keep it'}</MenuRow
 				>
 			</div>
@@ -305,6 +328,14 @@
 		margin: calc(var(--space-2) - var(--space-4)) 0 var(--space-7);
 		font: var(--type-secondary);
 		color: var(--color-danger);
+	}
+
+	/* Fixing a refused skip: the undo step's question, under the red line, where the title would be. */
+	.question {
+		margin-bottom: var(--space-2);
+		font: var(--type-body);
+		font-weight: var(--weight-semibold);
+		color: var(--color-text);
 	}
 
 	/* Paper C4: the sentence 16 above the rows. */
