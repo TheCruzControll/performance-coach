@@ -107,7 +107,7 @@ const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15
 const editSet = (page: Page, index: number) =>
 	rows(page)
 		.nth(index)
-		.getByRole('button', { name: /^Edit set/ })
+		.getByRole('button', { name: /^\s*Edit set/ })
 		.click();
 
 interface SetRow {

@@ -46,7 +46,7 @@ async function closeSheet(page: Page, sheet: Locator) {
 
 /** Every field stays inside its sheet: a date input is never squeezed past a phone's edge. */
 async function fieldsInside(sheet: Locator) {
-	const { x, width } = (await sheet.locator('.sheet').boundingBox())!;
+	const { x, width } = (await sheet.locator('.sheet').first().boundingBox())!;
 	for (const field of await sheet.locator('input:not([type=radio])').all()) {
 		const box = (await field.boundingBox())!;
 		expect(box.x + box.width, await field.evaluate((el) => el.id)).toBeLessThanOrEqual(x + width);

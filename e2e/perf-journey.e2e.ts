@@ -205,7 +205,7 @@ async function firstSet(page: Page): Promise<number> {
 		await expect(numbers).toBeVisible();
 		await numbers
 			.getByTestId('edit-xl')
-			.getByRole('button', { name: /^Increase / })
+			.getByRole('button', { name: /^\s*Increase / })
 			.click();
 		await numbers.getByTestId('use-numbers').click();
 		await expect(numbers).toBeHidden();

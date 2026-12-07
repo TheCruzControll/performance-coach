@@ -75,9 +75,9 @@ test.describe('/design → Workout', () => {
 		await expect(rows.nth(1)).toContainText('2 missed');
 		await expect(rows.nth(3)).toHaveAttribute('aria-current', 'step');
 		await expect(rows.nth(6)).toContainText('Not saved on this device');
-		await expect(rows.nth(0).getByRole('button', { name: /^Edit set\s1\b/ })).toBeVisible();
+		await expect(rows.nth(0).getByRole('button', { name: /^\s*Edit set\s1\b/ })).toBeVisible();
 		// The plate calculator is the exercise sheet's row (v2/11f), not a button beside each set.
-		await expect(rows.nth(3).getByRole('button', { name: /^Plates/ })).toHaveCount(0);
+		await expect(rows.nth(3).getByRole('button', { name: /^\s*Plates/ })).toHaveCount(0);
 		await shoot(page, panel.getByTestId('set-rows'), 'set-rows');
 
 		for (const phase of ['running', 'paused', 'over'])
@@ -438,11 +438,11 @@ test.describe('/design → Workout', () => {
 		await expect(rows.nth(0)).toHaveAttribute('data-state', 'done');
 		await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
 		await expect(sets.getByTestId('add-set')).toHaveCount(0);
-		await expect(sets.getByRole('button', { name: /^Plates/ })).toHaveCount(0);
+		await expect(sets.getByRole('button', { name: /^\s*Plates/ })).toHaveCount(0);
 		await expectHitAreas(sets.getByRole('button'));
 		await captureScreen(page, test.info(), 'design-workout-sets');
 		// A done row hands its set back, to open the editor over this sheet, and keeps the focus.
-		const edit = sets.getByRole('button', { name: /^Edit set\s1\b/ });
+		const edit = sets.getByRole('button', { name: /^\s*Edit set\s1\b/ });
 		await edit.click();
 		await expect(handed(panel)).toHaveText(
 			'Handed back: set 1: the workout opens its editor over this sheet'

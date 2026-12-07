@@ -31,7 +31,7 @@ async function open(page: Page) {
 }
 
 const row = (page: Page) => setRows(page).first();
-const rowButton = (page: Page) => row(page).getByRole('button', { name: /^Edit set/ });
+const rowButton = (page: Page) => row(page).getByRole('button', { name: /^\s*Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 /** The editor's own sheet: the answers' sheets (RPE, Missed reps) sit inside its dialog too. */
 const sheet = (page: Page) => editor(page).locator(':scope > .sheet');

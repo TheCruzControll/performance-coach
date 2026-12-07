@@ -170,7 +170,7 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 		await expect(lineSheet).toBeHidden();
 	}
 	// A suggested event fills Type and closes its sheet.
-	await sheet.getByRole('button', { name: /^Type / }).click();
+	await sheet.getByRole('button', { name: /^\s*Type / }).click();
 	const type = page.getByRole('dialog', { name: 'Type', exact: true });
 	await type.getByRole('button', { name: 'Muay Thai fight', exact: true }).click();
 	await expect(type).toBeHidden();

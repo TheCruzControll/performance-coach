@@ -196,7 +196,7 @@ test.describe('a steady weight (A)', () => {
 
 	test('the home’s Body weight row opens its view, titled for it', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
-		const row = page.getByRole('link', { name: /^Body weight, 80\.0\skg$/ });
+		const row = page.getByRole('link', { name: /^\s*Body weight, 80\.0\skg\s*$/ });
 		await expect(row).toHaveAttribute('href', VIEW);
 		await row.click();
 		await expect(page).toHaveURL(VIEW);
@@ -231,7 +231,7 @@ test.describe('a steady weight (A)', () => {
 			let release!: () => void;
 			const asked = await failHowChunk(page, new Promise<void>((resolve) => (release = resolve)));
 			await gotoHydrated(page, '/progress');
-			await page.getByRole('link', { name: /^Body weight, 80\.0\skg$/ }).click();
+			await page.getByRole('link', { name: /^\s*Body weight, 80\.0\skg\s*$/ }).click();
 			await expect(page).toHaveURL(VIEW);
 			const how = page.getByTestId('how-worked-out');
 			const body = how.locator(':scope > .how-body');
@@ -448,7 +448,7 @@ test.describe('a steady weight (A)', () => {
 
 	test('the sheet does not come back by itself after Back and Forward', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
-		await page.getByRole('link', { name: /^Body weight, / }).click();
+		await page.getByRole('link', { name: /^\s*Body weight, / }).click();
 		await expect(page).toHaveURL(VIEW);
 		await page.getByTestId('weight-log').click();
 		await expect(logDialog(page)).toBeVisible();
@@ -600,7 +600,7 @@ test.describe('changing a weigh-in (A)', () => {
 		// The entry keeps its day: words, not a button.
 		const day = sheet.getByTestId('weight-day');
 		await expect(day).toHaveText(`Yesterday, ${longDay(yesterday)}`);
-		await expect(sheet.getByRole('button', { name: /^Day:/ })).toHaveCount(0);
+		await expect(sheet.getByRole('button', { name: /^\s*Day:/ })).toHaveCount(0);
 		await expect(sheet.getByRole('spinbutton', { name: 'Body weight' })).toHaveValue('80.0');
 		const save = sheet.getByTestId('weight-save');
 		await expect(save).toHaveText(`Change to ${kg(80)}`);

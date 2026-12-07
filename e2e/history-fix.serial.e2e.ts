@@ -239,7 +239,7 @@ test.describe('Fix on a strength session', () => {
 		await page.getByTestId('fix-change-set').click();
 		await expect(fixSheet(page).getByRole('heading', { name: 'Which set?' })).toBeVisible();
 		// The step change removed the focused button: focus is on the sheet, so its title is read.
-		await expect(fixSheet(page).locator('.sheet')).toBeFocused();
+		await expect(fixSheet(page).locator('.sheet').first()).toBeFocused();
 		await expect(fixSheet(page).getByTestId('fix-sets')).toHaveCount(1);
 		await expect(fixSheet(page).getByTestId('fix-sets')).toContainText(squat.name);
 		const sets = fixSheet(page).getByTestId('fix-set');

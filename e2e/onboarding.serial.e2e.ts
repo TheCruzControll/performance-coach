@@ -544,7 +544,12 @@ test('the welcome asks the name alone; a tap on one of four unit pairs picks bot
 	const sheet = page.getByRole('dialog', { name: 'Which units?' });
 	await expect(sheet).toHaveClass(/\bvisible\b/);
 	await expect
-		.poll(() => sheet.locator('.sheet').evaluate((el) => el.getAnimations().length))
+		.poll(() =>
+			sheet
+				.locator('.sheet')
+				.first()
+				.evaluate((el) => el.getAnimations().length)
+		)
 		.toBe(0);
 	const pairs = sheet.getByRole('radio');
 	await expect(pairs).toHaveCount(4);

@@ -139,6 +139,19 @@ Every UI slice is verified at the iPhone viewport (393 × 659) and at 1440 × 90
 `test.use(DESKTOP)` from `e2e/desktop.ts` or a `*.desktop.e2e.ts` spec, and its PR attaches both
 screenshots (docs/design-system.md, Responsive layout → Verification).
 
+**Patterns the repo checks.** `scripts/e2e-patterns.test.ts` reads every file in `e2e/` and fails,
+naming file:line, on three mistakes that cost fix rounds: a file that calls `route.abort(` without
+`serviceWorkers: 'block'` (a page the service worker controls is served the chunk the test meant to
+block, and WebKit's `page.route` sees none of its requests); a button or link name regex anchored
+without `^\s*` or `\s*$` (an icon slot leaves a space, and Playwright does not trim); and a bare
+`.locator('.sheet')` (a dialog over a dialog holds two, so use `:scope > .sheet` or `.first()`). What
+cannot be fixed yet sits in the test's allowlist with its line and a reason, and an entry that no
+longer matches fails too. A box measured while a sheet is still rising comes back a hair under its
+size (59.99997 for a 60 px row), so wait with `animationsEnd(locator)` from `e2e/support.ts` first.
+The season story skips itself, with the reason on the report, when it would start within its
+timeout of London's midnight (`MIDNIGHT_GUARD_MS`, `e2e/season-story.ts`) rather than fail on dates a
+day off.
+
 Workers: 2 locally and in CI's main legs (whole files side by side); in its serial legs, one per
 owner world (below): 2 on Chromium and 1 on WebKit (`e2e/serial-workers.ts`, the one place they
 are set); 1 in its other legs.

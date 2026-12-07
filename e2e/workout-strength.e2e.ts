@@ -266,7 +266,7 @@ test.describe('the strength view (IndexedDB only)', () => {
 			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*Now\s*$/,
 			/^Edit set\sSet\s5\s*60 kg × 8 reps · RPE 6\s*Extra set\s*$/
 		]);
-		await expect(rows.first().getByRole('button', { name: /^Edit set/ })).toHaveAccessibleName(
+		await expect(rows.first().getByRole('button', { name: /^\s*Edit set/ })).toHaveAccessibleName(
 			// The hidden 'Edit set ' is placed apart, so the name may space it twice.
 			/^Edit set\s+1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/
 		);

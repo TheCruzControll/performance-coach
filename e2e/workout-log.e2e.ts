@@ -729,7 +729,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expectTargets([
 			...(
 				await numbers(page)
-					.getByRole('button', { name: /^(Increase|Decrease) / })
+					.getByRole('button', { name: /^\s*(Increase|Decrease) / })
 					.all()
 			).map((target, i) => [`stepper ${i}`, target] as [string, Locator]),
 			['Use', numbers(page).getByTestId('use-numbers')]
@@ -798,7 +798,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		}
 		await logger(page).getByTestId('set-xl').click();
 		await expect(numbers(page)).toBeVisible();
-		const steps = numbers(page).getByRole('button', { name: /^(Increase|Decrease) / });
+		const steps = numbers(page).getByRole('button', { name: /^\s*(Increase|Decrease) / });
 		// The added weight's and the reps' − and +, once the sheet has drawn them.
 		await expect(steps).toHaveCount(4);
 		const count = await steps.count();

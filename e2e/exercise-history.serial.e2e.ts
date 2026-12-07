@@ -25,6 +25,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { type WorkoutDayKits } from '../tests/fixtures/workout-day';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
+	animationsEnd,
 	captureScreen,
 	gotoHydrated,
 	resetTrainingProfile,
@@ -284,6 +285,8 @@ test.describe('with two synced workouts of back squat', () => {
 		// Three rows of 60 px, each a skeleton bar, busy, in the sheet's place: no jump when they arrive.
 		await expect(loading).toHaveAttribute('aria-busy', 'true');
 		await expect(loading.locator('li')).toHaveCount(3);
+		// The sheet is still rising: a row measured now comes back a hair under 60 (59.99997).
+		await animationsEnd(sheet(page));
 		for (const row of await loading.locator('li').all()) {
 			expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(60);
 		}
@@ -388,7 +391,7 @@ test.describe('offline with no session on the device', () => {
 		await retry.click();
 		await expect(sessions(page)).toHaveCount(1);
 		await expect(note).toHaveCount(0);
-		await expect(sheet(page).locator('.sheet')).toBeFocused();
+		await expect(sheet(page).locator('.sheet').first()).toBeFocused();
 	});
 });
 
@@ -436,7 +439,9 @@ test.describe('on a desktop window', () => {
 		await expect(sessions(page)).toHaveCount(4);
 		for (const row of await sessions(page).all()) await expect(row).toContainText('5, 5, 5, 5');
 		await expect(page.getByTestId('workout-row').first()).toBeAttached();
-		const box = await sheet(page).locator('.sheet').boundingBox();
+		// The dialog fades in as it rises 8 px: measured on the way, a 60 px row is 59.99997.
+		await animationsEnd(sheet(page));
+		const box = await sheet(page).locator('.sheet').first().boundingBox();
 		expect(box!.width, 'a dialog, never a stretched phone sheet').toBeLessThanOrEqual(512);
 		expect(box!.y + box!.height, 'clear of the window’s bottom edge').toBeLessThan(900);
 		expect(box!.width, 'the 480 px dialog').toBeCloseTo(480, 0);
@@ -470,7 +475,7 @@ test.describe('on a desktop window', () => {
 		await expect(sessions(page).nth(5)).toContainText('5, 5, 5, 5');
 		await expect(more).toHaveCount(0);
 		// Show older was the focus and is gone: focus is on the sheet, not lost to the page.
-		await expect(sheet(page).locator('.sheet')).toBeFocused();
+		await expect(sheet(page).locator('.sheet').first()).toBeFocused();
 
 		await page.keyboard.press('Escape');
 		await expect(dialog).toBeHidden();
@@ -514,6 +519,6 @@ test.describe('on a desktop window', () => {
 		await expect(sessions(page)).toHaveCount(6);
 		await expect(failed).toHaveCount(0);
 		await expect(more).toHaveCount(0);
-		await expect(sheet(page).locator('.sheet')).toBeFocused();
+		await expect(sheet(page).locator('.sheet').first()).toBeFocused();
 	});
 });

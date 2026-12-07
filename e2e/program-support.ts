@@ -53,7 +53,7 @@ export async function openMore(page: Page) {
 }
 
 /** The visible part of a sheet's dialog: the phone's sheet, a desktop dialog or the panel. */
-export const sheetPanel = (dialog: Locator) => dialog.locator('.sheet');
+export const sheetPanel = (dialog: Locator) => dialog.locator('.sheet').first();
 
 /**
  * From 1024 px, More and the week's note are the right-hand panel (BottomSheet `desktop="panel"`):

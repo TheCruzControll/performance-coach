@@ -586,7 +586,7 @@ test.describe('/design → Plan at 1440 × 900', () => {
 		await expect(strip.getByText('Wed', { exact: true })).toBeVisible();
 		await expect(strip.getByText('W', { exact: true })).toBeHidden();
 
-		const card = page.getByRole('link', { name: /^Upper body strength / });
+		const card = page.getByRole('link', { name: /^\s*Upper body strength / });
 		const border = () => card.evaluate((el) => getComputedStyle(el).borderTopColor);
 		const resting = await border();
 		await card.hover();

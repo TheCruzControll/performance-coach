@@ -147,7 +147,7 @@ async function addGoal(
 	if ('event' in goal) {
 		await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
 		// A suggested event fills Type and closes its sheet.
-		await sheet.getByRole('button', { name: /^Type / }).click();
+		await sheet.getByRole('button', { name: /^\s*Type / }).click();
 		const type = page.getByRole('dialog', { name: 'Type', exact: true });
 		await type.getByRole('button', { name: goal.event, exact: true }).click();
 		await expect(type).toBeHidden();

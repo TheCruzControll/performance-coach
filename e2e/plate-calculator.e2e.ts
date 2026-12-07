@@ -10,7 +10,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIResponse, type Page, type Route } from '@playwright/test';
 import { moreSheet, openMore } from './program-support';
-import { captureScreen } from './support';
+import { animationsEnd, captureScreen } from './support';
 
 // Every script then comes from the page itself, as on a first visit: no service worker
 // precaches the build behind it.
@@ -147,6 +147,8 @@ for (const theme of THEMES) {
 		await expect(notice).toBeVisible();
 		await expect(page.getByTestId('plates-sheet')).toHaveCount(0);
 		await expect(row.locator('..')).toHaveAttribute('aria-busy', 'false');
+		// Still easing in, its box comes back a hair under 44 (43.99997): measure it laid out.
+		await animationsEnd(notice);
 		const target = await notice.getByRole('button', { name: 'Try again' }).boundingBox();
 		expect(target?.width, 'Try again is at least 44 px wide').toBeGreaterThanOrEqual(44);
 		expect(target?.height, 'Try again is at least 44 px tall').toBeGreaterThanOrEqual(44);

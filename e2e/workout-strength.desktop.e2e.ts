@@ -168,7 +168,7 @@ test.describe('the strength view on a desktop', () => {
 				message: 'the dialog has finished moving'
 			})
 			.toBe(0);
-		const box = await boxOf(dialog.locator('.sheet'));
+		const box = await boxOf(dialog.locator('.sheet').first());
 		const window = page.viewportSize()!;
 		expect(Math.abs(box.width - 480), 'its width').toBeLessThanOrEqual(1);
 		expect(

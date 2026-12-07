@@ -209,6 +209,29 @@ export function trackConsoleErrors(
 }
 
 /**
+ * Waits for every finite animation and transition in `locator` and below it to end, so a box
+ * measured after it is the box laid out and not one still sliding. A sheet rises through a
+ * translate, and a box drawn mid-way comes back from that float mapping a hair off (59.99997
+ * for a 60 px row, 43.99997 for a 44 px target), which fails an exact minimum. Infinite
+ * animations (a skeleton's shimmer) never end and are left out. It waits two frames first, so a
+ * transition that starts on the next style flush (the sheet gains its class a frame after it
+ * opens) is already running when the animations are read.
+ */
+export async function animationsEnd(locator: Locator) {
+	await locator.evaluate(async (el) => {
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		);
+		await Promise.all(
+			el
+				.getAnimations({ subtree: true })
+				.filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+				.map((a) => a.finished.catch(() => undefined))
+		);
+	});
+}
+
+/**
  * Save a named full-viewport screenshot of a key screen for review (uploaded by CI); returns it.
  *
  * Waits until the screen has settled: no view transition (a tab change cross-fades, see

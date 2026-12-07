@@ -1051,7 +1051,7 @@ test.describe('on a desktop window', () => {
 			.toBe(true);
 		await captureScreen(page, testInfo, 'workout-sync-error-desktop');
 		// A 480 px dialog centred in the window, its top and bottom margins equal (v2/03c).
-		const dialog = await boxOf(sheet(page).locator('.sheet'));
+		const dialog = await boxOf(sheet(page).locator('.sheet').first());
 		expect(Math.abs(dialog.width - 480)).toBeLessThanOrEqual(1);
 		expect(Math.abs(dialog.x - ((await layoutWidth(page)) - 480) / 2)).toBeLessThanOrEqual(1);
 		const height = page.viewportSize()!.height;

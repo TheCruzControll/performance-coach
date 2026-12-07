@@ -68,7 +68,7 @@ const rows = setRows;
 const editButton = (page: Page, index: number) =>
 	rows(page)
 		.nth(index)
-		.getByRole('button', { name: /^Edit set/ });
+		.getByRole('button', { name: /^\s*Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 const stepper = (page: Page, id: string) => page.getByTestId(id).getByRole('spinbutton');
 /** A row of the editor that answers in a sheet of its own (RPE, Missed reps): that sheet. */
