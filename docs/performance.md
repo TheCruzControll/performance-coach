@@ -1659,6 +1659,7 @@ CI's `pnpm budgets` on the row's first head `38f7616d` (run 47715971045), agains
   desk's list would then arrive after hydration (no server-rendered list, a shift in the column),
   for 4.1 KB under a 62 KB limit it does not threaten. Closes if a later row needs the headroom.
 - **Precache.** No file added, `precacheKb` and `precacheFiles` unchanged.
+
 ## The sync sheet is one sheet (v2/12c)
 
 CI's `pnpm budgets` on the pull request's second head (run 47718428076), against main's run 47714092949. CI measures the final head again, so these are the figures of that head, not of the
