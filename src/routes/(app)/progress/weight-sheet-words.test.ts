@@ -1,0 +1,224 @@
+/**
+ * The log sheet's words (weight-sheet-words.ts, spec v2/18 5.2, 5.3 and 5.9): one case per
+ * template, kg and lb. 2026-11-18 is a Wednesday.
+ */
+import { describe, expect, it } from 'vitest';
+import type { IsoDate } from '#lib/domain/calendar.ts';
+import type { WeighIn } from './screen.ts';
+import {
+	dayChoices,
+	dayLine,
+	FIRST_WEIGHT,
+	futureDay,
+	logPayload,
+	longDay,
+	RECENT_LIMIT,
+	saveLabel,
+	savedToast,
+	startFor,
+	useDayLabel,
+	weightFigure,
+	weightText
+} from './weight-sheet-words.ts';
+
+const TODAY: IsoDate = '2026-11-18';
+const NB = ' ';
+const entry = (id: number, day: IsoDate, weight: number): WeighIn => ({ id, day, weight });
+
+describe('a weight', () => {
+	it('is one decimal and a no-break space before its unit', () => {
+		expect(weightText(78.4, 'kg')).toBe(`78.4${NB}kg`);
+		expect(weightText(80, 'kg')).toBe(`80.0${NB}kg`);
+		expect(weightText(172.04, 'lb')).toBe(`172.0${NB}lb`);
+		expect(weightText(-0.04, 'kg')).toBe(`0.0${NB}kg`);
+	});
+});
+
+describe('the day line', () => {
+	it('says Today, Yesterday, or the day alone, with its weekday and month', () => {
+		expect(dayLine('2026-11-18', TODAY)).toBe('Today, Wednesday 18 November');
+		expect(dayLine('2026-11-17', TODAY)).toBe('Yesterday, Tuesday 17 November');
+		expect(dayLine('2026-11-16', TODAY)).toBe('Monday 16 November');
+	});
+
+	it('names a year only for a day in another year more than 180 days away', () => {
+		expect(longDay('2026-01-05', TODAY)).toBe('Monday 5 January');
+		expect(longDay('2025-11-17', TODAY)).toBe('Monday 17 November 2025');
+		expect(longDay('2025-12-01', '2026-01-10')).toBe('Monday 1 December');
+	});
+});
+
+describe('where the stepper starts, and what it says', () => {
+	const recent = [
+		entry(3, '2026-11-17', 78.4),
+		entry(2, '2026-11-15', 78.8),
+		entry(1, '2026-10-26', 79.3)
+	];
+
+	it('starts from the day’s own weigh-in and says saving replaces it', () => {
+		expect(startFor('2026-11-17', TODAY, recent, 'kg')).toEqual({
+			value: 78.4,
+			hint: `Yesterday already has 78.4${NB}kg. Saving replaces it.`,
+			replaces: true
+		});
+		expect(startFor('2026-11-15', TODAY, recent, 'kg').hint).toBe(
+			`Sunday already has 78.8${NB}kg. Saving replaces it.`
+		);
+		expect(startFor('2026-10-26', TODAY, recent, 'kg').hint).toBe(
+			`26 October already has 79.3${NB}kg. Saving replaces it.`
+		);
+		expect(startFor('2026-11-18', TODAY, [entry(4, '2026-11-18', 80.2)], 'kg').hint).toBe(
+			`Today already has 80.2${NB}kg. Saving replaces it.`
+		);
+	});
+
+	it('starts from the newest weigh-in before the day, by name when it is within six days', () => {
+		expect(startFor('2026-11-18', TODAY, recent, 'kg')).toEqual({
+			value: 78.4,
+			hint: `Starts from yesterday’s 78.4${NB}kg`,
+			replaces: false
+		});
+		expect(startFor('2026-11-16', TODAY, recent, 'kg').hint).toBe(
+			`Starts from Sunday’s 78.8${NB}kg`
+		);
+	});
+
+	it('names an older start by its day', () => {
+		expect(startFor('2026-11-18', TODAY, [entry(1, '2026-10-26', 79.3)], 'kg')).toEqual({
+			value: 79.3,
+			hint: `Starts from 79.3${NB}kg, on 26 October`,
+			replaces: false
+		});
+		expect(startFor('2026-11-18', TODAY, [entry(1, '2025-10-26', 172)], 'lb').hint).toBe(
+			`Starts from 172.0${NB}lb, on 26 October 2025`
+		);
+	});
+
+	it('names today’s weigh-in as today’s when a day before it starts from it', () => {
+		expect(startFor('2026-11-10', TODAY, [entry(1, TODAY, 80)], 'kg').hint).toBe(
+			`Starts from today’s 80.0${NB}kg`
+		);
+		expect(startFor('2026-11-18', TODAY, [entry(1, '2026-11-17', 80)], 'kg').hint).toBe(
+			`Starts from yesterday’s 80.0${NB}kg`
+		);
+	});
+
+	it('starts from the newest weigh-in for a day before every one the page holds', () => {
+		expect(startFor('2026-09-01', TODAY, recent, 'kg')).toEqual({
+			value: 78.4,
+			hint: `Starts from yesterday’s 78.4${NB}kg`,
+			replaces: false
+		});
+	});
+
+	it('says saving replaces what that day has for a day older than all of a full set', () => {
+		const full = Array.from({ length: RECENT_LIMIT }, (_, n) => {
+			const day = new Date(Date.parse('2026-11-17T00:00:00Z') - n * 86_400_000);
+			return entry(n + 1, day.toISOString().slice(0, 10), 80);
+		});
+		expect(full.at(-1)?.day).toBe('2026-09-19');
+		expect(startFor('2026-09-18', TODAY, full, 'kg')).toEqual({
+			value: 80,
+			hint: 'Saving replaces any weigh-in that day has',
+			replaces: false
+		});
+		// A day inside the set the page holds is known whole.
+		expect(startFor('2026-09-20', TODAY, full, 'kg').replaces).toBe(true);
+	});
+
+	it('starts at 70.0 kg (155.0 lb) with no hint when there is no weigh-in', () => {
+		expect(startFor(TODAY, TODAY, [], 'kg')).toEqual({ value: 70, hint: null, replaces: false });
+		expect(startFor(TODAY, TODAY, [], 'lb')).toEqual({ value: 155, hint: null, replaces: false });
+		expect(FIRST_WEIGHT).toEqual({ kg: 70, lb: 155 });
+	});
+});
+
+describe('the button and the toast', () => {
+	it('saves, or replaces', () => {
+		expect(saveLabel(78.4, 'kg', false)).toBe(`Save 78.4${NB}kg`);
+		expect(saveLabel(78.2, 'kg', true)).toBe(`Replace with 78.2${NB}kg`);
+		expect(saveLabel(172, 'lb', false)).toBe(`Save 172.0${NB}lb`);
+		expect(saveLabel(171.8, 'lb', true)).toBe(`Replace with 171.8${NB}lb`);
+	});
+
+	it('says what was done and for which day, as the coach’s card does', () => {
+		expect(savedToast(80.2, 'kg', TODAY, TODAY, false)).toBe(`Logged 80.2${NB}kg for today`);
+		expect(savedToast(80, 'kg', '2026-11-17', TODAY, true)).toBe(
+			`Replaced with 80.0${NB}kg for yesterday`
+		);
+		expect(savedToast(80, 'kg', '2026-11-02', TODAY, false)).toBe(
+			`Logged 80.0${NB}kg for Mon 2 Nov`
+		);
+		expect(savedToast(172, 'lb', '2025-11-02', TODAY, false)).toBe(
+			`Logged 172.0${NB}lb for Sun 2 Nov 2025`
+		);
+	});
+});
+
+describe('Which day?', () => {
+	it('lists today and the three days before it, by weekday and date', () => {
+		expect(dayChoices(TODAY, [], 'kg')).toEqual([
+			{ value: '2026-11-18', label: 'Today, Wednesday 18' },
+			{ value: '2026-11-17', label: 'Yesterday, Tuesday 17' },
+			{ value: '2026-11-16', label: 'Monday 16' },
+			{ value: '2026-11-15', label: 'Sunday 15' }
+		]);
+	});
+
+	it('says what a day holds already, in the owner’s unit', () => {
+		const choices = dayChoices(
+			'2026-12-01',
+			[entry(2, '2026-11-30', 172), entry(1, '2026-11-28', 171.6)],
+			'lb'
+		);
+		expect(choices.map((choice) => choice.hint)).toEqual([
+			undefined,
+			`has 172.0${NB}lb`,
+			undefined,
+			`has 171.6${NB}lb`
+		]);
+		expect(choices[3]?.label).toBe('Saturday 28');
+	});
+
+	it('names the earlier day to use, or any day until one is typed', () => {
+		expect(useDayLabel('2026-10-26', TODAY)).toBe('Use Monday 26 October');
+		expect(useDayLabel(null, TODAY)).toBe('Use this day');
+	});
+});
+
+describe('the stepper’s number', () => {
+	it('always shows one decimal, so a whole weight is 80.0', () => {
+		expect(weightFigure(80)).toBe('80.0');
+		expect(weightFigure(78.4)).toBe('78.4');
+		expect(weightFigure(172.04)).toBe('172.0');
+		expect(weightFigure(-0.04)).toBe('0.0');
+	});
+
+	it('starts at the stepper’s own places, whatever was stored', () => {
+		expect(startFor(TODAY, TODAY, [entry(1, TODAY, 80.04)], 'kg').value).toBe(80);
+		expect(startFor(TODAY, TODAY, [entry(1, '2026-11-17', 172.26)], 'lb').value).toBe(172.3);
+	});
+});
+
+describe('a typed day', () => {
+	it('is refused after today, and fine on it or before', () => {
+		expect(futureDay('2026-11-19', TODAY)).toBe('That day hasn’t come yet');
+		expect(futureDay(TODAY, TODAY)).toBeNull();
+		expect(futureDay('2026-10-26', TODAY)).toBeNull();
+	});
+});
+
+describe('what Save posts', () => {
+	it('names no day for the page’s today, so the server’s owner-day decides', () => {
+		expect(logPayload(80.2, 'kg', TODAY, TODAY)).toEqual({ value: 80.2, unit: 'kg' });
+		expect('measuredOn' in logPayload(80.2, 'kg', TODAY, TODAY)).toBe(false);
+	});
+
+	it('names another day', () => {
+		expect(logPayload(172, 'lb', '2026-11-16', TODAY)).toEqual({
+			value: 172,
+			unit: 'lb',
+			measuredOn: '2026-11-16'
+		});
+	});
+});

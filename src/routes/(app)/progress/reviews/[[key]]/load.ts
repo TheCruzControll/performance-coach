@@ -893,13 +893,14 @@ export async function loadReviews(
 		let selected: WeeklyReviewData | CycleReviewData | null = null;
 		if (parsed?.kind === 'cycle') {
 			const shown = await cycleView(ownerId, parsed.id, today, { db });
-			// Only the newest block's review is what the home's full screen would show: opening an
-			// older one must not move the mark off it (the cookie holds one lineage).
-			const newest = page.items.find((i) => i.kind === 'cycle');
-			if (!newest || newest.id === parsed.id) seen?.(shown.review.blockLineageId);
 			// A late start's bridge is numbered in the program's weeks, from its start.
 			const next = nextCycleView(shown, { today, programStartsOn: program?.startsOn ?? null });
 			selected = cycleReviewData(shown, page.items, { next, today });
+			// The mark is set once the review is built, so a build that fails sets none. Only the newest
+			// block's review is what the home's full screen would show: opening an older one must not
+			// move the mark off it (the cookie holds one lineage).
+			const newest = page.items.find((i) => i.kind === 'cycle');
+			if (!newest || newest.id === parsed.id) seen?.(shown.review.blockLineageId);
 		}
 		if (parsed?.kind === 'weekly') {
 			const shown = await view(ownerId, parsed.weekStartsOn, { db });

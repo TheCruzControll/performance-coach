@@ -298,7 +298,9 @@ and updates milestones.md.
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads
   `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of
   room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
-  1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). How is busy and empty
+  1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). `v2/17h` then took
+  0.8 KB (61.1 KB), which left `v2/18d` 0.9 KB; `v2/18d` took 0.7 KB (61.8 KB, its fix round's local build; 61.5 KB
+  on the first head), which leaves `v2/18e` and `v2/18f` 0.2 KB between them. How is busy and empty
   after a period change until its code arrives, never the last period's figures.
 - **Instrument v2 a finished block's review is the whole screen once (`v2/17h`), the last of eight for
   `v2/17`.** Progress's home now writes the due reviews first (`loadProgress` calls the prompt with
@@ -308,7 +310,7 @@ and updates milestones.md.
   the tab bar stays. The `pc-review-seen` cookie (the block's lineage, 60 days, per device) hides it:
   `Later` (the page's `?/later` action, a 303 back to the home over the same period, with or without
   JavaScript; pending, failed and offline are the screen's own) and opening the review (the reviews
-  load sets it whenever it shows a block's review). Weekly reviews get no full screen.
+  load sets it when it shows the newest block's review). Weekly reviews get no full screen.
   `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
   'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
   to prove.
@@ -338,6 +340,23 @@ and updates milestones.md.
   `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
   on the run's Log segment was left open, and `v2/13d` closed it. `precacheKb` and
   `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
+- **Instrument v2 log a weight for today or another day, from one stepper (`v2/18d`), the fourth of
+  six for `v2/18`.** Body weight's foot is Log: `Log today’s weight` (`Log your first weight` with
+  none), the screen's one filled button, which opens `WeightSheet` (`desktop="dialog"`: a 480 px
+  dialog from 1024 px). One stepper starts at the day's own weigh-in, else the newest before it,
+  else the newest, else 70.0 kg (155.0 lb); the day line opens Which day? (today and the three days
+  before it, `has 80.0 kg` on those that have one) and An earlier day (a date field); a day that has
+  a weigh-in is replaced, and the hint and the button (`Replace with 80.0 kg`) say so. Save posts
+  `?/logWeight` (`save()`), closes the sheet, reads the page again (`refreshAll`) and toasts `Logged
+80.2 kg for today` once the focus is back; offline it says `Can’t reach the server. Check your
+connection.` and stays open. The sheet is its own chunk, fetched on intent (`LazySheet`, tool
+  `weight`, also `?tool=weight` after a second failed fetch), and a failed fetch says `Couldn’t
+open the log` above Log with Try again; without JavaScript Log says it needs it. The page adds
+  only the button, the hook and what its foreground refresh and focus return need:
+  `/(app)/progress` is 61.8 KB of 62 (61.1 before; a local build of the fix round, 61.5 KB on the
+  first head), so 0.2 KB is left for `v2/18e` and `v2/18f`; the precache is 294 files and 1,080.7 KB
+  in CI against main's 1,079.0 KB (+1.7 KB, no file). Not here: changing or deleting an entry, Weigh-ins (`v2/18e`) and the goal (`v2/18f`).
+  The e2e run (`e2e/progress-weight.serial.e2e.ts`) and the budgets job are CI's to prove.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
   weight row links to it, in one decimal and in every home state (the weight read joins the home's

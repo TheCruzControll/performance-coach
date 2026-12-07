@@ -16,7 +16,9 @@
  *   D, stale:       80.0 kg on T−30 … T−10
  *   E, empty period: 80.0 kg on T−50 … T−40, visited over 4 weeks
  *   F, behind:      A, and a goal from T−21 at 79.0 to 78.0 by T+70 (the line today is 78.77)
- * Logging, changing and Weigh-ins (v2/18d, 18e), and the goal's sheet (18f) are not here yet.
+ * Logging a weight (v2/18d): Log opens one sheet, a stepper for a day, with Which day? and An
+ * earlier day as its other steps. Changing a weigh-in and Weigh-ins (18e) and the goal's sheet
+ * (18f) are not here yet.
  *
  * Serial: the owner and the history are shared by every browser and worker.
  */
@@ -31,9 +33,10 @@ import {
 	boxOf,
 	expectGaps,
 	expectNoSideScroll,
+	layoutWidth,
 	type Part
 } from './desktop';
-import { captureScreen, gotoHydrated, profileAction, query } from './support';
+import { captureScreen, gotoHydrated, profileAction, query, toastWith } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -62,6 +65,27 @@ const month = (day: IsoDate) => MONTHS[Number(day.slice(5, 7)) - 1]!;
 const dayMonth = (day: IsoDate) => `${Number(day.slice(8))} ${month(day)}`;
 const longDay = (day: IsoDate) => `${WEEKDAY_INFO[weekdayOf(day)].label} ${dayMonth(day)}`;
 const sundayOf = (day: IsoDate) => addDays(mondayOf(day), 6);
+
+/** 'Wednesday 18': a day in Which day?, with no month. */
+const weekdayDate = (day: IsoDate) =>
+	`${WEEKDAY_INFO[weekdayOf(day)].label} ${Number(day.slice(8))}`;
+/** 'Mon 2 Nov': the coach card's words for a day (a year more when it is in another). */
+const shortDay = (day: IsoDate, today: IsoDate) =>
+	`${WEEKDAY_INFO[weekdayOf(day)].short} ${Number(day.slice(8))} ${month(day).slice(0, 3)}${
+		day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${day.slice(0, 4)}`
+	}`;
+
+/** The log sheet, by its name as a dialog (the title is for assistive tech only on this step). */
+const logDialog = (page: Page) => page.getByRole('dialog', { name: 'Log your weight' });
+
+/** What a day holds, from the database: its weight and where it came from. */
+const entryOn = (day: IsoDate) =>
+	query<{ value: number; source: string }>(
+		`select value::float8 as value, source from body_weight_entries where measured_on = $1`,
+		[day]
+	);
+const entryCount = async () =>
+	Number((await query<{ n: string }>('select count(*) as n from body_weight_entries'))[0]!.n);
 
 /** The view's address, over the default period unless one is given. */
 const VIEW = '/progress?view=weight';
@@ -281,6 +305,244 @@ test.describe('a steady weight (A)', () => {
 		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
 		await expect(page.getByTestId('progress-period')).toBeHidden();
 	});
+
+	test('Log today’s weight opens one stepper at yesterday’s weight, and Save logs it for today', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		const log = page.getByTestId('weight-log');
+		await expect(log).toHaveText(/^\s*Log today’s weight\s*$/);
+		await expect(log).toHaveAttribute('aria-haspopup', 'dialog');
+		// Focused as a keyboard or a mouse would have it: the sheet gives the focus back to it.
+		await log.focus();
+		await log.click();
+		const sheet = logDialog(page);
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByTestId('weight-day')).toHaveText(`Today, ${longDay(T)}`);
+		await expect(sheet.getByTestId('weight-day')).toHaveAccessibleName(
+			`Day: Today, ${longDay(T)}, change`
+		);
+		await expect(sheet.getByRole('spinbutton', { name: 'Body weight' })).toHaveValue('80.0');
+		await expect(sheet.getByTestId('weight-hint')).toHaveText(`Starts from yesterday’s ${kg(80)}`);
+		const save = sheet.getByTestId('weight-save');
+		await expect(save).toHaveText(`Save ${kg(80)}`);
+		const more = sheet.getByRole('button', { name: 'Increase Body weight' });
+		await more.click();
+		await more.click();
+		await expect(save).toHaveText(`Save ${kg(80.2)}`);
+		await auditBothThemes(page, 'Log, today');
+		await save.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, `Logged ${kg(80.2)} for today`)).toBeVisible();
+		await expect(page.getByTestId('weigh-in').first()).toContainText(longDay(T));
+		await expect(page.getByTestId('weigh-in').first()).toContainText(kg(80.2));
+		await expect(log).toBeFocused();
+		expect(await entryCount()).toBe(21);
+		expect(await entryOn(T)).toEqual([{ value: 80.2, source: 'log' }]);
+	});
+
+	test('today already has one: the hint says so, and the button replaces it', async ({ page }) => {
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await expect(sheet.getByRole('spinbutton', { name: 'Body weight' })).toHaveValue('80.2');
+		await expect(sheet.getByTestId('weight-hint')).toHaveText(
+			`Today already has ${kg(80.2)}. Saving replaces it.`
+		);
+		const save = sheet.getByTestId('weight-save');
+		await expect(save).toHaveText(`Replace with ${kg(80.2)}`);
+		const less = sheet.getByRole('button', { name: 'Decrease Body weight' });
+		await less.click();
+		await less.click();
+		await expect(save).toHaveText(`Replace with ${kg(80)}`);
+		await auditBothThemes(page, 'Log, a day that has one');
+		await save.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, `Replaced with ${kg(80)} for today`)).toBeVisible();
+		expect(await entryCount()).toBe(21);
+		expect(await entryOn(T)).toEqual([{ value: 80, source: 'log' }]);
+	});
+
+	test('Which day? lists today and the three days before it, and the day picked is logged', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await sheet.getByTestId('weight-day').click();
+		const days = page.getByRole('dialog', { name: 'Which day?' });
+		await expect(days).toBeVisible();
+		const radios = days.getByRole('radio');
+		await expect(radios).toHaveCount(4);
+		const words = [`Today, ${weekdayDate(T)}`, `Yesterday, ${weekdayDate(addDays(T, -1))}`];
+		for (const n of [2, 3]) words.push(weekdayDate(addDays(T, -n)));
+		for (const [n, text] of words.entries()) {
+			// Each day has one by now: the three before today from A, today's from the test above.
+			await expect(radios.nth(n)).toHaveAccessibleName(
+				new RegExp(`^${text}\\s*has\\s+80\\.0\\skg\\s*$`)
+			);
+		}
+		// The focus is on the day the log step had; an arrow moves the pick and stays on this step.
+		await expect(radios.first()).toBeChecked();
+		await expect(radios.first()).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(radios.nth(1)).toBeChecked();
+		await expect(days).toBeVisible();
+		await expect(days.getByTestId('weight-earlier-day')).toHaveText(/An earlier day/);
+		await auditBothThemes(page, 'Which day?');
+		await page.keyboard.press('Enter');
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByTestId('weight-day')).toHaveText(
+			`Yesterday, ${longDay(addDays(T, -1))}`
+		);
+		await expect(sheet.getByTestId('weight-day')).toBeFocused();
+		await expect(sheet.getByTestId('weight-hint')).toHaveText(
+			`Yesterday already has ${kg(80)}. Saving replaces it.`
+		);
+		await expect(sheet.getByTestId('weight-save')).toHaveText(`Replace with ${kg(80)}`);
+		// A tap picks too, and goes back: a weekday that has none is not replaced.
+		await sheet.getByTestId('weight-day').click();
+		await days.getByRole('radio', { name: new RegExp(`^${weekdayDate(addDays(T, -3))}`) }).click();
+		await expect(sheet.getByTestId('weight-day')).toHaveText(longDay(addDays(T, -3)));
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		// Nothing was saved by picking.
+		expect(await entryCount()).toBe(21);
+	});
+
+	test('the × closes the sheet, where the day line stands near it', async ({ page }) => {
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await expect(sheet).toBeVisible();
+		// The × is 36 px in a 44 px target; the foot of it is where the day line was laid over it.
+		await sheet.getByRole('button', { name: 'Close' }).click({ position: { x: 18, y: 34 } });
+		await expect(sheet).toBeHidden();
+		await expect(page.getByRole('dialog', { name: 'Which day?' })).toHaveCount(0);
+	});
+
+	test('the sheet does not come back by itself after Back and Forward', async ({ page }) => {
+		await gotoHydrated(page, '/progress');
+		await page.getByRole('link', { name: /^Body weight, / }).click();
+		await expect(page).toHaveURL(VIEW);
+		await page.getByTestId('weight-log').click();
+		await expect(logDialog(page)).toBeVisible();
+		await page.goBack();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'overview');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.goForward();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
+		await expect(page.getByTestId('weight-log')).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
+
+	test('an earlier day takes a date, and Save logs it there', async ({ page }) => {
+		const far = addDays(T, -30);
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await sheet.getByTestId('weight-day').click();
+		await page
+			.getByRole('dialog', { name: 'Which day?' })
+			.getByTestId('weight-earlier-day')
+			.click();
+		// The one dialog is named for the step it is on: this one is An earlier day.
+		const earlier = page.getByRole('dialog', { name: 'An earlier day' });
+		await expect(earlier).toBeVisible();
+		const field = earlier.getByLabel('Day', { exact: true });
+		await expect(field).toBeFocused();
+		await expect(field).toHaveAttribute('max', T);
+		const use = earlier.getByTestId('weight-date-use');
+		await expect(use).toHaveText('Use this day');
+		// A day that has not come is refused where it was typed, and the refusal goes with the typing.
+		await field.fill(addDays(T, 1));
+		await use.click();
+		await expect(earlier.getByText('That day hasn’t come yet')).toBeVisible();
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(earlier).toBeVisible();
+		await field.fill(far);
+		await expect(earlier.getByText('That day hasn’t come yet')).toHaveCount(0);
+		await expect(use).toHaveText(`Use ${longDay(far)}`);
+		await auditBothThemes(page, 'An earlier day');
+		await use.click();
+		await expect(sheet.getByTestId('weight-day-error')).toHaveCount(0);
+		await expect(sheet.getByTestId('weight-day')).toHaveText(longDay(far));
+		await expect(sheet.getByTestId('weight-day')).toBeFocused();
+		// Older than every weigh-in: the stepper starts from the newest, today's.
+		await expect(sheet.getByTestId('weight-hint')).toHaveText(`Starts from today’s ${kg(80)}`);
+		await expect(sheet.getByTestId('weight-save')).toHaveText(`Save ${kg(80)}`);
+		await sheet.getByTestId('weight-save').click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, `Logged ${kg(80)} for ${shortDay(far, T)}`)).toBeVisible();
+		expect(await entryOn(far)).toEqual([{ value: 80, source: 'log' }]);
+		expect(await entryCount()).toBe(22);
+	});
+
+	test('offline, Save says it can’t reach the server and the sheet stays', async ({
+		page,
+		context,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await sheet.getByRole('button', { name: 'Increase Body weight' }).click();
+		await context.setOffline(true);
+		await sheet.getByTestId('weight-save').click();
+		await expect(sheet.getByTestId('weight-error')).toHaveText(
+			'Can’t reach the server. Check your connection.'
+		);
+		await expect(sheet.getByTestId('weight-error')).toHaveAttribute('role', 'alert');
+		await expect(sheet).toBeVisible();
+		// Nothing is lost: the weight and the day are as they were, and Save is there to press again.
+		await expect(sheet.getByTestId('weight-save')).toBeEnabled();
+		await auditBothThemes(page, 'Log, offline');
+		await context.setOffline(false);
+		await sheet.getByTestId('weight-save').click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, /Replaced with 80\.1\skg for today/)).toBeVisible();
+		expect(await entryOn(T)).toEqual([{ value: 80.1, source: 'log' }]);
+	});
+
+	test.describe('the sheet’s code', () => {
+		// page.route does not see requests from a page the service worker controls on WebKit.
+		test.use({ serviceWorkers: 'block' });
+
+		test('the sheet’s code failing to load says so above the button, and Try again opens it', async ({
+			page
+		}) => {
+			// Only the log sheet's chunk carries its words.
+			let failing = true;
+			await page.route(IMMUTABLE_JS, async (route: Route) => {
+				const response = await route.fetch().catch(() => null);
+				if (!response) return route.abort('internetdisconnected');
+				const body = await response.text();
+				if (failing && body.includes('Which day?')) return route.abort('internetdisconnected');
+				return route.fulfill({ response, body });
+			});
+			await gotoHydrated(page, VIEW);
+			await page.getByTestId('weight-log').click();
+			const failed = page.getByTestId('weight-sheet-failed');
+			await expect(failed).toBeVisible();
+			await expect(failed).toContainText('Couldn’t open the log');
+			await expect(failed).toHaveAttribute('role', 'alert');
+			await expect(logDialog(page)).toHaveCount(0);
+			// Above the button, which is still there to press.
+			expect((await boxOf(failed)).y).toBeLessThan((await boxOf(page.getByTestId('weight-log'))).y);
+			const retry = failed.getByRole('button', { name: 'Try again' });
+			expect(
+				(await boxOf(retry)).height,
+				'Try again is at least 44 px tall'
+			).toBeGreaterThanOrEqual(44);
+			failing = false;
+			await retry.click();
+			// In place where the browser fetches a failed module again; Chromium keeps the failure, so
+			// Progress reloads asking for the sheet (?tool=weight), which opens once its code arrives.
+			await expect(logDialog(page)).toBeVisible({ timeout: 15_000 });
+			await expect(failed).toHaveCount(0);
+		});
+	});
 });
 
 test.describe('nothing logged (B)', () => {
@@ -297,19 +559,45 @@ test.describe('nothing logged (B)', () => {
 		);
 		for (const id of ['progress-chart', 'weigh-in', 'how-worked-out'])
 			await expect(page.getByTestId(id), id).toHaveCount(0);
-		// At the foot of the phone's window, as Paper draws it: well below the top line, and the lead's
-		// end no more than a foot's padding (40 above, 40 below) from the screen's own end.
+		// At the foot of the phone's window, as Paper draws it: well below the top line, the button 40
+		// under the lead, and the screen's own end no more than a foot's padding (40) under the button.
 		const sentence = await boxOf(page.getByTestId('progress-statement'));
 		expect(sentence.y, 'the sentence is well down the window').toBeGreaterThan(200);
-		const [screen, lead] = [
+		const [screen, lead, log] = [
 			await boxOf(page.getByTestId('progress-view')),
-			await boxOf(page.getByTestId('weight-intro'))
+			await boxOf(page.getByTestId('weight-intro')),
+			await boxOf(page.getByTestId('weight-log'))
 		];
-		expect(screen.y + screen.height - (lead.y + lead.height)).toBeLessThan(100);
+		expect(
+			Math.abs(log.y - (lead.y + lead.height) - 40),
+			'the button is 40 under the lead'
+		).toBeLessThanOrEqual(1);
+		expect(
+			screen.y + screen.height - (log.y + log.height),
+			'the button ends a foot’s padding above the screen’s end'
+		).toBeLessThan(50);
 		await auditBothThemes(page, 'Body weight, nothing logged');
 		// The home has no Body weight row to open it.
 		await gotoHydrated(page, '/progress');
 		await expect(page.getByTestId('row-weight')).toHaveCount(0);
+	});
+
+	test('the first weigh-in starts the stepper at 70.0 kg', async ({ page }) => {
+		await gotoHydrated(page, VIEW);
+		const log = page.getByTestId('weight-log');
+		await expect(log).toHaveText(/^\s*Log your first weight\s*$/);
+		await log.click();
+		const sheet = logDialog(page);
+		await expect(sheet.getByRole('spinbutton', { name: 'Body weight' })).toHaveValue('70.0');
+		await expect(sheet.getByTestId('weight-hint')).toHaveCount(0);
+		await expect(sheet.getByTestId('weight-save')).toHaveText(`Save ${kg(70)}`);
+		await auditBothThemes(page, 'Log, the first weigh-in');
+		await sheet.getByTestId('weight-save').click();
+		await expect(sheet).toBeHidden();
+		await expect(page.getByTestId('progress-statement')).toContainText(
+			'Seven more days and I can show you a trend'
+		);
+		await expect(page.getByTestId('weight-log')).toHaveText(/^\s*Log today’s weight\s*$/);
 	});
 });
 
@@ -472,6 +760,49 @@ test.describe('in a desktop window', () => {
 			expect(expected).toBeGreaterThan(0);
 			await expect(body.locator('tbody tr')).toHaveCount(expected);
 		});
+	});
+
+	test('at a desk the log sheet is a 480 px dialog in the middle of the window', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		await chartDrawn(page);
+		const log = page.getByTestId('weight-log');
+		const LOG: Part = { at: '[data-testid="weight-log"]', by: 'box' };
+		// Log is 260 wide at the content's left edge, 40 under How's summary.
+		const [button, sentence] = [
+			await boxOf(log),
+			await boxOf(page.getByTestId('progress-statement'))
+		];
+		expect(button.width, 'Log is 260 wide').toBeCloseTo(260, 0);
+		expect(
+			Math.abs(button.x - sentence.x),
+			'Log is at the content’s left edge'
+		).toBeLessThanOrEqual(1);
+		await expectGaps(page.getByTestId('progress-view'), [['How to Log', HOW, LOG, 40]]);
+
+		await log.click();
+		const dialog = logDialog(page);
+		await expect(dialog).toBeVisible();
+		const sheet = page.getByTestId('weight-sheet').locator(':scope > .sheet');
+		// The sheet has finished coming in before it is measured.
+		await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
+		const box = await boxOf(sheet);
+		// The window less the scrollbar's gutter, which headless Chromium reserves without drawing.
+		const window = { width: await layoutWidth(page), height: page.viewportSize()!.height };
+		expect(Math.abs(box.width - 480), 'the dialog is 480 wide').toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.x + box.width / 2 - window.width / 2),
+			'centred across the window'
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.y + box.height / 2 - window.height / 2),
+			'centred down the window'
+		).toBeLessThanOrEqual(1);
+		await expect(sheet.locator('.handle')).toBeHidden();
+		await auditBothThemes(page, 'Log, at a desk');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
 	});
 
 	test('with training and no weigh-in, the sentence stays at the top of the column: W5 stands at the foot on a phone only', async ({
