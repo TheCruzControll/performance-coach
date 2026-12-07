@@ -80,7 +80,8 @@ describe('a class, live', () => {
 			/<section class="live" aria-labelledby="session-label" data-testid="session-entry">/
 		);
 		expect(html).toMatch(/<h2 id="session-label"[^>]*data-testid="session-label">Muay Thai class</);
-		expect(head).toContain('<title>Muay Thai class · Session · Performance Coach</title>');
+		// The tab's title is set (and put back) from the browser, never a <title> in the head.
+		expect(head).not.toContain('<title>');
 	});
 
 	it('shows the class clock as the time alone, its name carrying the time', () => {
@@ -100,15 +101,14 @@ describe('a class, live', () => {
 		);
 	});
 
-	it('has one Finish and one Something hurts, and Finish waits for the store', () => {
+	it('has one Finish and one Something hurts, neither waiting for the store (Finish writes nothing)', () => {
 		expect(html).toMatch(
-			/<button type="button" class="done" aria-disabled="true" data-testid="class-finish">Finish<\/button>/
+			/<button type="button" class="done" data-testid="class-finish">Finish<\/button>/
 		);
 		expect(html).toMatch(
 			/<button type="button" class="link" aria-haspopup="dialog"[^>]*data-testid="session-hurts">Something hurts<\/button>/
 		);
-		const open = draw(viewOf(PLANNED), {}).html;
-		expect(open).not.toContain('aria-disabled');
+		expect(html).not.toContain('aria-disabled');
 	});
 
 	it('draws none of How was it?, the plan’s old line or the old status', () => {
@@ -127,6 +127,6 @@ describe('a class, live', () => {
 		expect(own.html).toMatch(
 			/data-testid="session-hint">The clock is all there is to do\. Finish when you’re out\.</
 		);
-		expect(own.head).toContain('<title>Pad work · Session · Performance Coach</title>');
+		expect(own.head).not.toContain('<title>');
 	});
 });

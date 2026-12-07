@@ -217,11 +217,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `season-story`, `workout-start.serial`, `perf-workout`), and CI is their first run. `/design`
   shows the class clock (`Stopwatch` xl) and no screen of the class. Closed by: CI's green run on
   the pull request.
-- **A class's clock cannot be paused from the app (v2/13f).** The live screen reads 'Paused. The ×
-  menu resumes it.' when its stopwatch is paused, but the class's × menu has Swap and Ask the coach
-  only, and the clock's sheet is drawn for strength and runs alone, so only a pause from before
-  13f, or another device's, shows it. Closed by: a Pause row in the class's × menu, or dropping
-  the state.
+- **Two checks of the class's spec have no test (v2/13f).** Spec 19.2.4 item 5 says a refused
+  other.log "now arrives with the finish": a Save whose other.log the server refuses, with the
+  finish held back in the same batch, Finished saying it needs attention, and Fix reached from
+  there. `workout-other.serial`'s refused-other.log test injects the bad other.log while the class
+  is live, because the screen cannot make one (a planned class offers only its plan's metrics), so
+  no e2e makes Save itself send a refused one. Save while offline (the finish
+  stays, Finished holds until sync) has no e2e either. And `perf-workout`'s class walk (Finish,
+  the stepper, the effort, Save: 5 taps) runs in the perf workflow, not in any pull-request job,
+  so the class's INP at 4x CPU is unmeasured until that workflow runs on the head. Closed by: an
+  e2e that rewrites Save's request, an offline Save case, and a perf run.
+- **`v2/13f` took bytes instead of giving them (+4.0 KB).** Spec 16.2 expected about -10 KB;
+  measured, the precache is 290 files and 1,085.8 KB against main's 294 and 1,081.8 KB, because
+  the three prerendered workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and
+  the Shell are one chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s
+  xl rules (0.5 KB) three times (`docs/performance.md`). It leaves 14.2 KB of the 1,100 KB limit.
+  Closes when a later row gives bytes back, or `TopLine` loads its `IconButton` after the first
+  paint.
 - **Code the header left behind (v2/13f).** `WorkoutMenu`'s More trigger with its Finish, Settings
   and Discard buttons, `SyncStatus`'s pill variant, `hasLoggedSet` and `ownSessionLine` have no
   caller on a page now. Closed by: deleting them with their tests.

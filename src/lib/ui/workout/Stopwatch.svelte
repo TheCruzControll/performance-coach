@@ -181,6 +181,8 @@
 		padding: 0;
 		border: 0;
 		background: none;
+		/* Display only: its tall numerals never take a tap from a control beside them. */
+		pointer-events: none;
 	}
 
 	.stopwatch[data-variant='xl'] .time {

@@ -130,7 +130,6 @@
 	}
 
 	function finish(event: MouseEvent) {
-		if (!active.store) return;
 		focusTapped(event);
 		toAfter();
 	}
@@ -215,6 +214,18 @@
 		step === 'live' ? liveTitle : `${AFTER_WORDS.title} · Session · Performance Coach`
 	);
 
+	// The page's title is the screen's while it shows. Not a <title> element: Svelte never puts a
+	// page's title back, so leaving for the empty page or Finished would keep this one in the tab.
+	$effect(() => {
+		const before = document.title;
+		const mine = title;
+		document.title = mine;
+		return () => {
+			// Whatever took the screen's place may have set its own title already.
+			if (document.title === mine) document.title = before;
+		};
+	});
+
 	// Something hurts: the pain sheet, then How was it?.
 	let Pain = $state.raw<typeof PainSheet | null>(null);
 	let sessionPain = $state.raw<typeof SessionActions.sessionPain | null>(null);
@@ -234,7 +245,9 @@
 	}
 	function report(_choice: PainChoice, details: PainDetails) {
 		if (!sessionPain) return;
-		active.store?.dispatch(sessionPain(view, details, new Date().toISOString()));
+		// Through the write queue: a report made before the store opens is written as it opens.
+		const action = sessionPain(view, details, new Date().toISOString());
+		active.write((store) => store.dispatch(action));
 		toAfter();
 	}
 
@@ -306,10 +319,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{title}</title>
-</svelte:head>
-
 <div class="main">
 	<!-- A fresh step's window (settle.ts): no pointer reaches it; a key or a focus move still does. -->
 	<div class="screens" class:settling={settling === 'pointer'}>
@@ -327,12 +336,8 @@
 					</div>
 				</div>
 				<div class="action">
-					<button
-						type="button"
-						class="done"
-						aria-disabled={active.store ? undefined : 'true'}
-						onclick={finish}
-						data-testid="class-finish">Finish</button
+					<button type="button" class="done" onclick={finish} data-testid="class-finish"
+						>Finish</button
 					>
 					<button
 						type="button"
@@ -563,10 +568,6 @@
 		transition:
 			background-color var(--duration-fast) var(--ease-standard),
 			transform var(--duration-fast) var(--ease-out);
-	}
-
-	.done[aria-disabled='true'] {
-		cursor: not-allowed;
 	}
 
 	@media (hover: hover) and (pointer: fine) {

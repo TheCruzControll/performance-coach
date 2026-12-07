@@ -515,6 +515,48 @@ test.describe('logging an other session', () => {
 		await expect(page.getByTestId('session-kind')).toContainText('Technical');
 	});
 
+	test('the × menu pauses the class clock, the hint says where it resumes, and Resume starts it again', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		const clock = page.getByTestId('stopwatch');
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d$/);
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+
+		// Pause: the clock stops and the hint says the × menu resumes it.
+		const menu = await openMenu(page);
+		await expect(menu.getByTestId('menu-pause')).toHaveText('Pause the clock');
+		await menu.getByTestId('menu-pause').click();
+		await expect(menu).toBeHidden();
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d, paused$/);
+		await expect(page.getByTestId('session-hint')).toHaveText('Paused. The × menu resumes it.');
+		const stopped = await clock.getAttribute('aria-label');
+		await page.waitForTimeout(1500);
+		expect(await clock.getAttribute('aria-label'), 'a paused clock stands still').toBe(stopped);
+
+		// The promise is kept: the menu has Resume, and the hint is the plan's again.
+		const again = await openMenu(page);
+		await expect(again.getByTestId('menu-pause')).toHaveText('Resume the clock');
+		await again.getByTestId('menu-pause').click();
+		await expect(again).toBeHidden();
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d$/);
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+	});
+
+	test('discarding the class from the × menu leaves the page’s own title in the tab', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		await expect(page).toHaveTitle('Muay Thai class · Session · Performance Coach');
+		const menu = await openMenu(page);
+		await menu.getByTestId('menu-discard').click();
+		await page.getByTestId('confirm-discard').click();
+		await expect(page.getByTestId('workout-empty')).toBeVisible();
+		await expect(page).toHaveTitle('Session · Performance Coach');
+	});
+
 	test('a refused other.log on a planned class: Fix opens the fields with the error at that metric, and the corrected change lands once', async ({
 		page,
 		request
@@ -593,18 +635,31 @@ test.describe('on a desktop window', () => {
 		// The sync word is no button once everything is saved, so the Tab order below is the screen's.
 		await synced(page);
 
-		// The column: 390 px, centred across the layout and down the room under the top line (Paper 13),
-		// Finish at y 522 to 594.
+		// The column: 390 px, centred across the layout and down the room under the top line (Paper 13;
+		// the scrollbar's gutter is not the window's, so the layout's width is measured). Finish is the
+		// first thing of its foot: 72 px, then 20 + the 22 px link + 40 to the column's foot (Paper's
+		// 594 to 676), so where it sits follows from the column's measured height H, centred in the
+		// room (spec 12.1: top 84 + (776 - H) / 2; Finish 522 to 594 when the hint wraps to two lines).
 		await expectFocusColumn(page, entry(page));
 		const live = await boxOf(entry(page));
-		expect(Math.abs(live.x - 525), `the column starts ${live.x}px in, not 525`).toBeLessThanOrEqual(
-			1
-		);
-		expect(Math.abs(live.x + live.width - 915), 'and ends at 915').toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(live.x - ((await layoutWidth(page)) - 390) / 2),
+			`the column starts ${live.x}px in, not at the centre less half its width`
+		).toBeLessThanOrEqual(1);
+		expect(Math.abs(live.width - 390), 'the column is 390 px wide').toBeLessThanOrEqual(1);
+		const topLine = await boxOf(page.getByTestId('workout-header'));
+		const room = page.viewportSize()!.height - 40 - (topLine.y + topLine.height);
 		const finish = await boxOf(page.getByTestId('class-finish'));
-		expect(Math.abs(finish.y - 522), `Finish is ${finish.y}px down, not 522`).toBeLessThanOrEqual(
-			1
-		);
+		const top = topLine.y + topLine.height + (room - live.height) / 2;
+		expect(
+			Math.abs(live.y - top),
+			`the column starts ${live.y}px down, not ${top}`
+		).toBeLessThanOrEqual(1);
+		const footer = live.y + live.height - (finish.y + finish.height);
+		expect(
+			Math.abs(footer - 82),
+			`Finish ends ${footer}px above the column's foot, not 82`
+		).toBeLessThanOrEqual(1);
 		expect(Math.abs(finish.height - 72), 'Finish is 72 px tall').toBeLessThanOrEqual(1);
 		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
 			await page.setViewportSize({ width, height: 900 });
