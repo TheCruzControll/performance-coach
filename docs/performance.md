@@ -1640,17 +1640,18 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 
 ## The sync sheet is one sheet (v2/12c)
 
-CI's `pnpm budgets` on the pull request's first head, against main's run 47714092949:
+CI's `pnpm budgets` on the pull request's second head (run 47718428076), against main's run 47714092949. CI measures the final head again, so these are the figures of that head, not of the
+merge:
 
 | Number                  |            Main |            Head |          Limit |
 | ----------------------- | --------------: | --------------: | -------------: |
-| Precache files          |             291 |             291 |            300 |
-| Precache decoded        |      1,048.7 KB |      1,053.0 KB |       1,100 KB |
-| `SyncIssuesSheet` chunk |         11.4 KB |         15.8 KB |              - |
+| Precache files          |             291 |             292 |            300 |
+| Precache decoded        |      1,048.7 KB |      1,053.6 KB |       1,100 KB |
+| `SyncIssuesSheet` chunk |         11.4 KB |         16.3 KB |              - |
 | `/workout` JS and CSS   | 58.3 and 8.8 KB | 58.3 and 8.8 KB | 62 and 14.5 KB |
 
 - **Over its share.** The spec's 10.2 gave this row +1.5 KB of the +3 KB for `v2/12a` to `12d`;
-  it is **+4.3 KB**. No route's initial JS moved: `outbox-rules.ts` left the store chunk (22.4 to
+  it is **+1 file and +4.9 KB**, which leaves 46.4 KB of the 1,100 KB. No route's initial JS moved: `outbox-rules.ts` left the store chunk (22.4 to
   19.4 KB) because `/design`'s fixture imports its functions, and the sheet's chunk took in the
   sheet's words and `changeRow`. The excess comes out of `v2/12d`'s 0.5 KB and the shared headroom.
   No cheap give-back was found: every export the sheet's words and `describe.ts` have is used, and

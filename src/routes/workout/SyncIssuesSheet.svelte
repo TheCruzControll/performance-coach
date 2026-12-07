@@ -233,31 +233,41 @@
 	/**
 	 * Runs an answer and reads the outbox again, then puts focus on what is left. The sheet stays
 	 * busy until then (its rows inert, the question still drawn), so nothing taps a row of a change
-	 * that is going away. False when it could not run: the sheet has gone, or another answer is
-	 * still on its way.
+	 * that is going away. `run` returns false when it did nothing (a fix the schemas refused), and
+	 * the outbox is then not read again. It says why it did not run: the sheet has gone, another
+	 * answer is still on its way (a second press of the same one: nothing to say), or the store
+	 * refused it (the page shows why; the toast is the caller's, as a Save's).
 	 */
-	async function act(run: () => Promise<void>): Promise<boolean> {
-		if (gone || working) return false;
+	async function act(
+		run: () => Promise<void | false>
+	): Promise<'done' | 'busy' | 'gone' | 'failed'> {
+		if (gone) return 'gone';
+		if (working) return 'busy';
+		// Inert rows drop the focus of the one just pressed to the body: it moves to the sheet first,
+		// the element refocus() falls back to, so it stays inside the modal.
+		if (list?.contains(document.activeElement)) {
+			list.closest<HTMLElement>('.sheet')?.focus({ preventScroll: true });
+		}
 		working = true;
 		try {
-			await run();
-			await read();
+			if ((await run()) !== false) await read();
 		} catch (error) {
 			// Discard refused: it would bring a workout back into progress beside the one in progress.
 			// The sheet closes first: under its modal the toast is dimmed and never announced.
 			if (error instanceof ActiveWorkoutError) {
 				open = false;
 				toast.show('Finish or end the workout in progress first.', { tone: 'danger' });
-				return true;
+				return 'done';
 			}
 			// Otherwise the store closed: the page shows why.
+			return 'failed';
 		} finally {
 			if (!gone) drawn();
 			confirming = null;
 			working = false;
 		}
 		if (open && !gone) await refocus();
-		return true;
+		return 'done';
 	}
 
 	/** Discard it: asked once, in place, with the safe choice focused. */
@@ -280,8 +290,9 @@
 	/** Closed: nothing is being asked, and focus is not left on nothing. */
 	function closed() {
 		confirming = null;
+		// Focus still on the closed dialog's own sheet is nowhere (the page cannot reach it).
 		const at = document.activeElement;
-		if (at && at !== document.body) return;
+		if (at && at !== document.body && !at.closest('dialog:not([open])')) return;
 		// The word is a button still: the sheet's own return puts the focus back on it.
 		if (document.querySelector('button[data-testid="sync-pill"]')) return;
 		document.querySelector<HTMLElement>('main#main')?.focus({ preventScroll: true });
@@ -351,32 +362,45 @@
 
 	/**
 	 * A corrected change, checked here first (the schemas load now, never before), re-queued; then
-	 * `then`, a change it brings (a segment's new totals), queued after every older one.
+	 * `then`, a change it brings (a segment's new totals), queued after every older one. The sheet
+	 * is busy from the press, so a second press of the same Save waits for the first and says
+	 * nothing: it is told only when this one did not happen.
 	 */
 	async function requeue(seq: number, next: Mutation, then?: Mutation) {
-		try {
-			const [{ validate }, { envelopeSchema }] = await Promise.all([
-				import('#lib/domain/validation.ts'),
-				import('#lib/domain/workout/schemas.ts')
-			]);
-			const checked = validate(envelopeSchema, next);
-			if (!checked.ok) {
-				const why = problemSentence({ reason: 'refused', errors: checked.errors, message: '' }, 0);
-				notes = { ...notes, [seq]: why };
-				return;
+		let lost = false;
+		const answer = await act(async () => {
+			try {
+				const [{ validate }, { envelopeSchema }] = await Promise.all([
+					import('#lib/domain/validation.ts'),
+					import('#lib/domain/workout/schemas.ts')
+				]);
+				const checked = validate(envelopeSchema, next);
+				if (!checked.ok) {
+					const why = problemSentence(
+						{ reason: 'refused', errors: checked.errors, message: '' },
+						0
+					);
+					notes = { ...notes, [seq]: why };
+					return false;
+				}
+			} catch {
+				// The schemas' chunk is gone after a deploy: the server checks it anyway.
 			}
-		} catch {
-			// The schemas' chunk is gone after a deploy: the server checks it anyway.
-		}
-		// A Save the owner pressed goes through even once the sheet is closed; it is dropped, aloud,
-		// only when the sheet is gone or another answer is still running.
-		if (gone) return void toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
-		notes = { ...notes, [seq]: undefined };
-		const ran = await act(async () => {
+			// A Save the owner pressed goes through even once the sheet is closed; it is dropped, aloud,
+			// only when the sheet is gone.
+			if (gone) {
+				lost = true;
+				return false;
+			}
+			notes = { ...notes, [seq]: undefined };
 			await store.fix(seq, next);
 			if (then) await store.dispatch(then).saved;
 		});
-		if (!ran) toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
+		if (answer === 'busy') return;
+		if (answer === 'failed') open = false;
+		if (lost || answer === 'gone' || answer === 'failed') {
+			toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
+		}
 	}
 
 	const exerciseOf = (id: string) => view?.exercises[id];

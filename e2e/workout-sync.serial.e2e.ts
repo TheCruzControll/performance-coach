@@ -456,11 +456,13 @@ test.describe('the workout sync status', () => {
 		await load.click();
 		await load.fill('100');
 		await load.press('Enter');
-		await editor.getByTestId('save-set').click();
+		// A double press on Save is one Save: the second waits for the first and says nothing.
+		await editor.getByTestId('save-set').dblclick();
 
 		await synced(page);
 		await expect(pill(page)).toHaveText('Saved');
 		expect(await rowsOf([bad.id])).toEqual([{ id: bad.id, weight: 100 }]);
+		await expect(page.getByText('That fix wasn’t saved.')).toHaveCount(0);
 	});
 
 	test('a refused set stays in the top line while All exercises shows, which covers the set (v2/11d)', async ({

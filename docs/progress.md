@@ -646,12 +646,18 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   (`scripts/lib/precache-scope.ts` walks the workout pages' lazy imports and the sheet is not in
   `CACHED_ON_FIRST_USE`), and the e2e blocks the service worker, so it was the test that could not
   fetch it, not the product.
-  Precache, measured by CI's budgets on the first head (main's run 47714092949): **291 files and
-  1,053.0 KB decoded, +0 files and +4.3 KB over main's 1,048.7 KB**, about three times this row's
-  1.5 KB in the spec's 10.2 (its chunk is 15.8 KB, from 11.4 KB). Routes are unchanged
-  (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
-  `v2/12d`'s 0.5 KB and the shared headroom, which leaves 47.0 KB under the 1,100 KB limit for the
-  rest of the redesign. The unit run, the e2e run and the budgets are CI's to prove.
+  The second round: after the last discard focus lands on the page's main (focus left on the
+  closed dialog's own sheet counts as nowhere); a Save pressed twice, or a held end's Try again,
+  keeps the sheet busy from the first press and says nothing for the second, and the toast
+  that a Save was not kept shows only when it was not (the sheet gone, or the store refused it);
+  the pressed row's focus moves to the sheet before the rows go inert.
+  Precache, measured by CI's budgets on the second head (run 47718428076; main's run 47714092949):
+  **292 files and 1,053.6 KB decoded, +1 file and +4.9 KB over main's 291 and 1,048.7 KB**, about
+  three times this row's 1.5 KB in the spec's 10.2 (its chunk is 16.3 KB, from 11.4 KB). Routes are
+  unchanged (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
+  `v2/12d`'s 0.5 KB and the shared headroom, which leaves 46.4 KB under the 1,100 KB limit for the
+  rest of the redesign. CI measures the final head again; the unit run, the e2e run and the budgets
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
