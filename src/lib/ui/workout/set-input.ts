@@ -56,3 +56,34 @@ export function missingToLog(fields: SetFields, set: LoggedSet): 'load' | 'amoun
 		missingInput(fields, set) ?? (fields.amount === 'reps' && set.reps === null ? 'amount' : null)
 	);
 }
+
+/** The set values the set editor has a control for: a refusal can name one, and it can be fixed. */
+const FIXABLE = [
+	'weight',
+	'assistance',
+	'reps',
+	'seconds',
+	'metres',
+	'missedReps',
+	'rpe',
+	'isWarmup'
+] as const;
+
+/**
+ * The fields a refusal names that the set editor can fix: the last segment of each path
+ * ('payload.rpe' is 'rpe') that has a control. Fixing a set shows the load and the amount, and
+ * these. When none is left (a refusal that names no path, or only ones with no control, such as
+ * the unit), nothing says which field is wrong, so the editor shows every field, never fewer than
+ * it needs.
+ */
+export function fixableFields(paths: readonly string[]): string[] {
+	const named = paths.map((path) => path.split('.').at(-1) ?? '');
+	return FIXABLE.filter((field) => named.includes(field));
+}
+
+/**
+ * Whether fixing a set shows an optional field (missed reps, RPE, warm-up): when the refusal names
+ * it, or names no field the editor can fix (`fixFields`, from fixableFields, is empty).
+ */
+export const fixShows = (fixFields: readonly string[], field: string): boolean =>
+	fixFields.length === 0 || fixFields.includes(field);

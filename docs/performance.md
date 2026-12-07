@@ -1786,6 +1786,12 @@ merge:
   sheet's words and `changeRow`. The excess comes out of `v2/12d`'s 0.5 KB and the shared headroom.
   No cheap give-back was found: every export the sheet's words and `describe.ts` have is used, and
   a saving there could not be measured without the budgets' build.
+- **`v2/12d` is over its share too.** CI measured its first head at 292 files and **1,054.8 KB**
+  decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, against this row's 0.5 KB.
+  Its fix round adds three small pure helpers (`fixableFields` and `fixShows` in `set-input.ts`,
+  `saveToast` in the sheet's words). No cheap give-back was found: each rule it added is used by an
+  editor, and a saving could not be measured without the budgets' build. The overrun is in
+  `docs/known-issues.md`. `precacheKb` and `precacheFiles` are not touched.
 - **The sheet is precached.** `scripts/lib/precache-scope.ts` walks the workout pages' lazy
   imports, and the sheet's key is not in `CACHED_ON_FIRST_USE`, so an owner offline opens it from
   the worker's cache. `precacheKb` and `precacheFiles` are not touched.

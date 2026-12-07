@@ -409,6 +409,7 @@ test.describe('a name the owner retired', () => {
 
 		await expect(form(page)).toBeVisible();
 		await expect(form(page).getByTestId('custom-exercise-problem')).toBeVisible();
+		await expect(form(page).getByTestId('custom-exercise-problem')).toContainText('Not sent. ');
 		await expect(form(page).getByTestId('custom-name')).toHaveValue('Sandbag carry');
 		await captureScreen(page, testInfo, 'workout-custom-exercise-fix');
 		await form(page).getByTestId('custom-name').fill('Sandbag bear-hug carry');

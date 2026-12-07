@@ -50,6 +50,18 @@ export type SessionErrors = Partial<Record<string, string>>;
 
 export const metricField = (key: string) => `metric:${key}`;
 
+/**
+ * Whether the session's fields show an error (SessionFields draws each one at its field, as an
+ * alert): when none does, the fix's red line is the only place a refusal is said, and speaks itself.
+ */
+export const fieldsShowError = (errors: SessionErrors): boolean =>
+	Object.entries(errors).some(
+		([field, message]) =>
+			!!message &&
+			(['kind', 'durationMinutes', 'rpe', 'metrics', 'notes'].includes(field) ||
+				field.startsWith('metric:'))
+	);
+
 /** The session's minutes by the stopwatch (from the start when it never ran), within M3's range. */
 export function stopwatchMinutes(view: WorkoutView, now: number): number {
 	const { stopwatch } = view.device;

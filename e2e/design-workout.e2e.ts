@@ -549,6 +549,27 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('fixing a set opens over the sync sheet: one red line, the load and the amount, Save and send (v2/12d)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const editor = await openSheet(panel, 'open-sync-fix');
+		await expect(editor).toHaveAccessibleName('Fix set 2');
+		await expect(editor.getByTestId('fix-reason')).toHaveText('Not sent. Weight: Up to 1000 kg.');
+		await expect(editor.getByTestId('edit-load')).toHaveCount(1);
+		await expect(editor.getByTestId('edit-amount')).toHaveCount(1);
+		await expect(editor.getByTestId('rpe-chips')).toHaveCount(0);
+		await expect(editor.getByTestId('save-set')).toHaveText('Save and send');
+		await expectHitAreas(editor.getByRole('button'));
+		await captureScreen(page, test.info(), 'design-workout-sync-fix');
+		await page.keyboard.press('Escape');
+		await expect(editor).toBeHidden();
+		// The sync sheet is still there, on the same refused set.
+		await expect(page.getByTestId('sync-sheet')).toHaveAccessibleName('A change didn’t save');
+		expect(errors).toEqual([]);
+	});
+
 	test('All exercises is a screen: the session’s rows, the current one marked, and a tap makes one current (v2/11d)', async ({
 		page
 	}) => {

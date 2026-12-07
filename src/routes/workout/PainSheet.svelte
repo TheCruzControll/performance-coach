@@ -155,7 +155,7 @@
 >
 	<div class="body">
 		{#if problem}
-			<p class="error" role="alert" data-testid="pain-error">Not synced · {problem}</p>
+			<p class="error" role="alert" data-testid="pain-error">Not sent. {problem}</p>
 		{:else}
 			<p class="intro">{PAIN_COPY.intro}</p>
 		{/if}
