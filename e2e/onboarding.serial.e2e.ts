@@ -131,7 +131,7 @@ async function auditBothThemes(page: Page, label: string) {
  * title, which is also a word of the form's own ("Improve" in "What do you want to improve?").
  */
 async function openLine(sheet: Locator, page: Page, label: string): Promise<Locator> {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	return line;

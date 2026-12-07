@@ -209,11 +209,15 @@ export function trackConsoleErrors(
 }
 
 /**
- * Waits for every finite animation and transition in `locator` and below it to end, so a box
- * measured after it is the box laid out and not one still sliding. A sheet rises through a
- * translate, and a box drawn mid-way comes back from that float mapping a hair off (59.99997
- * for a 60 px row, 43.99997 for a 44 px target), which fails an exact minimum. Infinite
- * animations (a skeleton's shimmer) never end and are left out. It waits two frames first, so a
+ * Waits for the animations and transitions that are running on `locator`, below it or above it,
+ * to end, so a box measured after it is the box laid out and not one still sliding. A sheet rises
+ * through a translate, and a box drawn mid-way comes back from that float mapping a hair off
+ * (59.99997 for a 60 px row), which fails an exact minimum. The rise is on the sheet, an ancestor
+ * of a row inside it, so animations on ancestors count as well as the ones below.
+ *
+ * Left out: infinite animations (a skeleton's shimmer) and paused ones (a rest ring's
+ * `animation-play-state`), which never end. The wait is capped at 2 s, so an animation that
+ * will not end costs 2 s and not the test's whole timeout. It waits two frames first, so a
  * transition that starts on the next style flush (the sheet gains its class a frame after it
  * opens) is already running when the animations are read.
  */
@@ -222,12 +226,16 @@ export async function animationsEnd(locator: Locator) {
 		await new Promise<void>((resolve) =>
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 		);
-		await Promise.all(
-			el
-				.getAnimations({ subtree: true })
-				.filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-				.map((a) => a.finished.catch(() => undefined))
-		);
+		const running = document.getAnimations().filter((a) => {
+			const target = (a.effect as KeyframeEffect | null)?.target;
+			if (!target || !(el.contains(target) || target.contains(el))) return false;
+			if (a.effect?.getComputedTiming().iterations === Infinity) return false;
+			return a.playState === 'running' || a.pending;
+		});
+		await Promise.race([
+			Promise.all(running.map((a) => a.finished.catch(() => undefined))),
+			new Promise((resolve) => setTimeout(resolve, 2_000))
+		]);
 	});
 }
 

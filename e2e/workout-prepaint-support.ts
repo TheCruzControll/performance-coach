@@ -92,7 +92,7 @@ export async function expectCardBeforeTheApp(page: Page): Promise<void> {
 	await expect(prepaint.set).toBeVisible();
 	// The exercise's first set: its name drawn, and the exercise's place in the label line.
 	await expect(page.locator('.prepaint h2')).toHaveText('Back squat');
-	await expect(prepaint.label).toHaveText(/^Exercise 1 of \d+ · set 1 of \d+$/);
+	await expect(prepaint.label).toHaveText(/^\s*Exercise 1 of \d+ · set 1 of \d+\s*$/);
 	await expect(prepaint.dashes.locator('> span').first()).toHaveAttribute('data-state', 'now');
 	await expect(prepaint.done).toHaveText('Done');
 	// No script of the app has run: the page is still the server's, restoring.

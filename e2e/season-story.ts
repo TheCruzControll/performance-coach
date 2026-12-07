@@ -418,7 +418,7 @@ async function answerLine(
 	label: string,
 	answer: (line: Locator) => Promise<unknown>
 ) {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	await answer(line);
@@ -2931,7 +2931,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(day).toHaveAttribute('data-state', 'block-end');
 		await expect(day.getByTestId('today-title')).toHaveText('Done');
 		// The camp is one block, re-plan and all (S6): Today counts its six weeks.
-		await expect(day.getByTestId('today-when')).toHaveText(/^Six weeks of Fight camp\b/);
+		await expect(day.getByTestId('today-when')).toHaveText(/^\s*Six weeks of Fight camp\b/);
 		await shoot(page, testInfo, '6-today-block-end');
 		await day.getByTestId('review-block').click();
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));

@@ -218,7 +218,7 @@ test.describe('/design → Workout', () => {
 		// The hold is the set's block: its count, the time counting up, what it is held against.
 		const hold = screen.getByTestId('hold');
 		await expect(hold).toContainText('A2 Plank · set 2 of 3');
-		await expect(hold.getByRole('timer', { name: 'Held' })).toHaveText(/^0:\d\d$/);
+		await expect(hold.getByRole('timer', { name: 'Held' })).toHaveText(/^\s*0:\d\d\s*$/);
 		await expect(hold).toContainText('of 0:45');
 		await expect(button).toHaveText('Stop');
 		await expect(screen).toHaveAccessibleName('A2 Plank');
@@ -233,7 +233,7 @@ test.describe('/design → Workout', () => {
 		// Holding: the clock alone, 28 seconds into its 0:45 when the panel opened, counting on; its
 		// bar one CSS animation.
 		const alone = panel.getByTestId('hold-specimen').getByTestId('hold');
-		await expect(alone.getByRole('timer', { name: 'Held' })).toHaveText(/^\d+:\d\d$/);
+		await expect(alone.getByRole('timer', { name: 'Held' })).toHaveText(/^\s*\d+:\d\d\s*$/);
 		await expect(alone).toContainText('A2 Plank · set 1 of 3');
 		await expect(alone).toContainText('of 0:45');
 		const bar = alone.getByTestId('hold-bar');

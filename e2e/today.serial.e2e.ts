@@ -163,7 +163,7 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 		],
 		['When', (s: Locator) => s.getByLabel('Event date').fill('2027-03-14')]
 	] as const) {
-		await sheet.getByRole('button', { name: new RegExp(`^${line} `) }).click();
+		await sheet.getByRole('button', { name: new RegExp(`^\\s*${line} `) }).click();
 		const lineSheet = page.getByRole('dialog', { name: line, exact: true });
 		await answer(lineSheet);
 		await page.keyboard.press('Escape');

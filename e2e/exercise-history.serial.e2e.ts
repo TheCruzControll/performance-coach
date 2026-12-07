@@ -279,6 +279,7 @@ test.describe('with two synced workouts of back squat', () => {
 			await held;
 			await route.abort().catch(() => {});
 		});
+		const clickedAt = Date.now();
 		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
 		const loading = sheet(page).getByTestId('exercise-history-loading');
 		await expect(loading).toBeVisible();
@@ -292,7 +293,8 @@ test.describe('with two synced workouts of back squat', () => {
 		}
 		await expect(sheet(page).getByRole('status')).toHaveText('Loading history…');
 		const error = sheet(page).getByTestId('exercise-history-error');
-		await page.waitForTimeout(4_000);
+		// 4 s after the click, whatever the waits above cost: the check stays 1 s before the 5 s deadline.
+		await page.waitForTimeout(Math.max(0, 4_000 - (Date.now() - clickedAt)));
 		await expect(error, 'still waiting before 5 s').toHaveCount(0);
 		await expect(error).toBeVisible({ timeout: 5_000 });
 

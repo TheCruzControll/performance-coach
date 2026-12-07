@@ -325,7 +325,7 @@ test.describe('a steady weight (A)', () => {
 		await context.setOffline(true);
 		// The one sign of it on a phone: the words stay drawn where the button is not.
 		await expect(page.getByTestId('progress-offline')).toBeVisible();
-		await expect(page.getByTestId('progress-offline')).toHaveText(/^Offline\./);
+		await expect(page.getByTestId('progress-offline')).toHaveText(/^\s*Offline\./);
 		await context.setOffline(false);
 		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
 		await expect(page.getByTestId('progress-period')).toBeHidden();

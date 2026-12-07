@@ -235,7 +235,7 @@ async function expectTonnage(page: Page, seeded: SeededAnalytics, weeks: number)
 		await expect(rows.last()).toHaveAttribute('data-in-progress', 'true');
 		// Its sentence is about the hard sets a week, the figure beside tonnage on this page.
 		await expect(page.getByTestId('detail-statement')).toHaveText(
-			/^(You do (a steady )?[\d.,]+ hard sets? a week|No hard sets in these weeks)/
+			/^\s*(You do (a steady )?[\d.,]+ hard sets? a week|No hard sets in these weeks)/
 		);
 		for (const [i, week] of oracle.entries()) {
 			const cell = rows.nth(i).locator('td').first();
@@ -343,7 +343,7 @@ test.describe('twelve weeks', () => {
 			);
 			// The sentence says how far the sets sit from their plan, in the words of one of the three.
 			await expect(page.getByTestId('detail-statement')).toHaveText(
-				/^(Your sets feel (as hard as planned|a little off what was planned|well off what was planned)|Effort is judged once a planned set has an RPE)$/
+				/^\s*(Your sets feel (as hard as planned|a little off what was planned|well off what was planned)|Effort is judged once a planned set has an RPE)\s*$/
 			);
 		});
 

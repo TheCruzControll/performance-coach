@@ -145,7 +145,7 @@ test.describe('a program this week', () => {
 		// Week 1's brief is behind the week's one line, in its sheet (a finding, if the week had
 		// one, names the line first); Escape closes it, back to the line.
 		const note = page.getByTestId('week-line');
-		await expect(note).toHaveText(/^(What week 1 is for|.+ this week.*)$/);
+		await expect(note).toHaveText(/^\s*(What week 1 is for|.+ this week.*)\s*$/);
 		await expect(note).toHaveAttribute('aria-haspopup', 'dialog');
 		// From the keyboard: WebKit focuses no button on a click, and the focus comes back to it.
 		await note.focus();

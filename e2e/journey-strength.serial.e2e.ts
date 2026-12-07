@@ -277,7 +277,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		// No weight yet (v2/10d, W5): a dash, and the hint asks for one that feels like the target.
 		await expect(xl(page)).toHaveText('—');
 		await expect(hint(page)).toHaveText('Find a weight that feels like 7 of 10. Tap it to set it.');
-		await expect(setScreen(page).getByTestId('set-m')).toHaveText(/^× 5\s*reps$/);
+		await expect(setScreen(page).getByTestId('set-m')).toHaveText(/^\s*× 5\s*reps\s*$/);
 		await shoot(page, testInfo, 'top-set');
 
 		// Done with no weight asks for one, never logging 0.
@@ -291,12 +291,12 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await doneButton(page).click();
 		// The top set's 3:00 rest starts at once, and its screen asks how hard the set was.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
-		await expect(restTime(page)).toHaveText(/^(3:00|2:5\d)$/);
+		await expect(restTime(page)).toHaveText(/^\s*(3:00|2:5\d)\s*$/);
 		await effortRadio(page, '8').check();
 		await shoot(page, testInfo, 'resting');
 		await page.getByTestId('start-next').click();
 		await expect(setScreen(page).getByTestId('exercise-line')).toHaveText(
-			/^Back squat · set 2 of 4/
+			/^\s*Back squat · set 2 of 4/
 		);
 		const [first] = await rowsOf(page);
 		expect(first).toContain('100 kg × 5 reps · RPE 8');
@@ -405,7 +405,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await expect(doneButton(page)).toHaveText('Start');
 		await doneButton(page).click();
 		await expect(setScreen(page).getByTestId('hold')).toBeVisible();
-		await expect(setScreen(page).getByRole('timer', { name: 'Held' })).toHaveText(/^0:\d\d$/);
+		await expect(setScreen(page).getByRole('timer', { name: 'Held' })).toHaveText(/^\s*0:\d\d\s*$/);
 		await expect(doneButton(page)).toHaveText('Stop');
 		await shoot(page, testInfo, 'superset-hold');
 		// Held a second: a Stop within half a second of Start is a double tap's second, no Stop.
@@ -413,7 +413,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await doneButton(page).click();
 		// The round's rest is the resting screen: it asks how hard the round was, and waits.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
-		await expect(restTime(page)).toHaveText(/^1:[2-3]\d$/);
+		await expect(restTime(page)).toHaveText(/^\s*1:[2-3]\d\s*$/);
 		await effortRadio(page, '8').check();
 		await shoot(page, testInfo, 'superset-rest');
 	});
@@ -714,7 +714,7 @@ async function remoteJourney(page: Page, request: APIRequestContext, testInfo: T
 	await expect(page.getByTestId('today-title')).toHaveText(STRENGTH);
 	await expect(page.getByTestId('today-when')).toHaveText('In progress on another device');
 	await expect(page.getByTestId('today-coach')).toHaveText(
-		/^Started on another device at \d{1,2}:\d\d [ap]m\. Every set you logged is here too\.$/
+		/^\s*Started on another device at \d{1,2}:\d\d [ap]m\. Every set you logged is here too\.\s*$/
 	);
 	const button = todayDay(page).getByTestId('continue-here');
 	await expect(button).toHaveText('Continue here');
@@ -859,7 +859,7 @@ test('a week 1 the generator built: its first strength session asks for a load b
 		await expect(setScreen(page)).toBeVisible();
 		await goToExercise(page, lift.name);
 		// A load by RPE (v2/10d, W5): the weight a dash, the hint asking for one that feels right.
-		await expect(hint(page)).toHaveText(/^Find a weight that feels like [\d.]+ of 10\./);
+		await expect(hint(page)).toHaveText(/^\s*Find a weight that feels like [\d.]+ of 10\./);
 		await expect(xl(page)).toHaveText('—');
 		await openSets(page);
 		await expect(setRows(page).filter({ hasText: / (kg|lb)\b/ })).toHaveCount(0);

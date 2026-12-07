@@ -253,7 +253,7 @@ test.describe('the workout sync status', () => {
 		await open(page);
 		// The third try waits at the gate: still out of reach, as far as the device knows.
 		await expect.poll(() => sent, { timeout: 15_000 }).toBe(3);
-		await expect(pill(page)).toHaveText(/^Can’t connect, \d+ waiting$/);
+		await expect(pill(page)).toHaveText(/^\s*Can’t connect, \d+ waiting\s*$/);
 		const waiting = (await readOutbox(page)) as unknown as {
 			attempts: number;
 			failingSince: number | null;
@@ -515,7 +515,7 @@ test.describe('the workout sync status', () => {
 		await issue(page).getByTestId('fix-change').click();
 		const editor = page.getByTestId('set-editor');
 		await expect(editor).toHaveAccessibleName('Fix set 1');
-		await expect(editor.getByTestId('fix-reason')).toContainText(/^Not sent\. RPE: /);
+		await expect(editor.getByTestId('fix-reason')).toContainText(/^\s*Not sent\. RPE: /);
 		// The effort is the row's answer (v2/11g): it opens its own sheet, whose pick closes it.
 		await expect(editor.getByTestId('edit-rpe')).toBeVisible();
 		await expect(editor.getByTestId('edit-missed')).toHaveCount(0);

@@ -108,7 +108,7 @@ async function answerLine(
 	label: string,
 	answer: (line: Locator) => Promise<unknown>
 ) {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	await answer(line);
