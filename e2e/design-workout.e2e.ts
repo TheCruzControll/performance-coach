@@ -76,7 +76,8 @@ test.describe('/design → Workout', () => {
 		await expect(rows.nth(3)).toHaveAttribute('aria-current', 'step');
 		await expect(rows.nth(6)).toContainText('Not saved on this device');
 		await expect(rows.nth(0).getByRole('button', { name: /^Edit set\s1\b/ })).toBeVisible();
-		await expect(rows.nth(3).getByRole('button', { name: 'Plates for set 4' })).toBeVisible();
+		// The plate calculator is the exercise sheet's row (v2/11f), not a button beside each set.
+		await expect(rows.nth(3).getByRole('button', { name: /^Plates/ })).toHaveCount(0);
 		await shoot(page, panel.getByTestId('set-rows'), 'set-rows');
 
 		for (const phase of ['running', 'paused', 'over'])
@@ -101,6 +102,16 @@ test.describe('/design → Workout', () => {
 		await sheet.getByRole('button', { name: 'Resume workout time' }).click();
 		await expect(sheet).toBeHidden();
 		await expect(clocks.nth(1)).not.toHaveAttribute('data-paused', '');
+
+		// A class's live clock (v2/13f): the time alone, its name says the time, 112 px in the phone's block.
+		const bigClock = panel.getByTestId('stopwatch-xl').getByRole('timer');
+		await expect(bigClock).toHaveAttribute('aria-label', /^Class time, \d+:\d\d$/);
+		await expect(bigClock.locator('svg')).toHaveCount(0);
+		const bigSize = await bigClock
+			.getByText(/^\d+:\d\d$/)
+			.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+		expect(bigSize, 'the numerals are 112 px, less in a narrower column').toBeGreaterThan(95);
+		expect(bigSize).toBeLessThanOrEqual(112);
 
 		// The word and the pill say the same eight things (v2/12a); the word has no icon.
 		const words = [
@@ -427,7 +438,7 @@ test.describe('/design → Workout', () => {
 		await expect(rows.nth(0)).toHaveAttribute('data-state', 'done');
 		await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
 		await expect(sets.getByTestId('add-set')).toHaveCount(0);
-		await expect(sets.getByRole('button', { name: 'Plates for set 2' })).toBeVisible();
+		await expect(sets.getByRole('button', { name: /^Plates/ })).toHaveCount(0);
 		await expectHitAreas(sets.getByRole('button'));
 		await captureScreen(page, test.info(), 'design-workout-sets');
 		// A done row hands its set back, to open the editor over this sheet, and keeps the focus.

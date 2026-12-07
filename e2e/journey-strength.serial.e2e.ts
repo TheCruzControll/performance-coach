@@ -169,7 +169,7 @@ async function rowsOf(page: Page): Promise<string[]> {
 	return texts;
 }
 
-/** Opens the exercise's quick actions from the set screen's label line and picks one of them. */
+/** Opens the exercise sheet from the set screen's label line and picks one of its rows. */
 async function act(page: Page, action: string) {
 	await main(page).getByTestId('exercise-line').click();
 	await expect(actionsSheet(page)).toBeVisible();
@@ -327,12 +327,17 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await shoot(page, testInfo, 'exercise-done');
 	});
 
-	await test.step('4. the plate calculator opens from a set, at its weight', async () => {
-		// In Sets so far, still open on the squat's rows.
-		const first = setRows(page).first().getByTestId('set-plates');
+	await test.step('4. the plate calculator opens from the exercise sheet, at the top set’s weight', async () => {
+		// Sets so far is still open on the squat's rows; every set is done, so with no set at hand
+		// the calculator opens at the heaviest weight logged here, the top set's.
+		await closeSheet(page, 'sets-sheet');
+		await main(page).getByTestId('exercise-line').click();
+		await expect(actionsSheet(page)).toBeVisible();
+		const first = actionsSheet(page).getByTestId('action-plates');
+		await expect(first).toHaveText('Plates for 100 kg');
 		await first.click();
 		await expect(plates(page)).toBeVisible();
-		await expect(plates(page)).toContainText('Set 1 · Back squat');
+		await expect(plates(page)).toContainText('Back squat');
 		await expect(plates(page).getByRole('spinbutton', { name: 'Target weight' })).toHaveAttribute(
 			'aria-valuenow',
 			'100'
@@ -345,15 +350,13 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await plates(page).getByRole('button', { name: 'Close' }).click();
 		await expect(plates(page)).toBeHidden();
 		await expect(first).toBeFocused();
-		await closeSheet(page, 'sets-sheet');
+		await closeSheet(page, 'exercise-actions-sheet');
 	});
 
 	await test.step('5. the leg press swapped as machine unavailable: today only, no preference, no new version', async () => {
 		await goToExercise(page, 'Leg press');
 		await act(page, 'machine_unavailable');
-		await expect(
-			actionsSheet(page).getByRole('heading', { name: 'Swap for this session' })
-		).toBeVisible();
+		await expect(actionsSheet(page).getByRole('heading', { name: 'Swap leg press' })).toBeVisible();
 		await shoot(page, testInfo, 'machine-unavailable');
 		await option(page, 'Hack squat').click();
 		await expect(actionsSheet(page)).toBeHidden();
@@ -586,7 +589,9 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 
 	await test.step('This hurts: Stop first, gentler options for the knee, never push-through', async () => {
 		await goToExercise(page, 'Leg press');
-		await act(page, 'pain');
+		// This hurts is What happened?'s now (v2/11f); its sheet still has the details until v2/11h.
+		await setScreen(page).getByTestId('set-more').click();
+		await page.getByTestId('what-happened').getByTestId('happened-pain').click();
 		await expect(painSheet(page)).toBeVisible();
 		// Where it hurts is folded under Add details (optional).
 		await painSheet(page).getByTestId('pain-details-toggle').click();
@@ -627,7 +632,7 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 		await expect(first).toBeVisible();
 		await first.click();
 		await expect(
-			actionsSheet(page).getByRole('heading', { name: "Don't prescribe Romanian deadlift again?" })
+			actionsSheet(page).getByRole('heading', { name: 'No more Romanian deadlift?' })
 		).toBeVisible();
 		await shoot(page, testInfo, 'dislike-confirm');
 		await actionsSheet(page).getByTestId('dislike-confirm').click();

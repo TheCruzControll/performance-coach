@@ -348,6 +348,9 @@ test.describe('a planned workout', () => {
 			await sheet.getByTestId('menu-add-exercise').click();
 			await expect(sheet).toBeHidden();
 			await expect(picker(page)).toBeVisible();
+			// Not retrying: the picker draws only once the clock's dialog has closed (`dialogsClosed`),
+			// so no dialog is open at the moment it shows.
+			expect(await page.locator('dialog[open]').count()).toBe(0);
 			// The page's one h1 is the screen's, and it has the focus; the field follows it.
 			await expect(title).toHaveCount(1);
 			await expect(title).toHaveText('Add an exercise');

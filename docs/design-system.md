@@ -280,7 +280,7 @@ line height from their role token.
 Weights: `--weight-regular 400`, `--weight-medium 500` (numeral M and pace), `--weight-semibold 600`
 (every display, title, statement and sheet title; button labels; numerals XL and L; the active tab
 and today). `black 800` is unused. `bold 700` stays on a few titles and numerals (`PageHeader`,
-`WorkoutHeader`, `NumberStepper`) until their screen rows move them to 600.
+`NumberStepper`) until their screen rows move them to 600.
 
 Tracking: `--tracking-hero -0.04em` (numerals XL and L), `--tracking-display-lg -0.035em` (the 56 px
 display line and numeral M), `--tracking-display -0.03em` (40 px titles and pace),
@@ -355,8 +355,8 @@ brighten the text and the underline to `--color-text`, on a fine pointer only.
 
 - **Spacing** (4 px grid): `--space-0-5` 2 · `1` 4 · `1-5` 6 · `2` 8 · `2-5` 10 · `3` 12 · `3-5` 14 ·
   `4` 16 · `4-5` 18 · `5` 20 · `6` 24 · `7` 28 · `8` 32 · `9` 36 · `10` 40 · `11` 44 · `12` 48 ·
-  `14` 56 · `16` 64 · `20` 80 px. Page gutter `--gutter` 28 px (`--space-7`), the strength workout's
-  too since v2/10d, and the run's since v2/13d. The class page keeps 20 px until `v2/13f`.
+  `14` 56 · `16` 64 · `20` 80 px. Page gutter `--gutter` 28 px (`--space-7`), the workout's too
+  (strength since v2/10d, the run since v2/13d, the class since v2/13f).
 - **Radii:** 2 handle and segments · 14 fields and the desktop composer · 16 buttons and toasts ·
   18 the workout's Done · 20 bubbles and legacy cards (`Surface`/`Card`, until their screen rows) ·
   28 sheets and the phone composer · full avatar, dots and the composer's round control.
@@ -437,8 +437,8 @@ that specs verify the rest with.
 - Tokens (`tokens.css`):
   - `--content-max` 34 rem: the phone column.
   - `--content-readable` 40 rem: the readable column from 640 px; 38.5 rem from 1024 px (560 px
-    of text inside the 28 px gutters). The class page keeps 40 rem until `v2/13f`
-    (`workout/Shell.svelte`).
+    of text inside the 28 px gutters). The workout pages take no width of their own since
+    v2/13f (`workout/Shell.svelte`).
   - `--content-wide` 72 rem: a wide screen's content.
   - `--content-list` 20 rem: the list beside its editor on a split screen.
   - `--content-profile` 68 rem, from 1024 px: Profile's split (`data-measure="profile"`), its list
@@ -1102,9 +1102,9 @@ After a recovery, 'You’re back in' takes the list's place once (Responsive lay
 ## The workout screen (v2)
 
 The screen used mid-set, sweaty and one-handed (PRD §7–§8). Every rule here holds on the strength
-workout (`/workout`) and the run (`/workout/run`, focus mode since v2/13d), and is audited on
-`/design` → Workout, one state at a time. The class page (`/workout/session`) keeps its header,
-columns and 20 px gutter until `v2/13f`.
+workout (`/workout`), the run (`/workout/run`, focus mode since v2/13d) and the class
+(`/workout/session`, since v2/13f), and is audited on `/design` → Workout, one state at a time.
+No workout page has a header any more: all three are focus mode.
 
 - **Focus mode** (v2/10d). The workout lives outside the shell: no tab bar, no rail and no header.
   The top line (`TopLine`) has the × at the left, the workout menu's trigger until `v2/11`'s
@@ -1175,8 +1175,9 @@ columns and 20 px gutter until `v2/13f`.
   Discard it says what it does. The clock's sheet (`ClockSheet`): All exercises
   (`ExercisesScreen`, a screen), Add an exercise (`ExercisePicker`, a screen too; Add my own is the
   form `CustomExerciseSheet` as a screen), the clock's Pause, Resume and Reset, the rest's Pause,
-  Resume and Start again while one is held, and Rest and sounds. The label line's menu is the
-  exercise's options (`ExerciseActionsSheet`).
+  Resume and Start again while one is held, and Rest and sounds. The label line's sheet is the
+  exercise's (`ExerciseActionsSheet`, v2/11f): titled by the exercise, four plain rows, Swap it for
+  today, Plates for 100 kg, Ask the coach about it and Don’t give me this again.
 - **Never colour alone.** Set states are words ('Now', 'Done', '2 missed', 'Not saved on this
   device'), the sync status is words, red only when the owner is needed, a picked effort is the inverse fill with its
   numeral, and a changed slot says so in a quiet line ('Swapped for this session, instead of Leg
@@ -1210,8 +1211,13 @@ columns and 20 px gutter until `v2/13f`.
   dialog, then Done and Finished. Geometry on the phone (393 × 659): Done 505–577, the XL
   255–359; at a desk (1440 × 900) the segment's Done is at 559.5–631.5 and the recovery's Start
   at 616.5–676.5, the column centred down the room under the top line.
-- **The class page.** The header spans the page; under it the main column at the readable width
-  (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13f`.
+- **The class** (v2/13f, Paper F7 and F8). Live: the workout's title (17/26, secondary), the clock
+  in 112 px numerals (`Stopwatch` xl: no button, pill or icon, named 'Class time, 42:10'), one hint
+  (15/22, tertiary), then Finish (72 px, amber, radius 18) and 'Something hurts'; no clock in the
+  top line, the × menu holds Swap and Ask. Finish, or the menu's Finish workout, is How was it?:
+  its heading (32/38, Hubot), a 60 px duration stepper, the effort question, rows, Save (60 px)
+  and 'Add a note', with `‹ Workout` in the top line. Save ends the class. Both are the 390 px
+  column, centred at a desk (Finish at y 522 to 594 at 1440 × 900).
 - **History.** The list beside the picked workout's detail, 'Pick a session and it shows here.' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
@@ -1226,29 +1232,28 @@ columns and 20 px gutter until `v2/13f`.
 | `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring. Since v2/10d the set editor, a run's and a class's `Summary` and Fix only.                                                                                          |
 | `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px radios named by their numerals, in a fieldset; Easy and All out under them; picked is the inverse fill. `scale="ten"` (v2/13a): 1 to 10 in two rows, an `error` line, `clearable` with an underlined 'Leave it out'.                                 |
 | `HoldClock`                      | A timed set held (v2/10f): the label line, the time held counting up from 0:00 in 112 px numerals (a timer named Held), a 3 px bar filling to the target as one CSS animation, 'of 0:45'; 'Time' said politely as it is reached. The set screen's block while held.                                         |
-| `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock, the time alone in a 44 × 44 button; with `onopen` (v2/11a) it opens the clock's sheet.                     |
+| `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `plain` (v2/10d): the top line's clock; `onopen` (v2/11a) opens the clock's sheet. `xl` (v2/13f): the class's 112 px clock, 'Class time, 42:10'.               |
 | `SyncPill`                       | Saved, Saving, Offline, N waiting, Can’t connect, N waiting, Retrying in n s, N need attention, Sign in to sync, Add a passkey to sync. `variant="word"` (the strength top line, v2/12a): one quiet word, no icon; `pill`: icon and words. A fixed box, a 44 px button to the sync sheet.                   |
 | `ExerciseHistorySheet`           | A lift's last times (v2/16d): a lead, 'Best estimated max 123.5 kg', then a 60 px row a session (day, '4 × 5', heaviest load; not a link), Show older, See this lift in Progress, Ask the coach. A state is one line: empty rows loading, a red Try again, offline, gone. A 480 px dialog from 1024 px.     |
 | `SetScreen`                      | `src/routes/workout`, like the rest. The set as the whole screen (v2/10d): the label line (its options), the dashes (Sets so far), the XL and M numerals (each opens N1), the hint (last time opens the history), Done and one link. A set not saved keeps its values, a red line and Try again.            |
-| `TopLine`                        | Focus mode's top line (v2/10d): the × (the menu's trigger), or a back link in its place: '‹ Workout' on Done (v2/10g), or `back`'s words (v2/13b, v2/11d). Then the sync word, a dot and the plain clock (none with a back, nor on a class); at a desk 40 px down, 48 px in.                                |
+| `TopLine`                        | Focus mode's top line (v2/10d): the × (the menu's trigger), or a back link in its place: '‹ Workout' on Done (v2/10g) or How was it?, or `back`'s words (v2/13b, v2/11d). Then the sync word, a dot and the plain clock (none with a back, nor on a class); at a desk 40 px down, 48 px in.                 |
 | `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. The clock sheet holds Pause, Resume and Reset. |
 | `StepperSheet`                   | Changing a number (v2/10c): N1, the set's load and amount as 60 px steppers in a dialog named by the set with no title drawn, and Use 102.5 × 5 (a hold's Log 0:40); N2, How many did you get?, the reps alone and Log 100 × 3.                                                                             |
 | `WhatHappenedSheet`              | What happened? (v2/10c): I got fewer reps (N2 over it), Skip this set, Skip this exercise and Something hurts (the pain sheet over it), each only where it applies; 60 px rows, a chevron on a row that opens a sheet.                                                                                      |
-| `SetsSheet`                      | Sets so far (v2/10c), titled by the exercise: its `SetRow`s, a logged one opening its editor over the sheet, a plate button where the lift takes plates; Add a set once every planned set is done or skipped.                                                                                               |
+| `SetsSheet`                      | Sets so far (v2/10c), titled by the exercise: its `SetRow`s, a logged one opening its editor over the sheet; Add a set once every planned set is done or skipped.                                                                                                                                           |
 | `ExercisesScreen`                | All exercises (v2/11d), the clock sheet's row: a screen in the set's place. The title, '3 of 16 sets · 12:40', a `MenuRow` per exercise with its A1 label and what it says at its end ('Set 2 of 4' current, in 600, Done, '3 × 10'), a quiet + Add an exercise. Test id `workout-side`, root `data-aside`. |
 | `MenuRow`                        | The sheets' 60 px row (v2/10c): `ListRow`'s look, a chevron on a row that opens a sheet (`opens`) or moves on (`next`), `trailing`, `current`; v2/11b: `href`, `danger`, `disabled`; v2/11d: `quiet`, `plus`; v2/11e: `line` (a caption under the words, 72 px). v2/13c: `dim`, `column`.                   |
-| `WorkoutHeader`                  | The run and class pages' header (the strength workout has `TopLine` since v2/10d): Minimise with the sync pill, the title, the stopwatch and More; two rows on a phone, one row spanning the page from 1024 px; applies `--safe-top`.                                                                       |
-| `ExerciseActionsSheet`           | Machine unavailable, Suggest an alternative, I don't like this exercise (confirmed first), This hurts, Skip exercise; alternatives as `AlternativeList` buttons with why each fits.                                                                                                                         |
+| `ExerciseActionsSheet`           | The exercise sheet (v2/11f, C5 to C8), titled by the exercise: Swap it for today (alternatives as `MenuRow`s with a line), Plates for 100 kg, Ask the coach about it, Don’t give me this again (then 'No more x?').                                                                                         |
 | `PainSheet`                      | Where, how bad and a note, all optional; then Stop this exercise, gentler options, or End the workout here; Profile → Injuries and a professional pointed to, never a diagnosis. In a run or a class, End the workout here alone.                                                                           |
 | `SessionActionsSheet`            | What happened? (v2/13b): a run's or a class's plain rows: I ran it differently (when the run view gives it), Skip this interval (or the warm-up, …), Skip to the cool-down, Swap, Something hurts (the pain sheet, ending the session), Ask the coach.                                                      |
 | `ExercisePicker`                 | Add an exercise (v2/11e, D2 and D3): a screen in the set's place, its × in the top line. The cached library searched by name and alias, a `MenuRow` per result with its equipment `line`; 'Nothing called x.'; offline with none cached, why and Try again; Add my own.                                     |
 | `CustomExerciseSheet`            | Your own exercise (v2/11e, D4): a screen in the set's place (`as='screen'`), a sheet for Fix. The name, then `PickRow`s (Measured in, Load, Movement), a `StepperRow` for a timed bout, and 'Muscles and gear' (`SheetRow`); a name clash shows under its row.                                              |
-| `PlateSheet`                     | The plate calculator from a set row, titled 'Plates per side' with the set named under it, at that set's weight and unit, with this device's bar and plates; focus returns to the row's plate button.                                                                                                       |
+| `PlateSheet`                     | The plate calculator from the exercise sheet's Plates row (v2/11f), 'Plates per side' with the exercise under it, at the set at hand's weight and unit; focus returns to that row.                                                                                                                          |
 | `SetEditSheet`                   | A logged set's fields, missed reps, RPE, warm-up; Save sends every value, Delete asks first. Fix editor (v2/12d): `Fix set n`, `Not sent. …` on one red line, load, amount and any field the refusal names, Save and send. History's Fix: `deletable`, `saving`, `saveError`; a restyle keeps all three.    |
-| `WorkoutMenu`                    | More (Finish workout, Settings, Discard) or, in focus mode, the top line's × (v2/11b): 'Leave lower body & pull?' with Come back to it later (a link), Finish here (Finish here? when sets are open, then Done) and Discard it (says what it does, red Discard it, Keep going). A class adds Swap and Ask.  |
+| `WorkoutMenu`                    | The top line's × (v2/11b): 'Leave lower body & pull?' with Come back to it later (a link), Finish here (Finish here? when sets are open, then Done; a class's goes to How was it?) and Discard it (says what it does, red Discard it, Keep going). A class adds Swap and Ask.                               |
 | `ClockSheet`                     | The clock's sheet (v2/11a), from the top line's clock: the title, '12:40 on the clock · everything saved', All exercises, Add an exercise, Pause or Resume and Reset the clock, the rest's Pause and Start again held (a run: 'the recovery', no Reset, no list rows; v2/13b, v2/13d), Rest and sounds.     |
 | `ReplannedSheet`                 | The plan changed (v2/11i, A5), asked once before the first set: a sentence, Use the new plan (the one filled button) and Keep this one (a link); Escape and the scrim keep it. A 480 px dialog from 1024 px. In `WorkoutMenu`'s module.                                                                     |
-| `FinishSheet`                    | The run and class pages' finish, and Fix's (v2/10g): open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes, and the page shows the completed state, offline too.                                                                                  |
+| `FinishSheet`                    | Fix's refused finish (v2/10g): open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes. No page opens it since v2/13f.                                                                                                                              |
 | `FinishScreen`                   | Done and Finished in the column (v2/10g, v2/13b), by kind. Done: the title and minutes, a sentence, three facts, Finish, Add a note; a run's facts are Distance, Time, Interval pace, and it asks How hard was the run? Finished: where it is saved, Back to Today; a class: its Effort, metrics.           |
 | `SyncIssuesSheet`                | One sheet (v2/12c): what failed and why in a sentence, then Fix it, Try again and Discard it as plain rows, one change at a time; Discard asks in place; Kept on this device lists what waits; Sign in to sync and Add a passkey to sync are a sentence and one button.                                     |
 | `RunFixSheet`                    | `src/routes/workout/fix`, like the next two. A refused segment or run log: the reason on one red line, then its values as `SegmentFields` asks for them (and its RPE and notes); Save and send re-queues it under the same id.                                                                              |
@@ -1259,7 +1264,7 @@ columns and 20 px gutter until `v2/13f`.
 | `EmptyWorkout`, `SignedOutState` | No workout here: 'What did you do', then Strength, A run, or Muay Thai or something else (a `pushState` step); its × goes back, or to Today; no header. After a 401, `SignedOutState` (v2/11i): 'Signed out on this device', the changes waiting in words and Sign in, as `StartFlow`'s statement.          |
 | `RunView`                        | `src/routes/workout/run` (v2/13d). The run, one segment to a screen: `SegmentScreen`, `RecoveryScreen` (a timed recovery), `SegmentsScreen`, `RunEntrySheet`, `AddSegmentSheet`, What happened?; Done and Finished are `FinishScreen`'s.                                                                    |
 | `SegmentFields`                  | The Fix editor's segment fields (distance, time and heart rate, the pace worked out as they change); the run page no longer uses them.                                                                                                                                                                      |
-| `OtherView`                      | `src/routes/workout/session`. How was it? (v2/13e): the heading, a 60 px duration stepper, the effort question inline (`EffortRow`, 1 to 10), What kind and the metrics (`KeepRows`) as rows, Save and Add a note; the plan's line and Session options stay until v2/13f.                                   |
+| `OtherView`                      | `src/routes/workout/session`. The class in two steps (v2/13f): live (Paper F7), its title, the clock (`Stopwatch` xl), a hint, Finish and Something hurts; then How was it? (F8): a 60 px duration stepper, the effort question, What kind and metrics as rows, Save (ends the class), Add a note.          |
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/13.                                                                                                                                                               |
 | `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
 | `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |

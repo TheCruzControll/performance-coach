@@ -1,16 +1,18 @@
 /**
- * The exercise quick actions on /workout (ExerciseActionsSheet, AlternativeList and Fix in
- * fix/structure.ts), against the real server and the server's own kit (startFromKit):
- * - Machine unavailable swaps for this session only: the substitute logs as itself, never with
- *   the planned exercise's load, shows its own last session in the set's hint (fetched and
- *   attached), or 'No earlier sets on this device' offline; SQL holds today's substitution only.
+ * The exercise sheet on /workout (ExerciseActionsSheet, AlternativeList and Fix in
+ * fix/structure.ts, v2/11f), against the real server and the server's own kit (startFromKit):
+ * - The exercise line opens a dialog named after the exercise, with its rows in Paper's order.
+ * - Swap it for today swaps for this session only, with reason equipment_unavailable: the
+ *   substitute logs as itself, never with the planned exercise's load, shows its own last session
+ *   in the set's hint (fetched and attached), or 'No earlier sets on this device' offline; SQL
+ *   holds today's substitution only.
  * The options open from the set screen's label line, and All exercises moves between exercises
  * (v2/10d).
- * - I don't like this exercise asks first: Cancel changes nothing; confirmed, the dislike is a
+ * - Don't give me this again asks first: Cancel changes nothing; confirmed, the dislike is a
  *   preference, the plan swaps from today, and Profile → Exercises lists it.
  * - An assisted alternative logs assistance; with nothing that fits, the sheet says why and offers
- *   Skip exercise; Skip exercise skips what is left and moves on; a refused swap or dislike is
- *   fixed from the sync sheet.
+ *   Add my own exercise and Skip the exercise; Skip exercise (What happened?'s) skips what is left
+ *   and moves on; a refused swap or dislike is fixed from the sync sheet.
  * - axe in both themes, the screens, and the desktop dialog with its keyboard and hover.
  * A refused swap is injected naming an exercise id the server cannot know (not a uuid), so the
  * schemas refuse it at payload.toExerciseId; a refused dislike names the plank, which is no
@@ -77,7 +79,7 @@ async function exerciseId(key: string): Promise<string> {
 
 const goTo = goToExercise;
 
-/** Opens the exercise's quick actions from the set's label line and picks one of them. */
+/** Opens the exercise sheet from the set's label line and picks one of its rows. */
 async function act(page: Page, action: string) {
 	await setScreen(page).getByTestId('exercise-line').click();
 	await expect(sheet(page)).toBeVisible();
@@ -210,6 +212,61 @@ async function audit(page: Page, what: string) {
 /** Leg press's last session, 200 kg × 10, for the kit to carry. */
 const legPressHistory = (page: Page) => () => history(page, 'leg_press', 200, 10);
 
+test.describe('the exercise sheet', () => {
+	test('is named after the exercise, with its rows in Paper’s order and none of v1’s', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request);
+		await expect(heading(page)).toHaveText('Back squat');
+		await setScreen(page).getByTestId('exercise-line').click();
+		await expect(page.getByRole('dialog', { name: 'Back squat' })).toBeVisible();
+
+		const ids = await sheet(page)
+			.locator('[data-testid^="action-"], [data-testid="ask-coach"]')
+			.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid')));
+		expect(ids).toEqual([
+			'action-machine_unavailable',
+			'action-plates',
+			'ask-coach',
+			'action-dislike'
+		]);
+		await expect(sheet(page).getByTestId('action-machine_unavailable')).toHaveText(
+			'Swap it for today'
+		);
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText(/^Plates for /);
+		await expect(sheet(page).getByTestId('ask-coach')).toHaveText('Ask the coach about it');
+		await expect(sheet(page).getByTestId('action-dislike')).toHaveText('Don’t give me this again');
+		// With a planned set at hand, This hurts and Skip exercise are What happened?'s; Suggest an
+		// alternative is Swap's.
+		for (const gone of ['suggest_alternative', 'pain', 'skip'])
+			await expect(sheet(page).getByTestId(`action-${gone}`)).toHaveCount(0);
+		// Escape closes the whole sheet: no row goes back.
+		await closeSheet(page, 'exercise-actions-sheet');
+	});
+
+	test('the swap says why each alternative fits, what it needs and its last time', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request, {
+			before: async () => {
+				await legPressHistory(page)();
+				await history(page, 'hack_squat', 140, 8);
+			}
+		});
+		await goTo(page, 'Leg press');
+		await act(page, 'machine_unavailable');
+		await expect(option(page, 'Hack squat')).toContainText('last time 140 kg × 8 reps');
+		await expect(option(page, 'Hack squat')).toContainText(/ · /);
+		// The equipment reads in a sentence, in lower case: 'needs machines'.
+		await expect(option(page, 'Hack squat')).toContainText(/[Nn]eeds [a-z]/);
+		await expect(sheet(page).getByTestId('swap-add-own')).toHaveText('Add my own');
+		// A swap is not a lasting change: nothing in the sheet asks first.
+		await expect(sheet(page)).not.toHaveAccessibleDescription(/Today you’ll do/);
+	});
+});
+
 test.describe('machine unavailable', () => {
 	test('swaps for this session only: the substitute logs as itself, never with the planned load', async ({
 		page,
@@ -223,8 +280,9 @@ test.describe('machine unavailable', () => {
 		await expect(xl(page)).toHaveText('200');
 
 		await act(page, 'machine_unavailable');
-		await expect(sheet(page).getByRole('heading', { name: 'Swap for this session' })).toBeVisible();
-		await expect(option(page, 'Hack squat')).toContainText(/Needs /);
+		await expect(sheet(page).getByRole('heading', { name: 'Swap leg press' })).toBeVisible();
+		await expect(sheet(page).getByText('Just for today. Your plan stays the same.')).toBeVisible();
+		await expect(option(page, 'Hack squat')).toContainText(/needs /i);
 		await captureScreen(page, testInfo, 'workout-substitute');
 		await option(page, 'Hack squat').click();
 		await expect(sheet(page)).toBeHidden();
@@ -280,6 +338,32 @@ test.describe('machine unavailable', () => {
 		await option(page, 'Hack squat').click();
 		await expect(heading(page)).toHaveText('Hack squat');
 		await expect(xl(page)).not.toHaveText('230');
+	});
+
+	test('Plates for a substitute with no weight yet reads this bar, never the planned exercise’s weight', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request, { before: legPressHistory(page) });
+		await goTo(page, 'Leg press');
+		await enterNumbers(page, { load: '230' });
+		await setScreen(page).getByTestId('complete-set').click();
+		await afterDone(page);
+		await goTo(page, 'Leg press');
+
+		await act(page, 'machine_unavailable');
+		await option(page, 'Hack squat').click();
+		await expect(heading(page)).toHaveText('Hack squat');
+		await expect(xl(page)).toHaveText('—');
+
+		await setScreen(page).getByTestId('exercise-line').click();
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for this bar');
+		await expect(sheet(page).getByTestId('action-plates')).not.toContainText(/230|200/);
+		// With a weight at hand it is that weight.
+		await closeSheet(page, 'exercise-actions-sheet');
+		await enterNumbers(page, { load: '120' });
+		await setScreen(page).getByTestId('exercise-line').click();
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for 120 kg');
 	});
 
 	test('a substitute’s set rows and logger never show the planned load; logged sets stay', async ({
@@ -380,13 +464,17 @@ test.describe("I don't like this exercise", () => {
 		const { workoutId } = await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await act(page, 'dislike');
+		// A lasting dislike lists the replacements only: Add my own is for a swap, or when none fits.
+		await expect(sheet(page).getByTestId('swap-add-own')).toHaveCount(0);
 		await option(page, 'Hack squat').click();
-		await expect(
-			sheet(page).getByRole('heading', { name: "Don't prescribe Leg press again?" })
-		).toBeVisible();
-		await expect(sheet(page).getByTestId('dislike-confirmation')).toHaveText(
-			"Today you'll do Hack squat, and your plan uses it from today. You can change this in Profile → Exercises."
+		await expect(sheet(page).getByRole('heading', { name: 'No more leg press?' })).toBeVisible();
+		// The sentence is the dialog's description, so it is heard with the title.
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'Today you’ll do hack squat, and your plan uses it from today. You can undo this in Profile.'
 		);
+		await expect(sheet(page).getByTestId('dislike-confirm')).toHaveText('Stop giving it to me');
+		// The safe control has the focus: Enter never confirms a lasting change.
+		await expect(sheet(page).getByTestId('dislike-cancel')).toBeFocused();
 		await captureScreen(page, testInfo, 'workout-dislike-confirm');
 		await sheet(page).getByTestId('dislike-cancel').click();
 		await expect(sheet(page)).toBeHidden();
@@ -441,8 +529,8 @@ test.describe('other cases', () => {
 	}) => {
 		const { workoutId } = await startFromKit(page, request);
 		await goTo(page, 'Pull-up');
-		await act(page, 'suggest_alternative');
-		await expect(sheet(page).getByRole('heading', { name: 'Alternatives' })).toBeVisible();
+		await act(page, 'machine_unavailable');
+		await expect(sheet(page).getByRole('heading', { name: 'Swap pull-up' })).toBeVisible();
 		await option(page, 'Assisted pull-up').click();
 		// The page behind the sheet stays inert until it has closed.
 		await expect(sheet(page)).toBeHidden();
@@ -490,15 +578,21 @@ test.describe('other cases', () => {
 			pick: (p) => p.sessions.find((s) => s.title === 'Full body')
 		});
 		await goTo(page, 'Power clean');
-		await act(page, 'suggest_alternative');
-		const empty = sheet(page).getByTestId('alternatives-empty');
-		await expect(empty).toContainText('Nothing fits right now');
-		await expect(empty.getByTestId('alternatives-blocked')).toContainText(/Needs/);
+		await act(page, 'machine_unavailable');
+		await expect(
+			sheet(page).getByRole('heading', { name: 'Nothing fits right now' })
+		).toBeVisible();
+		await expect(sheet(page).getByTestId('alternatives-empty')).toHaveText(
+			'No alternative suits your equipment, injuries and preferences.'
+		);
+		await expect(sheet(page).getByTestId('alternatives-blocked')).toContainText(/Needs/);
 		await expect(sheet(page).getByTestId('alternative')).toHaveCount(0);
+		await expect(sheet(page).getByTestId('empty-add-own')).toHaveText('Add my own exercise');
+		await expect(sheet(page).getByTestId('empty-skip')).toHaveText('Skip power clean');
 		await captureScreen(page, testInfo, 'workout-substitute-empty');
 		await audit(page, 'the empty alternatives');
 
-		await empty.getByTestId('empty-skip').click();
+		await sheet(page).getByTestId('empty-skip').click();
 		await expect(sheet(page)).toBeHidden();
 		await expect(heading(page)).not.toHaveText('Power clean');
 	});
@@ -506,8 +600,10 @@ test.describe('other cases', () => {
 	test('Skip exercise skips the remaining sets and moves on', async ({ page, request }) => {
 		const { workoutId } = await startFromKit(page, request);
 		await expect(heading(page)).toHaveText('Back squat');
-		await act(page, 'skip');
-		await expect(sheet(page)).toBeHidden();
+		// Skip exercise is What happened?'s now, not the exercise sheet's.
+		await setScreen(page).getByTestId('set-more').click();
+		await page.getByTestId('what-happened').getByTestId('happened-skip-exercise').click();
+		await expect(page.getByTestId('what-happened')).toBeHidden();
 		await expect(heading(page)).toHaveText('Leg press');
 		await synced(page);
 		const rows = await query<{ skipped: boolean }>(
@@ -588,7 +684,7 @@ test.describe('other cases', () => {
 		expect(await versions()).toBe(1);
 	});
 
-	test('the sheet passes axe in dark and light, with its alternatives open', async ({
+	test('the sheet passes axe in dark and light, at its rows, its alternatives and its confirmation', async ({
 		page,
 		request
 	}) => {
@@ -596,10 +692,17 @@ test.describe('other cases', () => {
 		await goTo(page, 'Leg press');
 		await setScreen(page).getByTestId('exercise-line').click();
 		await expect(sheet(page)).toBeVisible();
-		await audit(page, 'the quick actions');
-		await sheet(page).getByTestId('action-suggest_alternative').click();
+		await audit(page, 'the exercise sheet');
+		await sheet(page).getByTestId('action-machine_unavailable').click();
 		await expect(sheet(page).getByTestId('alternative').first()).toBeVisible();
 		await audit(page, 'the alternatives');
+		await sheet(page).getByTestId('alternative').first().click();
+		await expect(sheet(page)).toBeHidden();
+		await setScreen(page).getByTestId('exercise-line').click();
+		await sheet(page).getByTestId('action-dislike').click();
+		await sheet(page).getByTestId('alternative').first().click();
+		await expect(sheet(page)).toHaveAccessibleDescription(/^Today you’ll do /);
+		await audit(page, 'the dislike’s confirmation');
 	});
 });
 
@@ -623,8 +726,8 @@ test.describe('desktop', () => {
 	}, testInfo) => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
-		await act(page, 'suggest_alternative');
-		const dialog = page.getByRole('dialog', { name: 'Alternatives' });
+		await act(page, 'machine_unavailable');
+		const dialog = page.getByRole('dialog', { name: 'Swap leg press' });
 		await expect(dialog).toBeVisible();
 		const options = sheet(page).getByTestId('alternative');
 		await expect(options.first()).toBeFocused();
@@ -647,14 +750,18 @@ test.describe('desktop', () => {
 			await expect(options.nth(i)).toHaveCSS('outline-style', 'solid');
 		}
 
-		// Hover strengthens the option's border.
+		// Hover tints the option's row (MenuRow's surface-2).
 		const last = options.nth(count - 1);
 		await page.keyboard.press('Home');
-		const before = await last.evaluate((el) => getComputedStyle(el).borderTopColor);
+		const before = await last.evaluate((el) => getComputedStyle(el).backgroundColor);
 		await last.hover();
 		await expect
-			.poll(() => last.evaluate((el) => getComputedStyle(el).borderTopColor))
+			.poll(() => last.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(before);
+		// Tab goes on from the last option to Add my own.
+		await page.keyboard.press('End');
+		await page.keyboard.press('Tab');
+		await expect(sheet(page).getByTestId('swap-add-own')).toBeFocused();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-substitute-desktop');
 	});

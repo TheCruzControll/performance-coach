@@ -331,7 +331,11 @@ test.describe('starting a planned session', () => {
 		const session = today('Muay Thai class');
 		await page.goto(startUrl(session));
 		await expect(page).toHaveURL(/\/workout\/session$/);
-		await expect(page.getByTestId('session-plan')).toHaveText('Class · 90 min · RPE 7');
+		// The class's live screen (v2/13f): its title and the plan's minutes and effort in one hint.
+		await expect(page.getByTestId('session-label')).toHaveText(session.title);
+		await expect(page.getByTestId('session-hint')).toHaveText(
+			'90 min planned at effort 7. Finish when you’re out.'
+		);
 		const { id } = (await activeWorkout(page))!;
 		expect(await landed(page, id)).toMatchObject({ lineage: session.lineage });
 	});
@@ -810,7 +814,11 @@ test.describe('ad hoc', () => {
 		await expect(page.getByTestId('workout-header').getByRole('heading', { level: 1 })).toHaveText(
 			'Pad work'
 		);
-		await expect(page.getByTestId('session-line')).toHaveText('Today · your own session');
+		await expect(page.getByTestId('session-hint')).toHaveText(
+			'The clock is all there is to do. Finish when you’re out.'
+		);
+		// Finish is How was it?, whose What kind is the kind it started as.
+		await page.getByTestId('class-finish').click();
 		await expect(page.getByTestId('session-kind')).toContainText('Pad work');
 		const { id, kit } = (await activeWorkout(page))!;
 		expect(kit).toMatchObject({

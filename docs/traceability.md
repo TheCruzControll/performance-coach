@@ -18,7 +18,7 @@ project, failed or not run), and a row citing one is unproven, as is a row that 
 unit and integration jobs passed whole; they keep no per-test report, so a vitest test that skips
 itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 
-569 rows: 384 proven, 162 unproven, 23 missing.
+569 rows: 383 proven, 163 unproven, 23 missing.
 
 | Source | Rows | Proven | Unproven | Missing |
 | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | §5 Adaptive programming & progression | 42 | 30 | 12 | 0 |
 | §6 Exercise substitutions & feedback | 11 | 10 | 1 | 0 |
 | §7 Workout application & interface | 32 | 25 | 7 | 0 |
-| §8 Timers & utilities | 15 | 12 | 2 | 1 |
+| §8 Timers & utilities | 15 | 11 | 3 | 1 |
 | §9 Workout persistence & training history | 28 | 26 | 2 | 0 |
 | §10 Analytics & dashboard | 21 | 14 | 7 | 0 |
 | §11 Weekly reviews & training cycles | 30 | 15 | 15 | 0 |
@@ -54,7 +54,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | M8 Performance & design refinement | 2 | 0 | 1 | 1 |
 | M9 Final QA & production release | 3 | 0 | 2 | 1 |
 
-## An agent can close (92)
+## An agent can close (93)
 
 | Row | Status | Why | Closes when |
 | --- | --- | --- | --- |
@@ -86,6 +86,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | 7.27 | unproven | e2e proof e2e/workout-run.serial.e2e.ts ("the interval run screen by screen: pace as typed, a reload restores it, Postgres has the totals and 14 segments") is not in the record of full run 47607216918, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 7.29 | unproven | e2e proof e2e/workout-run.serial.e2e.ts ("the interval run screen by screen: pace as typed, a reload restores it, Postgres has the totals and 14 segments") is not in the record of full run 47607216918, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 8.8 | unproven | A Playwright test picks a preset bar (15 kg) and it is kept after a reload, but the Bar weight stepper in Bar and plates, the only way to set a bar none of the presets names (or 0 for a machine), is driven by no e2e test; only plate-choices' unit test covers the option it adds. | A case in e2e/workout-plates.e2e.ts that sets Bar weight to a non-preset value (say 18 kg), sees the Bar row and the loading follow it, and keeps it after a reload. |
+| 8.13 | unproven | e2e proof e2e/workout-plates.e2e.ts ("the plank and the pull-up have no Plates row; the leg press has one") is not in the record of full run 47607216918, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 10.2 | unproven | The exercise page’s rep maxes (best weight at each rep count) are checked against SQL, but its “Top sets” list, the weight × reps of each week that shows the progression over time, is asserted by no Playwright test; only the domain function is unit-tested. | A progress-exercise.serial.e2e.ts assertion that each top-set row (data-testid="top-set") equals the twelve-weeks oracle’s heaviest working set and reps per week. |
 | 10.9 | unproven | Playwright checks each run type’s pace over the whole period, not its trend: each type’s weekly paces (its table twin under How it’s worked out) and its verdict are asserted by no test. | A progress-running.serial.e2e.ts assertion that each run type’s pace chart table twin holds the oracle’s weekly pace, week by week. |
 | 10.10 | unproven | Playwright checks only the period’s single longest run; the long run week by week (the chart-long-run twin on the Running numbers page, /progress/running/numbers) and its jump line are asserted by no test. | A progress-running.serial.e2e.ts assertion that the long-run chart’s table twin holds each week’s long run from the oracle. |
@@ -520,7 +521,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | 8.10 | common plate denominations | `src/lib/domain/plates.ts` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train)<br>e2e: `e2e/workout-plates.e2e.ts` (pounds keep their own inventory, on the 45 lb bar) | proven |
 | 8.11 | plates per side | `src/lib/ui/components/training/PlateCalculator.svelte`<br>`src/lib/domain/plates.ts` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train) | proven |
 | 8.12 | visual plate representation | nothing | none | missing |
-| 8.13 | accessible from the workout screen | `src/routes/workout/PlateSheet.svelte`<br>`src/lib/ui/workout/SetRow.svelte` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train)<br>e2e: `e2e/workout-plates.e2e.ts` (the plank and the pull-up rows have no plate button; the leg press has one per set) | proven |
+| 8.13 | accessible from the workout screen | `src/routes/workout/PlateSheet.svelte`<br>`src/routes/workout/ExerciseActionsSheet.svelte` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train)<br>e2e: `e2e/workout-plates.e2e.ts` (the plank and the pull-up have no Plates row; the leg press has one) | unproven |
 | 8.14 | common bar configs | `src/lib/domain/plates.ts`<br>`src/lib/ui/components/training/plate-choices.ts` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train)<br>e2e: `e2e/workout-plates.e2e.ts` (pounds keep their own inventory, on the 45 lb bar)<br>unit: `src/lib/ui/components/training/plate-choices.test.ts` (offers the common bars, named as Train always has) | proven |
 | 8.15 | customizable available plates | `src/lib/ui/components/training/PlateInventory.svelte`<br>`src/lib/client/plates.ts` | e2e: `e2e/workout-plates.e2e.ts` (a 102.5 kg set opens at 102.5 kg on the 20 kg bar; the edited inventory is what loads, after a reload and in Train)<br>e2e: `e2e/workout-plates.e2e.ts` (pounds keep their own inventory, on the 45 lb bar) | proven |
 

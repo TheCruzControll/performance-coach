@@ -14,7 +14,7 @@
     search adds the first result, Enter or a tap on a result adds that.
   - Picking one adds it after the session's last exercise and makes it current, on this device
     only until its first set is logged (`onpicked`: the view closes the screen).
-  - Nothing matches: 'Nothing called sled push.' and a row that adds it as the owner's own.
+  - Nothing matches: 'Nothing called yoke walk.' and a row that adds it as the owner's own.
   - No library on this device and offline: 'Your exercise list isn’t on this device yet', with Try
     again. Online with no answer: the list couldn’t load, with Try again. No Add my own without the
     list (the form checks the name against it).
@@ -69,7 +69,8 @@
 	/**
 	 * The cached list at once, then the server's when it answers. A retry (`again`) unmounts the
 	 * Try again row that had the focus, so the focus returns to the search once the list arrives, or
-	 * to the new Try again if it did not.
+	 * to the new Try again if it did not. Only when the focus has fallen to the page: a refresh that
+	 * answers late never takes it from where the owner has put it meanwhile.
 	 */
 	async function load(again = false) {
 		const mine = ++loads;
@@ -83,6 +84,8 @@
 		if (!again) return;
 		await tick();
 		if (mine !== loads) return;
+		const at = document.activeElement;
+		if (at && at !== document.body) return;
 		const target = search?.isConnected
 			? search
 			: document.querySelector<HTMLElement>('[data-testid="picker-retry"]');

@@ -184,13 +184,16 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.13',
 		quote: 'accessible from the workout screen',
 		surface: 'screen',
-		meets: ['src/routes/workout/PlateSheet.svelte', 'src/lib/ui/workout/SetRow.svelte'],
+		meets: [
+			'src/routes/workout/PlateSheet.svelte',
+			'src/routes/workout/ExerciseActionsSheet.svelte'
+		],
 		proof: [
 			{ kind: 'e2e', file: PLATES, title: PLATES_JOURNEY },
 			{
 				kind: 'e2e',
 				file: PLATES,
-				title: 'the plank and the pull-up rows have no plate button; the leg press has one per set'
+				title: 'the plank and the pull-up have no Plates row; the leg press has one'
 			}
 		]
 	},

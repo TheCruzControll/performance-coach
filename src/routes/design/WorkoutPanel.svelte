@@ -93,6 +93,12 @@
 		{ startedAt: now - 25 * MINUTE, accumulatedMs: 0, runningSince: now - 25 * MINUTE },
 		{ startedAt: now - 50 * MINUTE, accumulatedMs: 42 * MINUTE + 13_000, runningSince: null }
 	]);
+	/** The class's clock (v2/13f, Paper F7): its own, running, so the pause specimens above leave it be. */
+	const classClock: StopwatchState = {
+		startedAt: now - (42 * 60 + 10) * 1000,
+		accumulatedMs: 0,
+		runningSince: now - (42 * 60 + 10) * 1000
+	};
 	/** A paused stopwatch's Resume or Reset, as the workout header offers them. */
 	let options = $state(false);
 	let chosen = 0;
@@ -255,11 +261,7 @@
 			{#each SET_ROWS as row (row.state)}
 				{@const editable =
 					row.state === 'done' || row.state === 'missed' || row.state === 'skipped'}
-				<SetRow
-					{row}
-					onedit={editable ? () => {} : undefined}
-					onplates={row.state === 'current' ? () => {} : undefined}
-				/>
+				<SetRow {row} onedit={editable ? () => {} : undefined} />
 			{/each}
 		</ol>
 	</Section>
@@ -405,8 +407,6 @@
 				adds={!sets.some((row) => row.state === 'current')}
 				onedit={(set) =>
 					(handed = `set ${set.setIndex}: the workout opens its editor over this sheet`)}
-				onplates={(request) =>
-					(handed = `${request.label}: the workout opens the plate calculator over this sheet`)}
 				onadd={() => (handed = 'a set added: the workout shows it')}
 			/>
 		{/if}
@@ -471,6 +471,10 @@
 					onoptions={() => ((chosen = i), (options = true))}
 				/>
 			{/each}
+		</div>
+		<!-- A class's live screen (v2/13f, Paper F7): the time alone as 112 px numerals, sized to its column. -->
+		<div class="clock-xl" data-testid="stopwatch-xl">
+			<Stopwatch stopwatch={classClock} variant="xl" label="Class time" />
 		</div>
 		<BottomSheet bind:open={options} title="Workout time paused">
 			{#snippet footer()}
@@ -602,6 +606,16 @@
 	.caption {
 		font-size: var(--text-xs);
 		color: var(--color-text-tertiary);
+	}
+
+	/* The phone's block: 390 px less the gutters, the clock sizing to it as it does in the class. */
+	.clock-xl {
+		display: flex;
+		margin-top: var(
+			--space-6
+		); /* clear of the plain clock's 44 px toggle above (11 px of it is beyond its text) */
+		max-width: 21rem;
+		container-type: inline-size;
 	}
 
 	.inline {

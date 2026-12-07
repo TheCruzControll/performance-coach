@@ -5,12 +5,14 @@ import { createMutation, type LoggedSet, type Mutation } from '#lib/domain/worko
 import { project } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
+	alternativeLine,
 	clockLine,
 	conflictWords,
 	exerciseRowWords,
 	exercisesLine,
 	finishEarlyWords,
 	openPlanned,
+	platesLabel,
 	restRowWords,
 	sessionMenuRows,
 	signedOutWords,
@@ -357,5 +359,49 @@ describe('signedOutWords (A4: what waits on this device, and the way back)', () 
 		expect(signedOutWords(25)).toBe(
 			'25 changes are waiting here. Sign in and they send, then your workout comes back.'
 		);
+	});
+});
+
+describe('alternativeLine (C6: the line under an alternative’s name)', () => {
+	it('joins the parts that exist with a middle dot, the first with a capital', () => {
+		expect(
+			alternativeLine({
+				reason: 'same movement',
+				needs: 'Needs a dumbbell',
+				last: 'last time 80 kg × 5 reps'
+			})
+		).toBe('Same movement · needs a dumbbell · last time 80 kg × 5 reps');
+		expect(alternativeLine({ reason: 'Same movement', last: 'last time 80 kg × 5 reps' })).toBe(
+			'Same movement · last time 80 kg × 5 reps'
+		);
+		expect(alternativeLine({ reason: 'Same movement', needs: 'Needs a dumbbell' })).toBe(
+			'Same movement · needs a dumbbell'
+		);
+	});
+
+	it('capitalises a lone part and leaves an empty one out', () => {
+		expect(alternativeLine({ needs: 'Needs the leg press' })).toBe('Needs the leg press');
+		expect(alternativeLine({ reason: null, needs: '', last: 'last time 8 reps' })).toBe(
+			'Last time 8 reps'
+		);
+	});
+
+	it('has no line when nothing is said', () => {
+		expect(alternativeLine({})).toBeUndefined();
+		expect(alternativeLine({ reason: '', needs: null, last: undefined })).toBeUndefined();
+	});
+});
+
+describe('platesLabel (C5: the plates row)', () => {
+	it('names the set’s weight in its unit', () => {
+		expect(platesLabel(100, 'kg')).toBe('Plates for 100 kg');
+		expect(platesLabel(97.5, 'kg')).toBe('Plates for 97.5 kg');
+		expect(platesLabel(225, 'lb')).toBe('Plates for 225 lb');
+	});
+
+	it('says this bar while the set has no weight', () => {
+		expect(platesLabel(undefined, 'kg')).toBe('Plates for this bar');
+		expect(platesLabel(null, 'lb')).toBe('Plates for this bar');
+		expect(platesLabel(0, 'kg')).toBe('Plates for this bar');
 	});
 });

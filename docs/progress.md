@@ -38,6 +38,25 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
+  the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
+  the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the
+  title, the class clock in 112 px numerals, one hint with the plan's minutes and effort, Finish
+  and 'Something hurts'), and Finish, or the × menu's Finish workout, goes to How was it? with
+  `‹ Workout` in the top line. Save is the one way to save and ends the class: the other.log and
+  the finish in one write, then History or Finished; Something hurts reports the pain and goes
+  to How was it? too. The × menu's Pause the clock (Resume the clock), Swap to a lighter
+  session and Ask the coach are the live screen's, so a paused class says where it resumes. `WorkoutHeader`, `HeaderFinish`, the Shell's header branch and its grid, 40 rem
+  column and 20 px gutter rules are deleted (`focus` is the Shell's required prop). `Stopwatch`
+  has `variant="xl"`, and `/design` shows it. e2e written, CI's to run: `workout-other.serial`
+  (the live screen, Save ending the class, the pain report, the × menu, the desk geometry; the
+  'rounds changed to 7 after it synced' test is gone, the edit of a synced other.log is the
+  integration test's), `journey-run-muay-thai.serial`, `season-story`, `workout-start.serial`,
+  `perf-workout`, `design-workout`. Unit: `OtherView.test.ts`. Budget, measured on a build of the
+  head and of main: precache 290 files, 1,085.8 KB decoded against main's 294 files, 1,081.8 KB
+  (+4.0 KB, not the -10 KB the spec expected); `/workout` 58.0 KB JS and 9.0 KB CSS, `/workout/session`
+  58.1 and 8.1, `/workout/run` 57.7 and 8.1 (gzip), all passing. The cost is the three prerendered
+  pages, which now inline `IconButton`'s and `Stopwatch`'s xl CSS (`docs/performance.md`).
 - **Instrument v2 a class's "How was it?" (`v2/13e`), the fifth of seven for `v2/13`.**
   `/workout/session` draws Paper's F8 in the page, still under the workout header (`v2/13f` takes
   the header away): the heading, the duration as a 60 px stepper, the effort question inline
@@ -160,6 +179,26 @@ and updates milestones.md.
   quietly; the Up next button's `aria-haspopup` and the sheet's dead description are gone. The
   e2e's 'sled push' is 'yoke walk' (the catalogue holds Sled push). The e2e and unit runs are
   CI's to prove.
+- **Instrument v2 the exercise sheet is five sentences, and swapping is one list (`v2/11f`), the
+  sixth of eleven for `v2/11`.** The set screen's exercise line opens a dialog named after the
+  exercise (`ExerciseActionsSheet.svelte`, C5): Swap it for today, Plates for 100 kg, Ask the
+  coach about it and Don’t give me this again, plain `MenuRow`s with a chevron (the fifth, the
+  note, is `v2/11k`'s). Swap it for today is today's machine-unavailable action, so its swaps
+  record `equipment_unavailable` (Q11), and it replaces Suggest an alternative; 'Swap leg press'
+  says 'Just for today. Your plan stays the same.', each alternative a row over one line
+  (`alternativeLine`: why it fits, what it needs, 'last time 80 kg × 5 reps'), and 'Add my own'
+  hands the form to the strength view. With nothing that fits (C7) the title is 'Nothing fits
+  right now', with the sentence, the blocked reasons as quiet lines, Add my own exercise and
+  'Skip power clean'. Don’t give me this again lists 'Pick a replacement', then 'No more
+  Romanian deadlift?' (C8) says what changes and keeps one secondary button, Stop giving it to
+  me, and a link Cancel, with the focus on Cancel. The plate calculator left Sets so far's rows
+  (`SetRow`'s button, `SetsRow.plates`) for the sheet's row, at the set at hand's weight, or the
+  heaviest logged here with none at hand, 'Plates for this bar' with none (`platesLabel`).
+  This hurts and Skip exercise left the sheet: What happened? has both. `AlternativeList` is
+  rows in the Fix and the pain sheet too. The follow-ups of 11e's review are in: Try again moves
+  the focus only when it has fallen to the page, the verify-coach walk says 'yoke walk', the
+  add-exercise e2e checks that no dialog is open when the picker draws, and a bout of 0:47 is
+  typed in the custom-exercise e2e. The e2e, integration and budget runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

@@ -362,21 +362,22 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('rest-timer')).toHaveAttribute('data-phase', 'running');
 			});
 			await shot('workout', 'this-hurts', async () => {
-				// The resting screen is the screen until its Start next set (v2/10b); the set's label
-				// line opens its options (v2/10d).
+				// The resting screen is the screen until its Start next set (v2/10b); the set's
+				// "Something went differently" opens What happened?, whose Something hurts opens the
+				// pain sheet (the exercise sheet no longer has it, v2/11f).
 				await page.getByTestId('start-next').click();
-				await page.getByTestId('set-logger').getByTestId('exercise-line').click();
-				await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();
+				await page.getByTestId('set-logger').getByTestId('set-more').click();
+				await page.getByTestId('what-happened').getByTestId('happened-pain').click();
 				await expect(page.getByTestId('pain-sheet')).toBeVisible();
 			});
 			await shot('workout', 'finish', async () => {
-				// This hurts opens over the quick actions sheet: close both, or its scrim takes the tap.
+				// This hurts opens over What happened?: close both, or its scrim takes the tap.
 				await page.keyboard.press('Escape');
 				await expect(page.getByTestId('pain-sheet')).toBeHidden();
-				const actions = page.getByTestId('exercise-actions-sheet');
-				await expect(actions).toBeVisible();
+				const happened = page.getByTestId('what-happened');
+				await expect(happened).toBeVisible();
 				await page.keyboard.press('Escape');
-				await expect(actions).toBeHidden();
+				await expect(happened).toBeHidden();
 				await finishFromLeaving(page);
 				await expect(page.getByTestId('finish-sheet')).toBeVisible();
 			});

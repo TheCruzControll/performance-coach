@@ -2159,6 +2159,38 @@ The fix rounds' own additions (held keys, the double tap on Done) are `FocusGuar
 `held-key.ts`, exported from the menu's chunk (12.1 KB on that run), which loads after the first
 paint, so no page's initial JS carries them and no file is expected from them.
 
+v2/13f (the class is a live screen, and the header goes) was expected to give bytes back (spec
+16.2: about 10 KB) and gave none. Measured, on a local build of this head and of main's `3bfa5783`
+(CI's run 47800827757 agrees to 0.4 KB, the fix round's additions): precache **294
+files, 1,081.8 KB** decoded on main, **290 files, 1,085.8 KB** here (+4.0 KB; CI's head, before
+the fix round: 1,085.4 KB). By kind: HTML 149.8 to 154.6 KB (+4.8), CSS 157.5 to 157.1 KB (-0.4),
+JS 678.8 to 678.5 KB (-0.3). The deleted code was all in lazy chunks that nothing but the precache
+counted (`WorkoutHeader`, `HeaderFinish`, the Shell's `Finish` and `Completed` loaders: -4 files),
+so the give-back is small; the cost is in the three prerendered pages, which inline their route's
+CSS. Per page, `/workout` 42.1 to 43.9 KB, `/workout/run` 36.1 to 37.9 KB, `/workout/session`
+36.8 to 37.9 KB:
+
+- `IconButton`'s CSS (2.7 KB decoded) is now in the first-paint set of all three routes. It is
+  not new code: SvelteKit's `find_deps` skips a chunk's CSS when the chunk is first reached
+  through a dynamic import, and on main the Shell's lazy menu reached `IconButton` before the
+  top line did. With the top line and the Shell in one chunk (all three routes now pass `focus`),
+  the static import comes first and the CSS is inlined. The top line draws no `IconButton` before
+  its menu loads, so this is bytes for nothing, but nothing cheap undoes it: the order is the
+  traversal's, and a lazy `IconButton` in `TopLine` is a change of its own.
+- `Stopwatch`'s `xl` rules (0.5 KB) are in the stylesheet every page's first paint awaits
+  (`WorkoutClock`), so they are inlined three times. Moving them to the class view or a shared
+  `.css` needs a selector that beats the scoped `.stopwatch[data-paused] .time`, which is fragile
+  for 1.5 KB; left as it is.
+- The Shell's own CSS (`Shell.css`, 3.9 KB) is gone; its rules that stay (the body, the columns,
+  the desk centring) moved into the chunk of `TopLine`, now 4.3 KB, where the top line and the
+  Shell are one chunk.
+  Initial JS gzip (main to here): `/workout` 58.9 to 58.0 KB, `/workout/run` 58.5 to 57.7 KB,
+  `/workout/session` 57.9 to 58.1 KB; route CSS gzip: 8.7 to 9.0, 7.7 to 8.1 and 7.8 to 8.1 KB. All
+  pass. The precache keeps 14.2 KB of the 1,100 KB limit and 10 of the 300 files; `precacheKb` and
+  `precacheFiles` are unchanged. The row's acceptance ("budgets back within +3 KB of today") is not
+  met: the total is +4.0 KB over main, and 17 KB over spec 16.1's 1,068.4 KB, the rest of it other
+  rows'. It is recorded in `docs/known-issues.md`.
+
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run
 47666949116, `80c43cd2`): **+3.1 KB**, over the row's +1.5 KB share. The menu's chunk went from 9.6
@@ -2187,15 +2219,41 @@ the owner). PR 838 (zod and the schemas out of the precache) has since taken mai
 `v2/11i`'s deletions take some of this back; plan their headroom from the measured figure.
 
 v2/11e (adding an exercise, and your own, are screens) was estimated at +0.3 KB on `/workout` and
-+1 KB on the precache. CI measured it (run 47784458500, head `37af2fe0`): `/workout` **59.4 KB**
-(+0.8 KB over the merge base's 58.6 KB, 0.5 KB over §15's +0.3 KB; limit 62) and the precache
-**1,081.9 KB**, so the estimate ran 0.5 KB low on `/workout`: the strength view hosts three asides
-in the initial chunk, which the lazy chunks cannot take. The fix round (a wait for the closing
-dialog before the picker draws, the list passed to the form, a retry that returns the focus, the
-sheet's dead description and Up next's `aria-haspopup` out) measured **59.3 KB** and 295 files and
-1,080.2 KB of precache on the builder's own Node build of the head merged with main, so the route
-is 0.1 KB back and the overrun over §15 stays; it is recorded, not hidden, and CI's
-`pnpm budgets` has the final figure. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
++1 KB on the precache. CI measured its first head (run 47784458500, head `37af2fe0`): `/workout`
+**59.4 KB** and the precache **1,081.9 KB**. The fix round (a wait for the closing dialog before
+the picker draws, the list passed to the form, a retry that returns the focus, the sheet's dead
+description and Up next's `aria-haspopup` out) was measured by CI on the fixed head (run 47790093376) against main at `231807da` (run 47783481199), which the head contains:
+
+| Measure                   | main `231807da` | head       | Change  | §15 allows |
+| ------------------------- | --------------- | ---------- | ------- | ---------- |
+| `/workout` initial JS     | 58.5 KB         | 59.3 KB    | +0.8 KB | +0.3 KB    |
+| `/workout/run` initial JS | 58.2 KB         | 58.9 KB    | +0.7 KB | none       |
+| precache (295 files)      | 1,077.3 KB      | 1,080.2 KB | +2.9 KB | +1.5 KB    |
+
+So the row is over §15 on two measures, not one: `/workout` by 0.5 KB and the precache by 1.4 KB
+(the file count is unchanged). The strength view hosts three asides in the initial chunk, which
+the lazy chunks cannot take, and the screens' code is new weight in the precache. It is recorded,
+not hidden. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
+
+v2/11f (the exercise sheet in five sentences, and swapping) was planned at no more than +1 file,
++1.5 KB of precache and +0.3 KB on `/workout`. The base column is the builder's own Node build
+of its base (`3bfa5783`, v2/11e and its follow-ups merged); the head column is what CI measured
+on the pull request's head (run 47799771239, `pnpm budgets`):
+
+| Measure                   | base       | head       | Change  |
+| ------------------------- | ---------- | ---------- | ------- |
+| `/workout` initial JS     | 58.9 KB    | 58.9 KB    | 0       |
+| `/workout` route CSS      | 8.7 KB     | 8.7 KB     | 0       |
+| `/workout/run` initial JS | 58.5 KB    | 58.5 KB    | 0       |
+| precache (294 files)      | 1,081.8 KB | 1,078.8 KB | -3.0 KB |
+
+CI's precache line: "294 files, 1078.8 KB decoded (456.5 KB gzip); budget ≤ 300 files, ≤ 1100 KB
+decoded: pass". The deletions are the sheet's five card rows, the pain entry, `SetRow`'s plate
+button and the cards of `AlternativeList`; the additions are the rows' words (`alternativeLine`,
+`platesLabel`) and the plate request the view builds on a tap, all in lazy chunks or too small to
+move `/workout`'s 0.1 KB. The 11e overrun on `/workout` stays (it is the base's); the precache is
+back under it. The fix round's changes (two rows and a freeze of the sheet's view) are in lazy
+chunks too; CI's `pnpm budgets` on the final head has the last figure.
 
 ### Headroom and the M4 workout-screen plan
 

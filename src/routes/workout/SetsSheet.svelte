@@ -5,8 +5,6 @@
   titled by the exercise.
   - A logged or skipped row is a button: `onedit` opens its editor (SetEditor, fetched on
     `onintent`) over this sheet, and closing it comes back to the row.
-  - A row of an exercise loaded with a bar or plates keeps its plate button: `onplates` opens the
-    plate calculator at that set's weight, focus coming back to the button.
   - Add a set, once every planned set is done or skipped and the exercise has not ended: closes,
     then `onadd` shows the extra set.
   Its rows are SetRow's, in Paper's row (v2/10d): 60 px, a hairline under each but the last. A
@@ -18,7 +16,7 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import SetRow from '#lib/ui/workout/SetRow.svelte';
 	import MenuRow from './MenuRow.svelte';
-	import type { PlatesRequest, SetsRow } from './sheet-rows.ts';
+	import type { SetsRow } from './sheet-rows.ts';
 
 	interface Props {
 		open: boolean;
@@ -30,27 +28,14 @@
 		onedit: (set: CanonicalSet, event: MouseEvent) => void;
 		/** A row's first hover or touch: fetch the editor. */
 		onintent?: () => void;
-		onplates: (request: PlatesRequest, event: MouseEvent) => void;
-		/** A plate button's first touch: fetch the calculator. */
-		onplatesintent?: () => void;
 		onadd: () => void;
 	}
 
-	let {
-		open = $bindable(),
-		title,
-		rows,
-		adds,
-		onedit,
-		onintent,
-		onplates,
-		onplatesintent,
-		onadd
-	}: Props = $props();
+	let { open = $bindable(), title, rows, adds, onedit, onintent, onadd }: Props = $props();
 
 	/**
-	 * A row's button opens a sheet over this one: focused first (Safari never focuses a tapped
-	 * button), so closing that sheet comes back to it.
+	 * A row's button opens the editor over this sheet: focused first (Safari never focuses a tapped
+	 * button), so closing the editor comes back to it.
 	 */
 	function over<T>(open: (value: T, event: MouseEvent) => void, value: T) {
 		return (event: MouseEvent) => {
@@ -70,13 +55,7 @@
 <BottomSheet bind:open {title} data-testid="sets-sheet">
 	<ol class="rows">
 		{#each rows as row, i (i)}
-			<SetRow
-				{row}
-				onedit={row.set ? over(onedit, row.set) : undefined}
-				{onintent}
-				onplates={row.plates ? over(onplates, row.plates) : undefined}
-				{onplatesintent}
-			/>
+			<SetRow {row} onedit={row.set ? over(onedit, row.set) : undefined} {onintent} />
 		{/each}
 	</ol>
 	{#if adds}

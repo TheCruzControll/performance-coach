@@ -215,7 +215,7 @@
 		return setScreenOf(view, { slot, unsaved, lookup, extra, kept });
 	});
 
-	/** Sets so far's rows: what each set asked for or did, the set it edits, its plate request. */
+	/** Sets so far's rows: what each set asked for or did, and the set it edits. */
 	const rows = $derived.by((): SetsRow[] => {
 		if (!slot) return [];
 		// A substitute never shows the planned exercise's load: its own comes from its own sets.
@@ -225,21 +225,12 @@
 				? pair
 				: { ...pair, planned: { ...pair.planned, prescribedWeight: null } }
 		);
-		const loadType = view.exercises[slot.exerciseId]?.loadType;
-		const name = nameOf(slot.exerciseId);
-		// A barbell or plate-loaded exercise's rows open the plate calculator at their weight; a set
-		// not logged, or not saved here, has nothing to edit.
+		// A set not logged, or not saved here, has nothing to edit.
 		return setRows(paired, ended).map((row, i) => {
-			const { logged: set, planned: target } = paired[i]!;
-			const prescribed = target?.prescribedWeight;
-			const plates: PlatesRequest | false = loadType === 'external' && {
-				target: set?.weight ?? prescribed?.value,
-				unit: (set?.weight == null ? prescribed?.unit : set.unit) ?? unit,
-				label: `Set ${row.setIndex} · ${name}`
-			};
+			const set = paired[i]!.logged;
 			return set && unsaved?.sets.has(set.id)
-				? { ...row, plates, state: 'not-saved' as const, word: SET_STATE_WORDS['not-saved'] }
-				: { ...row, plates, set: set ?? undefined };
+				? { ...row, state: 'not-saved' as const, word: SET_STATE_WORDS['not-saved'] }
+				: { ...row, set: set ?? undefined };
 		});
 	});
 	/** Every planned set done or skipped, the exercise not ended: Add a set. */
@@ -600,6 +591,7 @@
 			if (first) store.dispatch(first, ...rest, ...followUps);
 		});
 		happening = false;
+		acting = null;
 		if (choice.action === 'ended_workout') active.finishing = true;
 	}
 
@@ -637,16 +629,49 @@
 
 	// The exercise's options: fetched on the label line's first intent, opened on each tap.
 	let Actions = $state.raw<typeof ExerciseActionsSheet | null>(null);
-	let acting = $state.raw<{ position: number } | null>(null);
+	let acting = $state.raw<{
+		position: number;
+		plates: PlatesRequest | false;
+		more: boolean;
+	} | null>(null);
 	const prefetchOptions = () =>
 		void load(() => import('./ExerciseActionsSheet.svelte')).then((module) => {
 			if (module) Actions = module.default;
 		});
+	/**
+	 * C5's plates row, for an exercise loaded with a bar or plates: the calculator at the set at
+	 * hand's weight (the numerals' own), and with no weight yet there, "Plates for this bar" (spec
+	 * 8.1, D14). With no set at hand, at the heaviest weight this exercise's own logged working sets
+	 * show, in the owner's unit (the top set, the one that is loaded last): never the planned
+	 * exercise's after a swap, and never a warm-up's, a skipped set's or another unit's.
+	 */
+	function platesOf(current: SlotView): PlatesRequest | false {
+		if (view.exercises[current.exerciseId]?.loadType !== 'external') return false;
+		const label = nameOf(current.exerciseId);
+		const shown = screen?.values;
+		if (shown) {
+			const weight = shown.weight ?? 0;
+			return { target: weight > 0 ? weight : undefined, unit: shown.unit, label };
+		}
+		const heaviest = current.sets.reduce<(typeof current.sets)[number] | null>(
+			(top, set) =>
+				set.exerciseId === current.exerciseId &&
+				!set.isSkipped &&
+				!set.isWarmup &&
+				set.unit === unit &&
+				(set.weight ?? 0) > (top?.weight ?? 0)
+					? set
+					: top,
+			null
+		);
+		return { target: heaviest?.weight ?? undefined, unit, label };
+	}
 	function openOptions(event: MouseEvent) {
 		if (!slot) return;
 		focusTapped(event);
 		prefetchOptions();
-		acting = { position: slot.position };
+		// With no planned set at hand What happened? is out of reach: the sheet has its two rows.
+		acting = { position: slot.position, plates: platesOf(slot), more: !screen?.planned };
 	}
 
 	// The exercise's history: fetched on the hint's first intent, opened on each tap.
@@ -1336,8 +1361,6 @@
 			{adds}
 			onedit={edit}
 			onintent={prefetchEditor}
-			onplates={weigh}
-			onplatesintent={prefetchPlates}
 			onadd={addSet}
 		/>
 	{/if}
@@ -1352,9 +1375,10 @@
 			{view}
 			request={acting}
 			store={active.store}
-			{load}
-			onfinish={() => (active.finishing = true)}
 			onaddown={(position) => void openOwn('set', '', position)}
+			onplates={weigh}
+			onplatesintent={prefetchPlates}
+			onpain={openPain}
 		/>
 	{/if}
 
