@@ -123,11 +123,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The sync sheet's fix editor and the sign-out still leave two gaps (found in `v2/12c`'s review,
   both older than it).** The `Still not valid.` alert lands in the sheet while the Fix editor's
   dialog is still modal through its closing motion (up to 420 ms), so a screen reader may not
-  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilds that red line
-  and is where it belongs. A 401 while the sheet is open destroys it through the key block in
-  `SyncStatus.svelte`, and the dialog closes without returning focus, so it stays on the page's
-  body until the next key; the word is a button now (`Sign in to sync`) and could take it. Closed
-  by: `v2/12d` for the first, a focus move after `open = false` for the second.
+  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilt the editors'
+  own red line (`Not sent. …`), which is not this one: this is the sheet's, and stays. A 401 while
+  the sheet is open destroys it through the key block in `SyncStatus.svelte`, and the dialog
+  closes without returning focus, so it stays on the page's body until the next key; the word is a
+  button now (`Sign in to sync`) and could take it. Closed by: drawing the line once the editor
+  has closed, for the first; a focus move after `open = false`, for the second.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -429,12 +430,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The set edit sheet keeps 56 px controls (v2 is 60) until v2/11.** Button and IconButton `lg`
-  are 60 px everywhere else, and the set screen's numbers sheet has them since v2/10d (its test is
-  "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in `e2e/workout-log.e2e.ts`). The
-  set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pins its controls at 56 px and its
-  steppers' text at its pre-v2 size (the label at 13 px, the value at 56 px), so it fits a phone
-  without scrolling. Closes when v2/11 restyles the editor (C3) and removes the pin.
+- **The set edit sheet keeps 56 px controls (v2 is 60) in its edit mode until v2/11.** Button and
+  IconButton `lg` are 60 px everywhere else, and the set screen's numbers sheet has them since
+  v2/10d (its test is "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in
+  `e2e/workout-log.e2e.ts`). Editing a logged set (`src/routes/workout/SetEditSheet.svelte`) pins
+  its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
+  56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
+  v2/11 restyles the editor (C3) and removes the pin.
+- **`v2/12d` is 0.5 KB over its precache share.** CI measured its first head at 292 files and
+  1,054.8 KB decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, where the row's
+  share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
+  `docs/performance.md`). It leaves under 46 KB of the 1,100 KB limit for the rest of the
+  redesign. Closes when a later row gives bytes back, or the limit moves with the owner's say.
 - **The class page keeps the 20 px gutter until v2/13f.** The strength workout has the app's 28 px
   since v2/10d and the run's since v2/13d; `src/routes/workout/Shell.svelte` keeps 20 px, and the
   40 rem readable column from 1024 px, for the page without focus mode. Closes when v2/13f
@@ -1120,8 +1127,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   state, where the disclosure it replaced was readable once Progress had loaded; the exercise page
   behaves the same way. Only a period switch on the page is cancelled offline. CI measured the
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
-  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room is left for the later
-  sub-rows. Focus after Try again and after a period switch whose read fails are as on
+  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
+  sub-rows; it reached 61.7 KB, and `perf/progress-headroom` took it to 60.3 KB (CI's budgets, −1.4 KB,
+  1.7 KB of room) for `v2/17h` and `v2/18d`. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
   under How; its rows are every slot of the lead chart's twin (the week in progress and the weeks
@@ -1354,6 +1362,28 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   owner's email on 2026-11-28; [decisions.md](decisions.md) is what holds.
 
 ## Verification gaps
+
+- **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
+  room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
+  (CI run 47769440978), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on
+  Progress's home"). Not proven
+  until the e2e run on the pull request, in `e2e/progress-weight.serial.e2e.ts` ("How's code") and
+  `e2e/design-charts.e2e.ts`: that the browser keeps the server's How as sent (an opened table
+  twin stays open and the chunk is not fetched), that a client navigation's empty How is busy and
+  a missing chunk reloads the page on opening How, that after a period change at a desk How is busy
+  and holds none of the last period's rows until its code arrives, and that Try again keeps its
+  focus offline. Nothing else rests on an estimate. Unit tests cannot hydrate (no DOM in `unit`),
+  so `PlainChart`'s focus move after a successful retry (WebKit only: Chromium reloads) is proven
+  by no test at all. **WebKit is unproven for these specs** (the next entry).
+
+- **WebKit is unproven for Body weight's How and Progress's plain chart (`perf/progress-headroom`).**
+  The specs that cover them, `e2e/progress-weight.serial.e2e.ts` ("How's code", both tests) and the
+  plain chart's Try again in `e2e/design-charts.e2e.ts`, run in `serial-chromium` and
+  `iphone-chromium` only: CI's WebKit run is the PRD journeys and the season's phone file
+  (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`; `LEGS` in `e2e/projects.ts` allows more, CI does not
+  run them). So how WebKit hydrates the kept markup, empties it on a period change and takes the
+  focus after Try again has not been run. Closes when a scheduled leg runs these two files on the
+  iPhone WebKit project, or a person tries them on an iPhone.
 
 - **The leaving sheet's Discarding step shows its busy and error states only on a start that
   never landed (v2/11b).** Discarding an ordinary workout folds the abandon into the view at once,

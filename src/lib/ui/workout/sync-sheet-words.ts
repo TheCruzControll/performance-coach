@@ -178,5 +178,24 @@ export const SHEET_WORDS = {
 	},
 	stillInvalid: (why: string) => `Still not valid. ${why}`,
 	/** A Save that could not go ahead (the sheet was gone, or another answer was still running). */
-	notSaved: 'That fix wasn’t saved. The change still needs a look.'
+	notSaved: 'That fix wasn’t saved. The change still needs a look.',
+	/** The fix reached the store, but the totals it brings (a segment's) did not. */
+	totalsNotSaved: 'The fix was saved, but its new totals weren’t.'
 } as const;
+
+/**
+ * What a Save says when it did not go through whole, or null when it did (or when a second press
+ * of it waits for the first and says nothing). `wrote`: the fix reached the store, so the owner's
+ * Save was kept whatever followed; `totalsLost`: the totals it brings were then not written.
+ */
+export function saveToast(outcome: {
+	answer: 'done' | 'busy' | 'gone' | 'failed';
+	lost: boolean;
+	wrote: boolean;
+	totalsLost: boolean;
+}): string | null {
+	const { answer, lost, wrote, totalsLost } = outcome;
+	if (answer === 'busy') return null;
+	if (wrote) return totalsLost ? SHEET_WORDS.totalsNotSaved : null;
+	return lost || answer === 'gone' || answer === 'failed' ? SHEET_WORDS.notSaved : null;
+}

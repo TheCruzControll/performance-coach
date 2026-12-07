@@ -11,6 +11,7 @@ import { otherTable } from '#lib/domain/workout/reducers/other.ts';
 import {
 	addMetric,
 	checkValues,
+	fieldsShowError,
 	KIND_WORDS,
 	keyOf,
 	removable,
@@ -232,5 +233,19 @@ describe('the metrics a session takes', () => {
 		expect(serverErrors({ 'payload.metrics': 'Each metric once' }, metrics)).toStrictEqual({
 			metrics: 'Each metric once'
 		});
+	});
+});
+
+describe('fieldsShowError', () => {
+	it('is true when a field the session draws holds the error, so the fix’s line stays quiet', () => {
+		expect(fieldsShowError({ durationMinutes: 'Between 1 and 600 minutes' })).toBe(true);
+		expect(fieldsShowError({ 'metric:bike_calories': 'Enter a number' })).toBe(true);
+		expect(fieldsShowError({ notes: 'Too long' })).toBe(true);
+	});
+
+	it('is false for a refusal with no message at a field, so the fix’s line speaks', () => {
+		expect(fieldsShowError({})).toBe(false);
+		expect(fieldsShowError({ id: 'Not valid' })).toBe(false);
+		expect(fieldsShowError({ notes: undefined })).toBe(false);
 	});
 });

@@ -191,6 +191,13 @@ export const noteOf = (text: string | null) => text?.trim() || null;
 export const fieldError = (errors: FieldErrors | undefined, field: keyof WorkoutFields) =>
 	errors?.[`payload.${field}`] ?? null;
 
+/**
+ * Whether the summary's own fields show the refusal (each announces its error): when none does,
+ * the fix's red line is the only place it is said, and speaks itself.
+ */
+export const fieldsShowError = (errors: FieldErrors | undefined) =>
+	(['durationSeconds', 'sessionRpe', 'notes'] as const).some((field) => fieldError(errors, field));
+
 /** Done's finish, under a fresh id, carrying the summary's fields. */
 export const finishMutation = (workoutId: string, values: WorkoutFields, at: number) =>
 	createMutation('workout.finish', {

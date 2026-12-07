@@ -416,7 +416,8 @@ test.describe('logging a run', () => {
 		await issue.getByTestId('fix-change').click();
 
 		const fix = page.getByTestId('run-fix');
-		await expect(fix.getByTestId('fix-reason')).toHaveText('Not synced · Time: Up to a day');
+		await expect(fix.getByTestId('fix-reason')).toHaveText('Not sent. Time: Up to a day.');
+		await expect(fix.getByTestId('save-fix')).toHaveText('Save and send');
 		await audit(page, 'the Fix editor');
 		await type(fix.getByTestId('segment-time').getByRole('spinbutton'), '10:00');
 		await fix.getByTestId('save-fix').click();

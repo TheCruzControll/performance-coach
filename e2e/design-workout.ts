@@ -40,6 +40,7 @@ export const SET_SHEETS = {
 	'open-sets': 'Romanian deadlift',
 	'open-sets-done': 'Romanian deadlift',
 	'open-sync-attention': 'A change didn’t save',
+	'open-sync-fix': 'Fix set 2',
 	'open-sync-kept': 'Kept on this device',
 	'open-sync-signed-out': 'Sign in to sync',
 	'open-sync-passkey': 'Add a passkey to sync'

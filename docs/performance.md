@@ -1683,6 +1683,69 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
+## Room on Progress's home — measured in CI on this PR (run 47769440978)
+
+`/(app)/progress` stood at **61.7 KB** of initial JS against its 62 KB limit (main's run
+47714092949), and `v2/17h` (up to +0.6 KB) and `v2/18d` add to its precached leaf. This change takes
+two things out of the leaf's static graph, with nothing the owner sees changed:
+
+- **Its chart is `PlainChart`, not `ChartFrame`.** Progress drew `ChartFrame` in its plain mode,
+  so the leaf carried the boxed frame (context line, availability, its own failure words) and
+  `ChartTable`, which the frame imports for its twin. `PlainChart` is that plain mode alone, in
+  the leaf's own chunk. `ChartFrame` keeps the mode for /design's specimens, with their twins, and
+  `src/lib/ui/charts/plain-chart.test.ts` holds the two alike: the server markup, and in the source
+  what only the browser draws (the loaded body's wrapper, the failed state's words and button, the
+  rules they share).
+- **Body weight's How is code-split (`InlineHow`, `inline-how.ts`).** Its method, lines and table
+  twin (`ChartTable`) are drawn on one view, inside a closed disclosure. The page's load imports
+  it before the server renders a view, so the page sent holds How in full, without JavaScript
+  too; the browser keeps that markup as sent (`HowInPlace`, as Today's `ServedInPlace`) for as long
+  as it is the screen's How, so an open table twin and the focus inside How stay, and `InlineHow`
+  is not fetched. When the screen's How changes (a period, a weigh-in) `HowInPlace` empties the
+  element, which is busy until `InlineHow` arrives, so the last period's figures and rows never
+  sit under the new chart, and a failed fetch cannot bring them back. Where there is no markup to keep (a client navigation) it is empty and
+  `aria-busy` while `InlineHow` is fetched as the view is drawn, then draws in place. A failed
+  fetch is quiet the first time; opening How tries again, and a second failure while online
+  reloads the page, as every lazy piece here does, which brings back the server's How.
+
+**Measured by CI's budgets (run 47769440978, the second round's head): `/(app)/progress` initial
+JS 60.3 KB (main 61.7, −1.4 KB), so 1.7 KB of room under its 62 KB limit; route CSS 10.8 KB (main
+11.1); the precache 290 files and 1,045.0 KB (main 291 and 1,048.7), against 300 and 1,100.** The
+room `v2/17h` and `v2/18d` plan against is **1.7 KB**. (The first round's head read 60.0 KB; the
+review's fixes, the failure count, `HowInPlace` holding the served markup and Try again keeping its
+focus in both frames, are the 0.3 KB.) The last round's fix, `HowInPlace` emptying itself when the
+screen's How changes, adds a few bytes to the node and is held to 60.4 KB or less. Every route's initial JS is the gzip-9 sum of the chunks its layouts and page
+reach statically, as `scripts/check-budgets.ts` counts.
+
+Where the bytes moved is the builder's estimate (a rolldown 1.2.16 bundle of every route node,
+Svelte 5.57 compiling each component for the client, minified, CSS dropped, packages and the
+framework left out; CI reports route totals only). It ranks the routes as CI does and sits about
+41.3 KB under each; its chunk names' hashes move other routes by up to 17 B of noise:
+
+| Part of `/(app)/progress`'s app code (gzip, estimate)           | Before |  After |
+| --------------------------------------------------------------- | -----: | -----: |
+| The leaf's node (`+page.svelte`, `ProgressScreen` and its own)  |  4,480 |  5,010 |
+| `ChartFrame`'s chunk (with `bodies.ts`, 0.2 KB, now on its own) |  1,571 |    157 |
+| `ChartTable`'s chunk                                            |    998 |      – |
+| Every route chunk the leaf reaches                              | 20,350 | 18,480 |
+
+The node grows by `PlainChart`, `inline-how.ts` and `HowInPlace`, less How's markup. The fix round
+costs, by the same estimate: the failure count in `inline-how.ts` and the held-markup logic in
+`ProgressScreen` and `HowInPlace` about 0.2 KB, and `PlainChart`'s Try again (busy, then the focus
+on the plot) about 0.07 KB. `ChartFrame` is not in the leaf. No other route moves by more than the
+noise. **Why no shared chunk is re-cut.** v2/15g's lazy split moved
+code both its route and Progress loaded into new chunks, so each loaded more files. Here, the leaf
+stops importing `ChartFrame` and `ChartTable` outright, so the chunks it still loads only lose
+code: `ChartFrame` and `ChartTable` now serve `ExerciseTrends` (lazy), the detail and review pages
+and /design alone. `InlineHow` statically imports nothing the leaf does but `Icon`, which is in the
+framework chunk (vite.config.ts BOOT): its figures are `FigureRows`, which the screen draws and
+hands it as a snippet, so the chunk `FigureRows` shares with `PeriodLine` and the detail route
+keeps its importers. `scripts/progress-leaf-imports.test.ts` holds both.
+
+The precache lost a file and 4.3 KB (the two chunks, less `bodies.ts`'s); `InlineHow`'s chunk is
+loaded on demand, which the tabs' precache leaves out. `precacheKb` and `precacheFiles` are
+unchanged.
+
 ## A proposal's page beside History (v2/20g) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head `38f7616d` (run 47715971045), against main's run
@@ -1723,6 +1786,12 @@ merge:
   sheet's words and `changeRow`. The excess comes out of `v2/12d`'s 0.5 KB and the shared headroom.
   No cheap give-back was found: every export the sheet's words and `describe.ts` have is used, and
   a saving there could not be measured without the budgets' build.
+- **`v2/12d` is over its share too.** CI measured its first head at 292 files and **1,054.8 KB**
+  decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, against this row's 0.5 KB.
+  Its fix round adds three small pure helpers (`fixableFields` and `fixShows` in `set-input.ts`,
+  `saveToast` in the sheet's words). No cheap give-back was found: each rule it added is used by an
+  editor, and a saving could not be measured without the budgets' build. The overrun is in
+  `docs/known-issues.md`. `precacheKb` and `precacheFiles` are not touched.
 - **The sheet is precached.** `scripts/lib/precache-scope.ts` walks the workout pages' lazy
   imports, and the sheet's key is not in `CACHED_ON_FIRST_USE`, so an owner offline opens it from
   the worker's cache. `precacheKb` and `precacheFiles` are not touched.
