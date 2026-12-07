@@ -112,8 +112,11 @@ const SUBJECT: Part = { at: ':scope > .label', by: 'words' };
 const IMMUTABLE_JS = '**/_app/immutable/**/*.js';
 const HOW_CHUNK_MARK = '<dl class="method svelte-';
 
-/** Fails (as a lost connection does) the chunk that holds Body weight's How; counts the asks. */
-async function failHowChunk(page: Page, gate?: Promise<void>) {
+/**
+ * Holds the chunk that holds Body weight's How until `gate` resolves, then fails it (as a lost
+ * connection does) or, with `serve`, lets it through; counts the asks.
+ */
+async function failHowChunk(page: Page, gate?: Promise<void>, serve = false) {
 	const asked = { count: 0 };
 	await page.route(IMMUTABLE_JS, async (route: Route) => {
 		const response = await route.fetch().catch(() => null);
@@ -122,7 +125,7 @@ async function failHowChunk(page: Page, gate?: Promise<void>) {
 		if (!body.includes(HOW_CHUNK_MARK)) return route.fulfill({ response, body });
 		asked.count++;
 		await gate;
-		return route.abort('internetdisconnected');
+		return serve ? route.fulfill({ response, body }) : route.abort('internetdisconnected');
 	});
 	return asked;
 }
@@ -419,6 +422,56 @@ test.describe('in a desktop window', () => {
 		await page.setViewportSize(DESKTOP.viewport);
 		await auditBothThemes(page, 'Body weight, desktop');
 		await captureScreen(page, testInfo, 'progress-weight-desktop');
+	});
+
+	test.describe('How’s code', () => {
+		// page.route does not see requests from a page the service worker controls on WebKit.
+		test.use({ serviceWorkers: 'block' });
+
+		test('after a period change, How is busy and holds none of the last period’s rows until its code arrives, then shows the new period in full', async ({
+			page
+		}) => {
+			let release!: () => void;
+			const asked = await failHowChunk(
+				page,
+				new Promise<void>((resolve) => (release = resolve)),
+				true
+			);
+			await gotoHydrated(page, VIEW);
+			await chartDrawn(page);
+			await openHow(page);
+			const how = page.getByTestId('how-worked-out');
+			const body = how.locator(':scope > .how-body');
+			// The page from the server holds How as sent: twelve weeks, a row a week, and no fetch.
+			await expect(body.locator('tbody tr')).toHaveCount(13);
+			await expect(body).not.toHaveAttribute('aria-busy', 'true');
+			expect(asked.count, 'asks for How’s code').toBe(0);
+
+			await page.getByTestId('progress-period').click();
+			await page
+				.getByTestId('period-sheet')
+				.getByRole('link', { name: 'Last 4 weeks', exact: true })
+				.click();
+			await expect(page).toHaveURL(`${VIEW}&period=4w`);
+			// The chart is the new period's, and How is waiting for its code: none of the old rows or
+			// figures stay under it.
+			await expect(body).toHaveAttribute('aria-busy', 'true');
+			await expect(body).toBeEmpty();
+			await expect(body.locator('tr')).toHaveCount(0);
+			await expect.poll(() => asked.count).toBeGreaterThan(0);
+
+			release();
+			await expect(body).not.toHaveAttribute('aria-busy', 'true');
+			await openHow(page);
+			await expect(page.getByTestId('figure-weight-trend')).toBeVisible();
+			// What the server draws for that period is what the browser now draws.
+			const served = await page.context().newPage();
+			await gotoHydrated(served, `${VIEW}&period=4w`);
+			await openHow(served);
+			const expected = await served.getByTestId('chart-weight').locator('tbody tr').count();
+			expect(expected).toBeGreaterThan(0);
+			await expect(body.locator('tbody tr')).toHaveCount(expected);
+		});
 	});
 
 	test('with training and no weigh-in, the sentence stays at the top of the column: W5 stands at the foot on a phone only', async ({

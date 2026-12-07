@@ -1638,7 +1638,7 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
-## Room on Progress's home — measured in CI on this PR (run 47765406491)
+## Room on Progress's home — measured in CI on this PR (run 47769440978)
 
 `/(app)/progress` stood at **61.7 KB** of initial JS against its 62 KB limit (main's run
 47714092949), and `v2/17h` (up to +0.6 KB) and `v2/18d` add to its precached leaf. This change takes
@@ -1656,18 +1656,20 @@ two things out of the leaf's static graph, with nothing the owner sees changed:
   it before the server renders a view, so the page sent holds How in full, without JavaScript
   too; the browser keeps that markup as sent (`HowInPlace`, as Today's `ServedInPlace`) for as long
   as it is the screen's How, so an open table twin and the focus inside How stay, and `InlineHow`
-  is not fetched. Where there is no markup to keep (a client navigation) it is empty and
+  is not fetched. When the screen's How changes (a period, a weigh-in) `HowInPlace` empties the
+  element, which is busy until `InlineHow` arrives, so the last period's figures and rows never
+  sit under the new chart, and a failed fetch cannot bring them back. Where there is no markup to keep (a client navigation) it is empty and
   `aria-busy` while `InlineHow` is fetched as the view is drawn, then draws in place. A failed
   fetch is quiet the first time; opening How tries again, and a second failure while online
   reloads the page, as every lazy piece here does, which brings back the server's How.
 
-**Measured by CI's budgets (run 47765406491, the first round's head): `/(app)/progress` initial
-JS 60.0 KB (main 61.7, −1.7 KB), so 2.0 KB of its 62 KB limit; route CSS 10.8 KB (main 11.1); the
-precache 290 files and 1,044.4 KB (main 291 and 1,048.7), against 300 and 1,100.** `v2/17h` and
-`v2/18d` plan their room from these. The review's fixes (the failure count, `HowInPlace` holding
-the served markup, Try again keeping its focus in both frames) add **about 0.3 KB** to the route
-by the same bundle estimate, so it should read about 60.3 KB; the pull request's last budgets run
-gives the figure. Every route's initial JS is the gzip-9 sum of the chunks its layouts and page
+**Measured by CI's budgets (run 47769440978, the second round's head): `/(app)/progress` initial
+JS 60.3 KB (main 61.7, −1.4 KB), so 1.7 KB of room under its 62 KB limit; route CSS 10.8 KB (main
+11.1); the precache 290 files and 1,045.0 KB (main 291 and 1,048.7), against 300 and 1,100.** The
+room `v2/17h` and `v2/18d` plan against is **1.7 KB**. (The first round's head read 60.0 KB; the
+review's fixes, the failure count, `HowInPlace` holding the served markup and Try again keeping its
+focus in both frames, are the 0.3 KB.) The last round's fix, `HowInPlace` emptying itself when the
+screen's How changes, adds a few bytes to the node and is held to 60.4 KB or less. Every route's initial JS is the gzip-9 sum of the chunks its layouts and page
 reach statically, as `scripts/check-budgets.ts` counts.
 
 Where the bytes moved is the builder's estimate (a rolldown 1.2.16 bundle of every route node,
@@ -1698,6 +1700,7 @@ keeps its importers. `scripts/progress-leaf-imports.test.ts` holds both.
 The precache lost a file and 4.3 KB (the two chunks, less `bodies.ts`'s); `InlineHow`'s chunk is
 loaded on demand, which the tabs' precache leaves out. `precacheKb` and `precacheFiles` are
 unchanged.
+
 ## The sync sheet is one sheet (v2/12c)
 
 CI's `pnpm budgets` on the pull request's second head (run 47718428076), against main's run 47714092949. CI measures the final head again, so these are the figures of that head, not of the
