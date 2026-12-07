@@ -13,7 +13,9 @@ import {
 	getWeightFacts,
 	getWeightToday,
 	getWeightView,
+	listWeighIns,
 	logWeight,
+	monthsBack,
 	RECENT_WEIGH_INS,
 	setNutritionPhase,
 	windowFrom
@@ -320,6 +322,103 @@ describe('what the Weight screen adds: the newest weigh-ins, the first day and t
 			const theirs = await getWeightView(someoneElse, 'all', TODAY, { db });
 			expect(theirs.recent.map((entry) => entry.weight)).toEqual([150]);
 			expect(theirs.firstOn).toBe('2026-11-21');
+		});
+	});
+});
+
+describe('Weigh-ins: every weigh-in of the last months', () => {
+	// TODAY is 22 November 2026: three months start on 1 September.
+	const SPREAD: [string, number][] = [
+		['2026-08-31', 85],
+		['2026-09-01', 84.5],
+		['2026-09-30', 83],
+		['2026-10-01', 82.5],
+		['2026-11-22', 81]
+	];
+	async function spread(db: Executor, owner: string) {
+		for (const [measuredOn, value] of SPREAD) {
+			await logWeight(owner, { value, unit: 'kg', measuredOn }, { db, now: NOW });
+		}
+	}
+
+	it('starts on the first of the month months − 1 back, across a year too', () => {
+		expect(monthsBack('2026-11-22', 0)).toBe('2026-11-01');
+		expect(monthsBack('2026-11-22', 2)).toBe('2026-09-01');
+		expect(monthsBack('2026-02-10', 2)).toBe('2025-12-01');
+		expect(monthsBack('2026-01-31', 12)).toBe('2025-01-01');
+	});
+
+	it('lists the three months newest first, ids included, and says an older one exists', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await spread(db, owner);
+			const list = await listWeighIns(owner, TODAY, { months: 3 }, { db });
+			expect(list).toMatchObject({ unit: 'kg', today: TODAY, from: '2026-09-01', older: true });
+			// 1 September is the first day shown, 31 August is not.
+			expect(list.rows.map((row) => [row.day, row.weight])).toEqual([
+				['2026-11-22', 81],
+				['2026-10-01', 82.5],
+				['2026-09-30', 83],
+				['2026-09-01', 84.5]
+			]);
+			expect(list.rows.every((row) => Number.isInteger(row.id))).toBe(true);
+		});
+	});
+
+	it('has nothing older once the months reach the first weigh-in', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await spread(db, owner);
+			const four = await listWeighIns(owner, TODAY, { months: 4 }, { db });
+			expect(four.from).toBe('2026-08-01');
+			expect(four.rows).toHaveLength(5);
+			expect(four.older).toBe(false);
+		});
+	});
+
+	it('clamps months to a whole number from 1 to 120', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await spread(db, owner);
+			expect((await listWeighIns(owner, TODAY, { months: 0 }, { db })).from).toBe('2026-11-01');
+			expect((await listWeighIns(owner, TODAY, { months: -4 }, { db })).from).toBe('2026-11-01');
+			expect((await listWeighIns(owner, TODAY, { months: 2.9 }, { db })).from).toBe('2026-10-01');
+			expect((await listWeighIns(owner, TODAY, { months: 9999 }, { db })).from).toBe('2016-12-01');
+		});
+	});
+
+	it('shows each weight in the owner’s unit', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await saveBasics(owner, { name: 'Niko', weightUnit: 'lb', distanceUnit: 'km' }, { db });
+			await logWeight(owner, { value: 80, unit: 'kg', measuredOn: '2026-11-20' }, { db, now: NOW });
+			await logWeight(
+				owner,
+				{ value: 176, unit: 'lb', measuredOn: '2026-11-21' },
+				{ db, now: NOW }
+			);
+			const list = await listWeighIns(owner, TODAY, { months: 1 }, { db });
+			expect(list.unit).toBe('lb');
+			expect(list.rows.map((row) => [row.day, row.weight])).toEqual([
+				['2026-11-21', 176],
+				['2026-11-20', lb(80)]
+			]);
+		});
+	});
+
+	it('reads empty with no weigh-in, and keeps one owner’s out of another’s', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			expect(await listWeighIns(owner, TODAY, { months: 3 }, { db })).toMatchObject({
+				rows: [],
+				older: false
+			});
+			const someoneElse = await makeSecondOwner(db);
+			await spread(db, someoneElse);
+			const mine = await listWeighIns(owner, TODAY, { months: 3 }, { db });
+			expect(mine).toMatchObject({ rows: [], older: false });
+			const theirs = await listWeighIns(someoneElse, TODAY, { months: 3 }, { db });
+			expect(theirs.rows).toHaveLength(4);
 		});
 	});
 });

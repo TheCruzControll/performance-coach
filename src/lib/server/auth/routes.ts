@@ -65,6 +65,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/train/start': 'owner',
 	'/(app)/progress': 'owner',
 	'/(app)/progress/[view]/[detail]': 'owner',
+	'/(app)/progress/weight': 'owner',
 	'/(app)/progress/workouts/[[id]]': 'owner',
 	'/(app)/progress/exercises/[id]': 'owner',
 	'/(app)/progress/reviews/[[key]]': 'owner',

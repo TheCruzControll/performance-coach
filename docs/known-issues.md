@@ -1165,7 +1165,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
   1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
   sub-rows; it reached 61.7 KB, and `perf/progress-headroom` took it to 60.3 KB (CI's budgets, −1.4 KB,
-  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, a local build of its fix round), so 0.2 KB is left
+  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, CI run 47802006615), so 0.2 KB was left
   for `v2/18e` and `v2/18f`. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
@@ -1408,15 +1408,39 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
-- **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Written and not run here (no
-  Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: Log, the replaced day, Which
-  day?, An earlier day, offline, the failed chunk and its Try again, the first weigh-in, and the
-  dialog at a desk, each with axe in both themes. The fix round's own run, on one local Node build
-  (the whole file, Chromium, 27 passed), added the × and Back and Forward and a future date. The
-  budget (`/(app)/progress` 61.8 KB of 62 on that build; CI's first head read 61.5 KB and a precache
-  of 294 files and 1,080.7 KB of 300 and 1,100, +1.7 KB on main's 1,079.0 KB) is CI's budgets job's
-  figure. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
+- **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Proven by CI's e2e run on
+  the fix round's head (run 47802006615: 23 of 23 in `e2e/progress-weight.serial.e2e.ts`): Log, the
+  replaced day, Which day?, An earlier day, offline, the failed chunk and its Try again, the first
+  weigh-in, the dialog at a desk, the × and Back and Forward and a future date, each sheet step
+  with axe in both themes. The budget there was `/(app)/progress` 61.8 KB of 62 and a precache of
+  294 files and 1,084.1 KB of 300 and 1,100, +2.3 KB on main's 1,081.8 KB. **CI's WebKit leg does
+  not run this spec** (its serial job ran the journeys and the season's files), so the parts that
+  differ on WebKit stay unproven until `verify-coach` runs the spec on WebKit or a person tries it
+  on an iPhone: the focus after a sheet that a tap opened (a tap focuses no button, so
+  `BottomSheet` records no opener, and the sheet itself puts the focus on Log or the weigh-in
+  that was changed), the date field's `oninput` clearing its error, and the × press. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
   spec's own order of tests (today already holds a weigh-in by then): the test says `today’s`.
+- **What CI's e2e run must still prove on changing a weigh-in and Weigh-ins (`v2/18e`).** Written
+  and not run here (no Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: an entry
+  opens the sheet at its weight and day and Change saves it (same id), Delete asks once (Keep it
+  goes back with the focus on Delete this entry, Delete for good deletes and the focus goes to the
+  first row), a weigh-in deleted behind the sheet says it is already gone, Earlier entries opens
+  Weigh-ins by month with Show older three months at a time (the focus on the first row it
+  brought), a change and a delete from Weigh-ins, the failed read and Try again, the failed chunk,
+  and the desk's one readable column, with axe in both themes on each open step. Not proven: the
+  same WebKit parts as above for the entries' buttons (a tap that focuses nothing, then the
+  sheet's focus return); a second failed fetch of the sheet reloads with `?tool=weight`, which
+  Weigh-ins ignores (the owner taps the weigh-in again) and which opens the log, not a weigh-in,
+  on Body weight. `db:explain`'s `/progress/weight, 3 months` and the budgets job are CI's
+  (CI run 47814457341: `/(app)/progress` 61.8 KB of 62, `/progress/weight` 52.9 KB, the precache
+  290 files and 1,085.7 KB). Open, from the review: `/(app)/progress` has about 0.15 KB of room, so
+  `v2/18f` must keep its page-side code (the Goal button, the aside, the goal row's handler and its
+  sheet's wiring) in `FigureRows` or `ListRow` form and its logic in the lazy chunk. When an entry
+  is tapped on the home and the sheet's code is still on its way, the spinner shows on Log, not on
+  the entry (`busy={logSheet.busy}`): a fix would add bytes to the home's chunk. The home's entry
+  buttons (`FigureRows`) have no press tint (spec 3.5 asks for the `ListRow` tint on press; spec
+  13.4's fallback allows `FigureRows`, which only changes the name's colour on a fine pointer's
+  hover); Weigh-ins' rows have it.
 - **v2/11e is over the budget plan on `/workout` and on the precache.** CI on its fixed head (run 47790093376) against main at `231807da` (run 47783481199): `/workout` 58.5 to 59.3 KB (+0.8 KB,
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB

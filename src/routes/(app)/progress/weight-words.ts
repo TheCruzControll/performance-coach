@@ -76,6 +76,14 @@ export const dayWords = (day: IsoDate, today: IsoDate): string =>
 export const longDay = (day: IsoDate, today: IsoDate): string =>
 	`${WEEKDAY_INFO[weekdayOf(day)].label} ${dayWords(day, today)}`;
 
+/** A day in Weigh-ins' month lists, under the month's name: 'Monday 16'. */
+export const weekdayDate = (day: IsoDate): string =>
+	`${WEEKDAY_INFO[weekdayOf(day)].label} ${Number(day.slice(8))}`;
+
+/** The rows that lead to Weigh-ins, and past its first months (spec v2/18, 3.5 and 6). */
+export const EARLIER_ENTRIES = 'Earlier entries';
+export const SHOW_OLDER = 'Show older';
+
 // ---- The pace and where it lands (Q4) -----------------------------------------------------------
 
 /**

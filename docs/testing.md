@@ -2071,7 +2071,9 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `progress-weight` (Body weight, v2/18c: the sentence and the line for a steady, empty, first-week,
   stale and behind weight, read against words the spec writes out; v2/18d: logging a weight, in the
   log sheet's three steps, with a replaced day, offline and a failed chunk, the × and Back and
-  Forward), `progress-exercise` and
+  Forward; v2/18e: changing a weigh-in (its sheet, Delete asking once, an entry already gone) and
+  Weigh-ins, every weigh-in by month with Show older, its failed read and failed chunk, at a phone
+  and at a desk), `progress-exercise` and
   `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, on each of its Look closer
   pages (v2/15c: reached through `gotoCloser`, at 393 and at 320 px) and on each view's How it's
@@ -2091,7 +2093,7 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   instead. `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
   Progress's reads when test routes are on (`src/routes/(app)/progress/load.ts`): `progress`
   every read, `progress-home` the layout's read of the home alone, `progress-view` the page's read
-  of a view alone.
+  of a view alone, and `progress-weigh-ins` Weigh-ins' read (`/progress/weight`) alone.
 - The reviews: `reviews`, `reviews-sections`, `review-entry`, `review-next-week`,
   `review-narrative`, `review-proposal-origin`, `cycle-review`, `next-cycle` and
   `train-review-notice`. The same cookie fails the Reviews load (`reviews`) or only the writes it

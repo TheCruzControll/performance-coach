@@ -7,8 +7,9 @@
  * metric: a slot's point is the trend on a day the series already holds, and the goal's line is
  * the domain's own (goalLine) on the same days.
  *
- * What a later sub-row adds is not here: Earlier entries, Set a goal and What next (v2/18e and
- * 18f) are rows of `weight.rows`, and the Goal button's name is `weight.goalName` (v2/18f).
+ * What a later sub-row adds is not here: Set a goal and What next (v2/18f) are rows of
+ * `weight.rows`, and the Goal button's name is `weight.goalName`. Earlier entries (v2/18e) is the
+ * row after the two newest weigh-ins, once there are more.
  */
 import { MONTHLY_AFTER_WEEKS } from '#lib/domain/analytics/periods.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
@@ -33,6 +34,7 @@ import type {
 } from '../screen.ts';
 import {
 	bodyWeightText,
+	EARLIER_ENTRIES,
 	lastWeighInLead,
 	longDay,
 	METHOD_MILESTONES,
@@ -60,6 +62,10 @@ const GOAL_LINE_SUMMARY = ', against your goal’s line';
 /** The weight view's own link, as every view's: the default period is left out. */
 export const weightHref = (period: Period): string =>
 	`/progress${progressQuery({ view: 'weight', period })}`;
+
+/** Weigh-ins' link, over the period it is left for: the default period is left out. */
+export const weighInsHref = (period: Period): string =>
+	`/progress/weight${progressQuery({ view: 'overview', period })}`;
 
 /** A slot of the chart: where it starts and the last day it may read (the week's Sunday, the month's end). */
 interface Slot {
@@ -245,7 +251,8 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		};
 	}
 
-	// ---- The rows (3.5): the newest weigh-ins, in any period.
+	// ---- The rows (3.5): the newest weigh-ins, in any period, and Earlier entries past two.
+	const newest = view.recent.slice(0, ENTRY_ROWS);
 	const entry = (e: RecentWeighIn): WeightRow => ({
 		kind: 'entry',
 		id: e.id,
@@ -254,7 +261,28 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		name: longDay(e.day, today),
 		value: bodyWeightText(e.weight, unit)
 	});
-	const rows = view.recent.slice(0, ENTRY_ROWS).map(entry);
+	const rows: WeightRow[] = newest.map(entry);
+	if (view.recent.length > ENTRY_ROWS)
+		rows.push({
+			kind: 'link',
+			key: 'earlier',
+			name: EARLIER_ENTRIES,
+			href: weighInsHref(period)
+		});
+	// The home draws the entries as FigureRows' button rows: named by day and weight, ready to open.
+	const entries = newest.map((e) => {
+		const name = longDay(e.day, today);
+		const value = bodyWeightText(e.weight, unit);
+		return row({
+			key: String(e.id),
+			testid: 'weigh-in',
+			name,
+			value,
+			label: `${name}, ${value}`,
+			dataValue: cleanFloat(e.weight, 2),
+			data: { day: e.day }
+		});
+	});
 
 	// ---- How it's worked out (3.7).
 	const figures: FigureRow[] = [];
@@ -401,6 +429,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		tolerance: TOLERANCE[unit],
 		recent: view.recent,
 		rows,
+		entries,
 		trend: view.trend,
 		goal: goal
 			? { targetWeight: goal.targetWeight, targetOn: goal.targetOn, startWeight: goal.startWeight }

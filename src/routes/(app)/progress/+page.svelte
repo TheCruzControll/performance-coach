@@ -23,13 +23,16 @@
   The old home shows meanwhile; a failed one waits for the new read instead of saying it failed.
   Each view has its own title ('Strength · Progress'), which SvelteKit announces on a switch.
 
-  Body weight (v2/18c) is a view like the others, with its own rows (WeightRows, the `body`
-  snippet) and no period on a phone (PeriodLine `periodAt="desk"`: the period is the list's line at
+  Body weight (v2/18c) is a view like the others, with its own rows (the `body` snippet: the two
+  newest weigh-ins as FigureRows' button rows, v2/18e, and Earlier entries, a ListRow under its own
+  hairline, leading to Weigh-ins, /progress/weight) and no period on a phone (PeriodLine `periodAt="desk"`: the period is the list's line at
   a desk, and changes on the home). Its screen fills the window above the tab bar, so what stands
   at its foot (the one button, from v2/18d; nothing yet, v2/18c) is at the foot of a phone. The
-  button opens the log sheet (WeightSheet, v2/18d), fetched on intent as the period sheet is and
-  never in the page's own JavaScript: the button and the hook that fetches it are all this page
-  adds to the 62 KB it may ship. A sheet whose code cannot load says so above the button.
+  button opens the log sheet (WeightSheet, v2/18d), and a weigh-in the same sheet to change or
+  delete it (v2/18e), fetched on intent as the period sheet is and never in the page's own
+  JavaScript: the buttons and the hook that fetches it are all this page adds to the 62 KB it may
+  ship (which is why the entries are FigureRows' rows, not WeightRows', which Weigh-ins draws). A
+  sheet whose code cannot load says so above the button.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -45,11 +48,13 @@
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { isStale } from '../today/freshness';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
+	import FigureRows from './FigureRows.svelte';
 	import { HOME_READ, readHomeAgain } from './home-read';
 	import type PeriodSheetType from './PeriodSheet.svelte';
 	import { DEFAULT_VIEW, progressQuery, progressTitle } from './params';
@@ -57,8 +62,8 @@
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 	import ReviewReady from './ReviewReady.svelte';
+	import type { WeightMode } from './screen.ts';
 	import type WeightSheetType from './WeightSheet.svelte';
-	import WeightRows from './WeightRows.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -113,7 +118,10 @@
 		'period'
 	);
 
-	/** The log sheet, the same way (WeightSheet, v2/18d): its code is fetched on intent, not shipped here. */
+	/**
+	 * The weight sheet, the same way (WeightSheet, v2/18d and 18e): to log, or to change a weigh-in.
+	 * Its code is fetched on intent, not shipped here.
+	 */
 	const logSheet = new LazySheet<ComponentProps<typeof WeightSheetType>>(
 		() =>
 			import.meta.env.SSR
@@ -121,6 +129,19 @@
 				: import('./WeightSheet.svelte'),
 		'weight'
 	);
+
+	let mode = $state.raw<WeightMode>({ kind: 'log' });
+
+	function openLog() {
+		mode = { kind: 'log' };
+		logSheet.show();
+	}
+
+	/** An entry was pressed: its sheet changes it (the rows are the first of `recent`, in order). */
+	function openEntry(i: number) {
+		mode = { kind: 'edit', entry: data.screen!.weight!.recent[i]! };
+		logSheet.show();
+	}
 
 	/** The way back from a view to the home over the period; the home has none (PeriodLine). */
 	const back = $derived(
@@ -232,14 +253,6 @@
 		}
 	}
 
-	/** The log sheet has closed and its opener has the focus back, or nothing has it: Log takes it. */
-	function logClosed() {
-		const at = document.activeElement;
-		if (!at || at === document.body || at.closest('dialog')) {
-			document.querySelector<HTMLElement>('[data-testid="weight-log"]')?.focus();
-		}
-	}
-
 	async function retry() {
 		retrying = true;
 		try {
@@ -250,10 +263,24 @@
 	}
 </script>
 
-<!-- Body weight's own rows: the newest weigh-ins, drawn in place of a view's rows. -->
+<!-- Body weight's own rows, drawn in place of a view's rows: the newest weigh-ins, each a button
+     that opens its sheet, and under a hairline of its own the way to the rest. -->
 {#snippet weightRows()}
 	{#if data.screen?.weight}
-		<WeightRows rows={data.screen.weight.rows} data-testid="weight-rows" />
+		{@const earlier = data.screen.weight.rows.at(-1)}
+		<FigureRows
+			rows={data.screen.weight.entries}
+			onopen={openEntry}
+			onintent={logSheet.prefetch}
+			data-testid="weight-rows"
+		/>
+		{#if earlier?.kind === 'link'}
+			<div class="more">
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- built on the server (screens/weight.ts) -->
+				<ListRow title={earlier.name} href={earlier.href} data-testid="weight-earlier" />
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			</div>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -262,7 +289,11 @@
 {#snippet logFoot()}
 	{#if logSheet.failed}
 		<div class="sheet-failed">
-			<Notice tone="danger" title="Couldn’t open the log" data-testid="weight-sheet-failed">
+			<Notice
+				tone="danger"
+				title="Couldn’t open {mode.kind === 'edit' ? 'that weigh-in' : 'the log'}"
+				data-testid="weight-sheet-failed"
+			>
 				<Button variant="link" onclick={logSheet.show}>Try again</Button>
 			</Notice>
 		</div>
@@ -273,7 +304,7 @@
 		busy={logSheet.busy}
 		aria-haspopup="dialog"
 		onpointerdown={logSheet.prefetch}
-		onclick={logSheet.show}
+		onclick={openLog}
 		data-testid="weight-log">{data.screen?.weight?.log}</Button
 	>
 	<noscript><p class="noscript">Logging a weight needs JavaScript.</p></noscript>
@@ -310,8 +341,8 @@
 		<logSheet.component
 			bind:open={logSheet.open}
 			weight={data.screen.weight}
+			{mode}
 			onclose={closeSheet}
-			onclosed={logClosed}
 			onsaved={(words) => toast.show(words)}
 		/>
 	{/if}
@@ -436,6 +467,11 @@
 		align-content: start;
 		gap: var(--space-3);
 		padding-top: var(--space-10);
+	}
+
+	/* Earlier entries: the hairline above it is its own, as the entries' last row has none. */
+	.more {
+		border-top: 1px solid var(--color-hairline);
 	}
 
 	/* The notice above the button, and the line under it for a page with no script (3.6). */
