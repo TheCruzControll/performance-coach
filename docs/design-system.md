@@ -636,6 +636,11 @@ later-pass screen).
   button filling it, the link centred under it). Tablets keep the phone's column, pinned to the
   thumb zone, at `--content-readable`. The device words swap in CSS at 1024 px (`DeviceWords`:
   "this phone", Face ID; "this computer", Touch ID). CSS only: no route gains initial JS.
+  The recovery screens' back link is a 22 px line at 48 px in and 40 px down, its 44 px hit area
+  reaching past it, and the column has nothing added under it, so it is centred in the window as
+  sign-in's is (v2/25c). Auth and onboarding titles break where Paper's lines end
+  (`text-wrap: wrap`), not balanced. The welcome's "Change" ends flush with the name field's edge,
+  its line 22 px tall.
   Setup (`/setup`, v2/04c) is the same frame: "Make it yours" with one name field and one button,
   the ten recovery codes in the top layout (the question 40 px under the top, the codes, an empty
   room, then the one button and two quiet links), and the designed 404 for every refused link
@@ -903,7 +908,7 @@ later-pass screen).
   `/onboarding` shows the resume line and Pick up there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred across
   the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
   no card and no glow: Back and Finish later at the window's corners (48 px in, 40
-  px down), the segments 2 px tall, Continue 260 px wide under the form. The column is the window's
+  px down, each a 22 px line with a 44 px hit area, v2/25c), the segments 2 px tall, Continue 260 px wide under the form. The column is the window's
   height (the bounded desk frame of the v2/05a amendment, which v2/05g keeps): the body takes the
   room that is left and scrolls inside the column, a control's focus ring stays inside it, and the
   actions sit under it, in the window. The page does not scroll at a desk, unless the window is too

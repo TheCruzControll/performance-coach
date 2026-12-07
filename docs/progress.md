@@ -38,6 +38,14 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Sign-in and first run match Paper where the parity pass found them off (`v2/25c`).** The
+  welcome's "Change" ends flush with the name field and its line is 22 px, as drawn (the button's
+  44 px hit area is kept); at a desk the back link and Finish later are 22 px lines with their top
+  40 px down (text centred at 52, not 62) and the recovery column is centred in the window (it
+  carried 62 px under it, so it sat 31 px high); auth and onboarding titles break greedily as
+  Paper's do. CSS only (`AuthScreen.svelte`, `Step.svelte`, `NameStep.svelte`). Left open and
+  recorded in `docs/known-issues.md`: the goals rows' curved divider (`ListRow`, v2/25a), the
+  gallery seed's segments and empty Experience step, and the classic-scrollbar gutters.
 - **Instrument v2 a note on an exercise, and on the workout, in one shape (`v2/11k`), the last of
   eleven for `v2/11`.** The exercise sheet (C5) has a row 'Add a note', or 'Change the note' once
   there is one, between Plates and Ask the coach; it opens a step titled 'A note on back squat' with

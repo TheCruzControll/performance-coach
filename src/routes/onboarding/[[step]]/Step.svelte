@@ -698,6 +698,8 @@
 		font: var(--type-title);
 		letter-spacing: var(--tracking-display);
 		color: var(--color-text);
+		/* Paper breaks a title where its line ends, not into balanced halves (base.css balances). */
+		text-wrap: wrap;
 	}
 
 	.title:focus {
@@ -729,16 +731,16 @@
 	 * Below 64 rem the foot layout holds the Name body's height while its code loads (the server
 	 * renders the body empty), so the question over it does not rise when it arrives: the padding
 	 * above, the field's 56 px (TextField), 16 px, then the units line, as tall as Change's 36 px
-	 * box (Button sm) (steps/NameStep.svelte). The other questions sit at the top, where a body
+	 * line (Change, drawn 22 px tall, its hit area larger: steps/NameStep.svelte). The other questions sit at the top, where a body
 	 * arriving under them moves nothing above it; at a desk the body has its room either way.
 	 */
 	@media (width < 64rem) {
 		.step.foot .body {
-			min-height: calc(var(--space-7) + 3.5rem + var(--space-4) + 2.25rem);
+			min-height: calc(var(--space-7) + 3.5rem + var(--space-4) + 1.375rem);
 		}
 
 		.step.foot .body.with-lede {
-			min-height: calc(var(--space-6) + 3.5rem + var(--space-4) + 2.25rem);
+			min-height: calc(var(--space-6) + 3.5rem + var(--space-4) + 1.375rem);
 		}
 	}
 
@@ -822,7 +824,26 @@
 			position: absolute;
 			inset: calc(var(--space-10) + var(--safe-top)) calc(var(--space-12) + var(--safe-right)) auto
 				calc(var(--space-12) + var(--safe-left));
+			align-items: flex-start;
+			min-height: 0;
 			padding-top: 0;
+		}
+
+		/*
+		 * Paper's links are 22 px lines, their top at 40 px (text centred at 52); the 44 px hit area
+		 * is the ::after, reaching 11 px above and below the line.
+		 */
+		.back-link,
+		.later {
+			position: relative;
+			min-height: 1.375rem;
+		}
+
+		.back-link::after,
+		.later::after {
+			content: '';
+			position: absolute;
+			inset: calc((1.375rem - var(--touch-target)) / 2) 0;
 		}
 
 		/* The body is the only part that flexes: the spacers are gone, so they cannot halve it. */
