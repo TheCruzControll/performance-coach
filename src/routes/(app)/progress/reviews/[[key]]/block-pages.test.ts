@@ -12,7 +12,13 @@ import { cycleReviewData } from './cycle-data.ts';
 import { FINDINGS, fig, finding, PREVIEW, SNAPSHOT, SQUAT, view } from './cycle-fixtures.ts';
 import { nextCycleView } from './next-cycle-data.ts';
 import { nextBlockFact } from './next-block-facts.ts';
-import { blockSessionsStatement, exercisesPage, goalsPage } from './review-words.ts';
+import {
+	blockSessionsStatement,
+	exercisesPage,
+	goalsPage,
+	KEEP_TAP,
+	KEEP_TAPS
+} from './review-words.ts';
 
 const TODAY = '2026-11-23';
 const PLAN_TARGETS = {
@@ -174,6 +180,40 @@ describe('Exercises to keep or swap', () => {
 		expect(page.lead).toBe('Curl: stalled over 6 sessions, a fresh stimulus');
 	});
 
+	it('while the next block is to decide, the lead says a tap keeps a swap anyway', () => {
+		const page = exercisesPage(SNAPSHOT, PREVIEW.decisions, 'Build')!;
+		const taps = exercisesPage(SNAPSHOT, PREVIEW.decisions, 'Build', true)!;
+		expect(taps.rows).toEqual(page.rows);
+		expect(taps.lead).toBe(`${page.lead}. ${KEEP_TAP}`);
+		// Several swaps: one tap each.
+		const CABLE = '33333333-3333-4333-8333-333333333333';
+		const two = {
+			...SNAPSHOT,
+			effectiveness: [
+				...SNAPSHOT.effectiveness,
+				{ exercise: CABLE, main: false, verdict: 'held', exposures: 6, stalled: true }
+			],
+			brief: {
+				...SNAPSHOT.brief,
+				findings: [
+					...SNAPSHOT.brief.findings,
+					finding(`effectiveness:${CABLE}`, 'Cable curl', 'Held: 0 kg change over 6 sessions')
+				]
+			}
+		} as unknown as CycleReviewSnapshot;
+		expect(exercisesPage(two, [], 'Build', true)!.lead).toMatch(new RegExp(`${KEEP_TAPS}$`));
+		// Nothing swapped: nothing to tap.
+		const keepAll = {
+			...SNAPSHOT,
+			effectiveness: SNAPSHOT.effectiveness.map((e) => ({
+				...e,
+				stalled: false,
+				verdict: 'progressed'
+			}))
+		} as unknown as CycleReviewSnapshot;
+		expect(exercisesPage(keepAll, [], 'Build', true)!.lead).toBeNull();
+	});
+
 	it('with no preview to say what replaces it, a swap says Swap it; with no name, the next block', () => {
 		const page = exercisesPage(SNAPSHOT, [], null)!;
 		expect(page.rows[0]!.value).toBe('Swap it');
@@ -198,7 +238,7 @@ describe('Exercises to keep or swap', () => {
 	it('the review holds the page, and the preview’s swap names its replacement', () => {
 		const next = nextCycleView(open, { today: TODAY, programStartsOn: null });
 		const data = cycleReviewData(open, [], { next, today: TODAY });
-		expect(data.exercises).toEqual(exercisesPage(SNAPSHOT, PREVIEW.decisions, 'Build'));
+		expect(data.exercises).toEqual(exercisesPage(SNAPSHOT, PREVIEW.decisions, 'Build', true));
 		expect(data.parts.find((p) => p.id === 'effectiveness')).toMatchObject({
 			statement: data.exercises!.statement,
 			lead: data.exercises!.lead
@@ -214,6 +254,54 @@ describe('Exercises to keep or swap', () => {
 			}
 		};
 		expect(exercisesPage(none, [], null)).toBeNull();
+	});
+});
+
+describe('What changes next block', () => {
+	const open = view({ previews: [PREVIEW], decision: { state: 'undecided', proposalId: 'p' } });
+	const shown = (shownView: typeof open) =>
+		cycleReviewData(shownView, [], {
+			next: nextCycleView(shownView, { today: TODAY, programStartsOn: null }),
+			today: TODAY
+		});
+
+	it('is a page of the block while its next block is to decide: its name, how long and when it starts', () => {
+		const data = shown(open);
+		expect(data.parts.map((p) => p.id)).toContain('next');
+		expect(data.parts.find((p) => p.id === 'next')).toEqual({
+			id: 'next',
+			title: 'What changes in Build',
+			statement: 'Build',
+			lead: data.next!.plan!.subline
+		});
+		// The first planned day is today: the block starts today, four weeks long.
+		expect(data.next!.plan!.subline).toBe('Four weeks, starting today');
+	});
+
+	it('is not a line of the block’s detail, which its own row opens', () => {
+		expect(shown(open).detail.map((line) => line.part)).not.toContain('next');
+	});
+
+	it('is no page once decided, or with no next block', () => {
+		const applied = view({
+			decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 2 }
+		});
+		for (const data of [shown(applied), shown(view())])
+			expect(data.parts.map((p) => p.id)).not.toContain('next');
+	});
+
+	it('with no name, says the next block', () => {
+		const unnamed = {
+			...PREVIEW,
+			block: { ...PREVIEW.block, name: '' }
+		} as typeof PREVIEW;
+		const data = shown(
+			view({ previews: [unnamed], decision: { state: 'undecided', proposalId: 'p' } })
+		);
+		expect(data.parts.find((p) => p.id === 'next')).toMatchObject({
+			title: 'What changes in your next block',
+			statement: 'Your next block'
+		});
 	});
 });
 

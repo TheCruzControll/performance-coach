@@ -31,6 +31,7 @@ import {
 	listNote,
 	listSubline,
 	nextBlockValue,
+	nextSubline,
 	nextWeekValue,
 	partDocumentTitle,
 	partName,
@@ -39,6 +40,7 @@ import {
 	reviewDocumentTitle,
 	sessionsStatement,
 	sessionsValue,
+	startLabel,
 	startWords,
 	toRead,
 	trendsValue,
@@ -205,7 +207,7 @@ describe('titles and dates', () => {
 	it('startWords: today, within six days, further on', () => {
 		const at = (first: string) => startWords({ week: { first } }, '2026-11-04');
 		expect(at('2026-11-04')).toEqual({ row: 'Today, 4 November', starting: 'starting today' });
-		// From Wednesday the coming week's Monday is 'Next Monday' (Paper B2, START_LABEL), not 'This'.
+		// From Wednesday the coming week's Monday is 'Next Monday' (Paper B2), not 'This'.
 		expect(at('2026-11-09')).toEqual({
 			row: 'Next Monday, 9 November',
 			starting: 'starting Monday 9 November'
@@ -232,6 +234,23 @@ describe('titles and dates', () => {
 			row: 'Next Monday, 9 November',
 			starting: 'starting Monday 9 November'
 		});
+	});
+
+	it('startLabel: the amber’s words, the weekday it starts, today, or no name', () => {
+		expect(startLabel('Build', '2026-11-09', '2026-11-04')).toBe('Start Build on Monday');
+		expect(startLabel('Build', '2026-11-04', '2026-11-04')).toBe('Start Build today');
+		// A first day that is not after today starts today.
+		expect(startLabel(' Build ', '2026-11-02', '2026-11-04')).toBe('Start Build today');
+		expect(startLabel('', '2026-11-09', '2026-11-04')).toBe('Start your next block on Monday');
+		expect(startLabel('  ', '2026-11-04', '2026-11-04')).toBe('Start your next block today');
+	});
+
+	it('nextSubline: how many weeks, in words, and when it starts', () => {
+		const at = (weeks: number, first: string) =>
+			nextSubline(weeks, { week: { first } }, '2026-11-04');
+		expect(at(4, '2026-11-04')).toBe('Four weeks, starting today');
+		expect(at(1, '2026-11-10')).toBe('One week, starting Tuesday');
+		expect(at(12, '2026-11-09')).toBe('12 weeks, starting Monday 9 November');
 	});
 });
 

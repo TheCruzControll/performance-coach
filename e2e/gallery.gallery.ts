@@ -308,6 +308,13 @@ const GROUPS: Group[] = [
 			});
 			await seedReview(request, 'block-end');
 			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
+			// What changes next block: the block's review, with its next block still to decide.
+			await shot('progress', 'cycle-review-next', async () => {
+				await page.locator('[data-key^="c-"]').getByTestId('review-row').first().click();
+				await page.waitForURL(/\/progress\/reviews\/c-[0-9a-f-]{36}$/);
+				await page.getByTestId('next-cycle-preview-row').click();
+				await expect(page.getByTestId('next-cycle-preview')).toBeVisible();
+			});
 			let cycle = '';
 			await shot('progress', 'cycle-review', async () => {
 				await resetReviews(request);

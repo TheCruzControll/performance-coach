@@ -11,7 +11,11 @@
   - Trends (a week's): a row for each trend, its word and its words, and under 'How it’s worked out'
     what each counts as good, its period and its caveat
   - Goals (a block's, D3): how many are on course, and a row for each with where it stands
-  - Exercises (a block's, D4): the ones to swap first, then the ones that stay, and why
+  - Exercises (a block's, D4): the ones to swap first, then the ones that stay, and why; while the
+    next block is to decide, a tap on a swap keeps it anyway (a link: the pick travels in the URL,
+    review-links.ts, and the Start form posts it)
+  - What changes (a block's, D5) is WhatChanges.svelte, its own chunk: the budget's awaited figure is
+    the largest page, and this one is the biggest (review-body.ts importParts)
   - a section's page (D6): its statement, what its verdict adds, one item for each finding with its
     figures, and each chart's table twin under 'See the numbers'. No chart is drawn on a review page.
 -->
@@ -22,13 +26,27 @@
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
 	import type { CycleReviewData } from './cycle-data';
 	import type { WeeklyReviewData } from './load';
-	import { backOf, DETAIL, detailLabel, partHref, partOfSection } from './review-links';
+	import {
+		backOf,
+		DETAIL,
+		detailLabel,
+		NO_CHOICES,
+		partHref,
+		partOfSection,
+		toggledKeep,
+		withChoices,
+		type Choices
+	} from './review-links';
 	import type { SectionView } from './sections';
 
-	let { review, part }: { review: WeeklyReviewData | CycleReviewData; part: string } = $props();
+	let {
+		review,
+		part,
+		choices = NO_CHOICES
+	}: { review: WeeklyReviewData | CycleReviewData; part: string; choices?: Choices } = $props();
 
 	const words = $derived(review.parts.find((p) => p.id === part)!);
-	const back = $derived(backOf(review.key, part, detailLabel(review)));
+	const back = $derived(backOf(review.key, part, detailLabel(review), choices));
 	const section = $derived(review.sections.find((s) => partOfSection(s.id) === part));
 	const adherence = $derived(review.adherence);
 	/**
@@ -50,6 +68,11 @@
 					...(section.table ? [{ title: section.title, table: section.table }] : [])
 				]
 			: []
+	);
+
+	/** The block's next block, while it is still to decide: a swap is a tap that keeps it anyway. */
+	const deciding = $derived(
+		review.kind === 'cycle' && review.next?.state === 'open' ? review.next : null
 	);
 </script>
 
@@ -75,7 +98,11 @@
 		<ul class="rows" data-testid="detail-lines">
 			{#each review.detail as line (line.part)}
 				<li data-testid="detail-line" data-part={line.part}>
-					<ListRow title={line.name} value={line.value} href={partHref(review.key, line.part)} />
+					<ListRow
+						title={line.name}
+						value={line.value}
+						href={withChoices(partHref(review.key, line.part), choices)}
+					/>
 				</li>
 			{/each}
 		</ul>
@@ -171,19 +198,37 @@
 		</h2>
 		<ul class="rows list">
 			{#each exercises.rows as exercise (exercise.id)}
-				<li
-					data-testid={exercise.swap ? 'next-cycle-keep' : 'review-item'}
-					data-exercise={exercise.id}
-					data-id={exercise.id}
-				>
-					<ListRow
-						static
-						strong={exercise.swap}
-						title={exercise.name}
-						value={exercise.value}
-						valueTone={exercise.swap ? undefined : 'muted'}
-					/>
-				</li>
+				{#if deciding && exercise.swap}
+					<!-- A tap keeps it anyway, or lets it rotate again: a link, so it works without JavaScript, and
+					     the same page again (replaceState, no scroll, the focus where it is) with the pick in its URL. -->
+					{@const kept = choices.keep.includes(exercise.id)}
+					<li
+						data-testid="next-cycle-keep"
+						data-exercise={exercise.id}
+						data-id={exercise.id}
+						data-kept={kept ? '' : undefined}
+						data-sveltekit-replacestate
+						data-sveltekit-reset="false"
+					>
+						<ListRow
+							strong={!kept}
+							title={exercise.name}
+							value={kept ? 'Stays, your pick' : exercise.value}
+							href={withChoices(partHref(review.key, part), toggledKeep(choices, exercise.id))}
+							data-sveltekit-preload-data="off"
+						/>
+					</li>
+				{:else}
+					<li data-testid="review-item" data-exercise={exercise.id} data-id={exercise.id}>
+						<ListRow
+							static
+							strong={exercise.swap}
+							title={exercise.name}
+							value={exercise.value}
+							valueTone={exercise.swap ? undefined : 'muted'}
+						/>
+					</li>
+				{/if}
 			{/each}
 		</ul>
 		{#if exercises.lead}<p class="lead" data-testid="section-words">{exercises.lead}</p>{/if}
@@ -243,54 +288,16 @@
 </section>
 
 <style>
-	.part {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.top {
-		display: flex;
-		align-items: center;
-		min-height: var(--touch-target);
-	}
-
-	.top .back-link {
-		margin-top: 0;
-	}
-
-	.back-link:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	h2:focus {
-		outline: none;
-	}
-
-	.head {
-		display: grid;
-		gap: var(--space-2);
-		padding-top: var(--space-10);
-	}
-
-	.title,
+	/* The shell a part shares with What changes (the part, its way back, its head, a row's value) is
+	   the page's (+page.svelte), once. */
 	.statement {
 		margin: 0;
-		color: var(--color-text);
-	}
-
-	.title {
-		font: var(--type-title);
-		letter-spacing: var(--tracking-display);
-	}
-
-	.statement {
 		padding-top: var(--space-10);
+		color: var(--color-text);
 		font: var(--type-statement);
 		letter-spacing: var(--tracking-statement);
 	}
 
-	.subline,
 	.lead,
 	.body {
 		margin: 0;
@@ -331,13 +338,6 @@
 	.tables {
 		display: grid;
 		gap: var(--space-2);
-	}
-
-	/* A value that is a list wraps at 320 px, ending at the row's edge, and never truncates. */
-	.rows :global(.value) {
-		flex: 0 1 auto;
-		max-width: 65%;
-		text-align: end;
 	}
 
 	.item {
@@ -448,11 +448,6 @@
 	}
 
 	@media (width >= 64rem) {
-		/* The pane's first line at 48: the link's text, not its 44 px box, as the list's (12.2). */
-		.part {
-			padding-top: calc(var(--space-12) - 0.6875rem);
-		}
-
 		.statement,
 		.lead {
 			max-width: 30rem; /* 480, Paper: no token */

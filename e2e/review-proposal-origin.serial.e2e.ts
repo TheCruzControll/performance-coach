@@ -18,7 +18,8 @@
  * - axe in both themes on each card; screenshots at 393 × 659 and 1440 × 900.
  * - Each is the proposal's own page (v2/19e): where it came from is a row, the line under its
  *   title says where it stands ('This no longer applies. …', ending with the review's link), and
- *   a review's next cycle reads 'Choose a start'.
+ *   a review's next cycle reads 'Choose a start', which leads to the review whose amber, Start, is
+ *   where the start is chosen (v2/17g).
  *
  * The coach's proposals are the review's, copied without their rules provenance (evidence.source)
  * under a title of their own: what the coach's propose tool stores for the same change.
@@ -232,6 +233,10 @@ test.describe('a cycle review’s next cycle', () => {
 
 		await choose.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/c-${reviewId}$`));
+		// The review is where the start is chosen: its amber says which, and starts it.
+		await expect(page.getByTestId('next-cycle-start-block')).toHaveText(
+			/^\s*Start .+ (on \w+|today)\s*$/
+		);
 	});
 
 	test('a coach next cycle accepted from its page reads ‘Folded into your cycle review · open’', async ({

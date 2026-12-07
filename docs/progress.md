@@ -359,8 +359,7 @@ and updates milestones.md.
   one out-of-date line (no Refresh: it shows the block as it was), and the facts as static rows
   (Sessions, the lift with the most sessions, 'Up 5 kg') over a row to 'The block in detail', whose eight
   lines (Sessions, Goals, Strength, Running, Fatigue, Hard sets, Exercises, Easier week) each open
-  a page of the same route (`?part=`, `Parts.svelte`; `next` is `v2/17g`'s and is the 404 page
-  until then). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
+  a page of the same route (`?part=`, `Parts.svelte`; `next` came with `v2/17g`). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
   for cable curl'), then those that stay, with no keep taps yet; every other section is its
   statement, its items with their figures and each chart's numbers under 'See the numbers'. No
   chart is drawn. Once the next block is decided the facts say it ('Next block' 'Planned, version
@@ -370,6 +369,35 @@ and updates milestones.md.
   cycles' list is the reviews list's rows. `ReviewSections` and `ChartBlock` are deleted, and
   `sections.ts` loses its chart heights. Nothing stored changes. The e2e specs, the budgets and the
   axe runs are CI's to prove.
+- **Instrument v2 one Start, its sheet, and what changes next block (`v2/17g`), the seventh of eight
+  for `v2/17`.** A block review that still has its next block to decide gains one row in its facts,
+  'What changes in Build' (a page of its own, `?part=next`, `WhatChanges.svelte`, a chunk apart from `Parts` so the biggest page is not in the others' way: how long the block is and when it starts,
+  each significant change a row that opens its why, the head's targets, the easier week as a row that
+  opens its sheet, the starting loads and week 1 behind two disclosures), and its foot is the amber
+  'Start Build on Monday' (or 'today') with 'Not now' under it (`NextBlock.svelte`, which replaces
+  `NextCycleCard`). With two starts on offer the amber opens 'When should Build start?' whose row
+  starts that block (`NextBlockSheets.svelte`); with one, or without JavaScript, it starts the one the
+  rules chose, from the server's own form, which stands in the foot until `NextBlock`'s code arrives
+  (lazy as the card was, so its styles stay out of the route's CSS; a focus the server's button had
+  moves to the live one). The owner's picks travel in the address (`review-links.ts`): on the
+  Exercises page a swap is a row that keeps it anyway ('Stays, your pick'; a link, no scroll, the
+  focus stays) and the easier week's sheet is three links; `+page.ts` reads `?keep` and `?deload`
+  as far as the review offers them, every link between a review and its pages carries them, and the
+  Start form posts them as the hidden inputs `decideCycle` always read. Pending is busy, not
+  loading, until the review has reloaded; a stale preview is a tertiary line and Try again. Carried
+  from the reviews of 17e, 17f and PR 857: a Keep that failed after its sheet closed leaves Keep
+  reading Try again (the line says to), `titleWhenFree` sits after its interface, the block's
+  words in the docs say 'the lift with the most sessions', and `next-cycle.serial` refuses a Start
+  after a full load of the review. Nothing stored changes. The e2e specs, the budgets and the axe
+  runs are CI's to prove. CI's first run (47712823410) read 60.9 KB initial JS, 4.3 KB awaited and
+  13.9 KB route CSS, and failed on padded Button text in three specs, the starting loads' closed
+  disclosure in the season story, and a 404 test that the new page made false; the fix round
+  repairs those, shows what Start will post above it (the Back button drops a pick, which lives in the
+  URL), proves the easier week's sheet and the offline Start on an advanced lifter's block (its next block ends on an easier week on any date), and
+  trims the shell `WhatChanges` shared with `Parts` from the route's CSS. CI's second run
+  (47716904172) read 61.0 KB initial JS, 4.3 KB awaited and 13.6 KB route CSS, and failed on two
+  tests that assumed what the date or the Exercises page's 'Stays' decided; the last fix round
+  seeds the easier week the rules' way and checks the swaps only.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

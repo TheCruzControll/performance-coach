@@ -119,7 +119,7 @@ export interface CycleReviewData {
 	writeUp: string | null;
 	/** The write-up as the screen first shows it (load.ts loadReviews); absent before M6. */
 	narration?: Narration;
-	/** The next block's card (next-cycle-data.ts); null with none to decide or show. */
+	/** The next block to decide, or what was decided (next-cycle-data.ts); null with neither. */
 	next: NextCycleView | null;
 	/** What the review says of the next block once decided (next-block-facts.ts). */
 	nextFact: NextBlockFact | null;
@@ -508,7 +508,12 @@ export function cycleReviewData(
 	const goals = snapshot && !view.legacy ? goalsPage(snapshot) : null;
 	const exercises =
 		snapshot && !view.legacy
-			? exercisesPage(snapshot, view.previews[0]?.decisions ?? [], nextBlockName(view))
+			? exercisesPage(
+					snapshot,
+					view.previews[0]?.decisions ?? [],
+					nextBlockName(view),
+					next?.state === 'open'
+				)
 			: null;
 	return {
 		kind: 'cycle',
