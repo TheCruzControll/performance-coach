@@ -6,12 +6,15 @@ import { project } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
 	clockLine,
+	conflictWords,
 	exerciseRowWords,
 	exercisesLine,
 	finishEarlyWords,
 	openPlanned,
 	restRowWords,
-	sessionMenuRows
+	sessionMenuRows,
+	signedOutWords,
+	startedWords
 } from './sheet-words.ts';
 import type { ExerciseItem } from './sheet-rows.ts';
 
@@ -265,5 +268,94 @@ describe('exerciseRowWords (D1: what a row says at its end)', () => {
 		const added = item({ added: true, state: 'added', total: 0, scheme: '' });
 		expect(exerciseRowWords(added, false)).toBe('Added');
 		expect(exerciseRowWords({ ...added, done: 2, total: 2 }, false)).toBe('2 of 2 sets');
+	});
+});
+
+describe('startedWords (A2: when the workout in progress was started)', () => {
+	// Local days, as the owner reads them: Monday 9 Nov 2026 at 9:30.
+	const now = new Date(2026, 10, 9, 9, 30);
+	const at = (day: number, hour = 7, minute = 12) => new Date(2026, 10, day, hour, minute);
+
+	it('says today for the same local day, even a minute ago or hours ahead', () => {
+		expect(startedWords(at(9), now, '7:12 AM')).toBe('today at 7:12 AM');
+		expect(startedWords(at(9, 0, 5), now, '12:05 AM')).toBe('today at 12:05 AM');
+		expect(startedWords(at(9, 23, 59), now, '11:59 PM')).toBe('today at 11:59 PM');
+	});
+
+	it('says yesterday for the day before, however late the night', () => {
+		expect(startedWords(at(8, 23, 59), now, '11:59 PM')).toBe('yesterday at 11:59 PM');
+		expect(startedWords(at(8), new Date(2026, 10, 9, 0, 1), '7:12')).toBe('yesterday at 7:12');
+	});
+
+	it('names the weekday two to six days back', () => {
+		expect(startedWords(at(7), now, '7:12')).toBe('on Saturday at 7:12');
+		expect(startedWords(at(6), now, '7:12')).toBe('on Friday at 7:12');
+		expect(startedWords(at(3), now, '7:12')).toBe('on Tuesday at 7:12');
+	});
+
+	it('gives the date from a week back', () => {
+		expect(startedWords(at(2), now, '7:12')).toBe('on 2 Nov at 7:12');
+		expect(startedWords(new Date(2025, 11, 25, 18, 0), now, '6:00 PM')).toBe(
+			'on 25 Dec at 6:00 PM'
+		);
+	});
+
+	it('counts calendar days across a month end', () => {
+		const second = new Date(2026, 10, 2, 9, 30);
+		expect(startedWords(new Date(2026, 9, 31, 8, 0), second, '8:00')).toBe('on Saturday at 8:00');
+		expect(startedWords(new Date(2026, 9, 31, 8, 0), now, '8:00')).toBe('on 31 Oct at 8:00');
+	});
+});
+
+describe('conflictWords (A2: when it was started, and what Discard does)', () => {
+	const now = new Date(2026, 10, 9, 9, 30);
+	const started = new Date(2026, 10, 9, 7, 12).toISOString();
+
+	it('says when it was started, then that Discard keeps it as abandoned', () => {
+		expect(conflictWords({ startedAt: started, startParked: null }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+		// A start still waiting to sync, or stuck, is kept the same way: only a refused one is deleted.
+		expect(conflictWords({ startedAt: started, startParked: 'stuck' }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+	});
+
+	it('a start the server refused says Discard deletes it from this device', () => {
+		expect(conflictWords({ startedAt: started, startParked: 'refused' }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. The server refused it, so discarding deletes it from this device, with what you logged.'
+		);
+	});
+
+	it('with no start time that reads, the sentence is Discard’s alone', () => {
+		expect(conflictWords({ startedAt: '', startParked: null }, now, 'Invalid Date')).toBe(
+			'Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+		expect(conflictWords({ startedAt: 'not a time', startParked: 'refused' }, now, '')).toBe(
+			'The server refused it, so discarding deletes it from this device, with what you logged.'
+		);
+	});
+});
+
+describe('signedOutWords (A4: what waits on this device, and the way back)', () => {
+	it('says only the way back with nothing waiting', () => {
+		expect(signedOutWords(0)).toBe('Sign in and your workout comes back.');
+	});
+
+	it('says one change in the singular', () => {
+		expect(signedOutWords(1)).toBe(
+			'One change is waiting here. Sign in and it sends, then your workout comes back.'
+		);
+	});
+
+	it('says the count in words to twenty, digits above', () => {
+		expect(signedOutWords(2)).toBe(
+			'Two changes are waiting here. Sign in and they send, then your workout comes back.'
+		);
+		expect(signedOutWords(3)).toContain('Three changes are waiting here.');
+		expect(signedOutWords(20)).toContain('Twenty changes are waiting here.');
+		expect(signedOutWords(25)).toBe(
+			'25 changes are waiting here. Sign in and they send, then your workout comes back.'
+		);
 	});
 });
