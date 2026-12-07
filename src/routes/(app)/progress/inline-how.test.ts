@@ -127,7 +127,7 @@ describe('Body weight’s How, code-split from the leaf', () => {
 
 	it('is held in the browser by an element of the same kind, which keeps the server’s children', async () => {
 		const { HowInPlace, render } = await fresh();
-		const held = render(HowInPlace).body.replace(/<!--[\s\S]*?-->/g, '');
+		const held = render(HowInPlace, { props: { how: HOW } }).body.replace(/<!--[\s\S]*?-->/g, '');
 		const served = /<div class="how-body[^"]*">/.exec(await how());
 		expect(served, 'InlineHow’s root').not.toBeNull();
 		// The same tag and class; Svelte hydrates its children as sent (no dynamic content).
