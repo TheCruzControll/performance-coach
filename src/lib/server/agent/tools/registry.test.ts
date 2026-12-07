@@ -43,7 +43,8 @@ describe('COACH_TOOLS', () => {
 			'workout.ts',
 			'preferences.ts',
 			'analytics.ts',
-			'weight.ts'
+			'weight.ts',
+			'coros.ts'
 		]);
 		const groups = new Set(TOOL_GROUP_FILES.map((each) => each.group));
 		expect(groups).toEqual(new Set(Object.values(TOOL_CATALOGUE).map((entry) => entry.group)));

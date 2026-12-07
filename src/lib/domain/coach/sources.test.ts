@@ -28,6 +28,7 @@ const EXPECTED: Record<SourceType, SourceAction | null> = {
 	pain_report: { kind: 'link', href: '/progress/workouts/wk9' },
 	weight: { kind: 'link', href: '/progress?view=weight' },
 	weight_goal: { kind: 'link', href: '/progress?view=weight' },
+	coros: { kind: 'link', href: '/profile/coros' },
 	date: null
 };
 
