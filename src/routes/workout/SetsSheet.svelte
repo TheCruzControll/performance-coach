@@ -7,8 +7,9 @@
     `onintent`) over this sheet, and closing it comes back to the row.
   - Add a set, once every planned set is done or skipped and the exercise has not ended: closes,
     then `onadd` shows the extra set.
-  Its rows are SetRow's, in Paper's row (v2/10d): 60 px, a hairline under each but the last. A
-  BottomSheet, a centred 480 px dialog from 1024 px; `open` is bindable. Code-split: the caller
+  Its rows are SetRow's, in Paper's row (v2/10d): 60 px, a hairline under each but the last, which
+  keeps its own when Add a set follows (v2/11g, C2): each list is alone in its container, so
+  Add a set, a plain row with no chevron, has none. A BottomSheet, a centred 480 px dialog from 1024 px; `open` is bindable. Code-split: the caller
   loads it.
 -->
 <script lang="ts">
@@ -53,13 +54,15 @@
 </script>
 
 <BottomSheet bind:open {title} data-testid="sets-sheet">
-	<ol class="rows">
+	<ol class="rows" class:adds>
 		{#each rows as row, i (i)}
 			<SetRow {row} onedit={row.set ? over(onedit, row.set) : undefined} {onintent} />
 		{/each}
 	</ol>
 	{#if adds}
-		<MenuRow onclick={add} data-testid="add-set">Add a set</MenuRow>
+		<div class="rows">
+			<MenuRow onclick={add} data-testid="add-set">Add a set</MenuRow>
+		</div>
 	{/if}
 </BottomSheet>
 
@@ -69,5 +72,10 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* The last set keeps its hairline above Add a set, out-ranking SetRow's own last-child rule. */
+	.rows.adds :global(li:last-child) {
+		border-bottom-color: var(--color-hairline);
 	}
 </style>

@@ -469,13 +469,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The set edit sheet keeps 56 px controls (v2 is 60) in its edit mode until v2/11.** Button and
-  IconButton `lg` are 60 px everywhere else, and the set screen's numbers sheet has them since
-  v2/10d (its test is "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in
-  `e2e/workout-log.e2e.ts`). Editing a logged set (`src/routes/workout/SetEditSheet.svelte`) pins
-  its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
-  56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
-  v2/11 restyles the editor (C3) and removes the pin.
 - **`v2/12d` is 0.5 KB over its precache share.** CI measured its first head at 292 files and
   1,054.8 KB decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, where the row's
   share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
@@ -1408,6 +1401,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **No e2e opens the Fix editor on a refused skip (`v2/11g` fix round).** A refused `set.skip` opens
+  the editor on the undo step: the dialog stays named 'Fix set n' and 'Undo skipping set n?' is a
+  line under the red 'Not sent.' one. No sync spec raises a refusal of a skip
+  cheaply (a skip carries a place and a unit, no value to bound), so that screen is read from the
+  markup only. Closed by: a refusal the server gives a skip, injected in `workout-sync.serial`.
 - **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Proven by CI's e2e run on
   the fix round's head (run 47802006615: 23 of 23 in `e2e/progress-weight.serial.e2e.ts`): Log, the
   replaced day, Which day?, An earlier day, offline, the failed chunk and its Try again, the first

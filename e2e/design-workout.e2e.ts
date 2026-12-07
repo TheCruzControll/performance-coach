@@ -570,7 +570,7 @@ test.describe('/design → Workout', () => {
 		await expect(editor.getByTestId('fix-reason')).toHaveText('Not sent. Weight: Up to 1000 kg.');
 		await expect(editor.getByTestId('edit-load')).toHaveCount(1);
 		await expect(editor.getByTestId('edit-amount')).toHaveCount(1);
-		await expect(editor.getByTestId('rpe-chips')).toHaveCount(0);
+		await expect(editor.getByTestId('edit-rpe')).toHaveCount(0);
 		await expect(editor.getByTestId('save-set')).toHaveText('Save and send');
 		await expectHitAreas(editor.getByRole('button'));
 		await captureScreen(page, test.info(), 'design-workout-sync-fix');

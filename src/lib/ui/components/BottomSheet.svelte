@@ -38,6 +38,11 @@
 		 * under a modal sheet (a toast with an action) can happen now.
 		 */
 		onclosed?: () => void;
+		/**
+		 * Where focus goes back when it closes, when the opener is not where focus was (a sheet
+		 * inside a sheet: Safari gives a tapped button no focus, so focus is on the sheet under it).
+		 */
+		returnTo?: () => HTMLElement | null | undefined;
 		footer?: Snippet;
 		'data-testid'?: string;
 		children: Snippet;
@@ -52,6 +57,7 @@
 		hideTitle = false,
 		onclose,
 		onclosed,
+		returnTo,
 		footer,
 		'data-testid': testId,
 		children
@@ -105,9 +111,10 @@
 		// while it worked), into the sheet this one opens over.
 		const focused = document.activeElement;
 		opener =
-			focused instanceof HTMLElement && focused !== document.body
+			returnTo?.() ??
+			(focused instanceof HTMLElement && focused !== document.body
 				? focused
-				: document.querySelector<HTMLElement>('.sheet-dialog[open] > .sheet');
+				: document.querySelector<HTMLElement>('.sheet-dialog[open] > .sheet'));
 		dragY = 0;
 		mounted = true;
 		dialog.showModal();
