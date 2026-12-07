@@ -6,11 +6,13 @@
   answer it. The set's sheets (v2/10c), which the workout opens from the set screen (v2/10d), open
   from buttons, each code-split as the workout loads it, and say under them what they handed back.
   A timed set's Start holds it on its screen and Stop ends the hold (v2/10f); Holding shows the
-  hold's clock alone, 28 seconds into a 0:45 hold and counting on.
+  hold's clock alone, 28 seconds into a 0:45 hold and counting on. The sync sheet (v2/12c) opens
+  from buttons over an in-memory outbox, one kind each, code-split as the workout loads it.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
+	import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 	import {
 		addRest,
 		pauseRest,
@@ -38,6 +40,7 @@
 	import SetScreen from '../workout/SetScreen.svelte';
 	import type SetsSheet from '../workout/SetsSheet.svelte';
 	import type StepperSheet from '../workout/StepperSheet.svelte';
+	import type SyncIssuesSheet from '../workout/SyncIssuesSheet.svelte';
 	import type WhatHappenedSheet from '../workout/WhatHappenedSheet.svelte';
 	import {
 		EXERCISE_ITEMS,
@@ -48,7 +51,10 @@
 		SET_ROWS,
 		SET_SCREENS,
 		setsSoFar,
-		SYNC_STATES
+		SYNC_STATES,
+		syncSpecimen,
+		type SyncSpecimen,
+		type SyncSpecimenKind
 	} from './workout-fixture.ts';
 
 	const choices = <K extends string>(record: Record<K, { label: string }>) =>
@@ -191,6 +197,29 @@
 		if (going) return void (going = false);
 		Exercises ??= (await import('../workout/ExercisesScreen.svelte')).default;
 		going = true;
+	}
+
+	// ---- The sync sheet (v2/12c), fetched on its first opening ---------------------------------
+
+	let Sync = $state.raw<typeof SyncIssuesSheet | null>(null);
+	let syncing = $state(false);
+	/** The open specimen, and the status its store would show: a Discard changes both. */
+	let specimen = $state.raw<SyncSpecimen | null>(null);
+	let specimenStatus = $state.raw<OutboxStatus | null>(null);
+	let stopSpecimen: (() => void) | null = null;
+
+	onDestroy(() => stopSpecimen?.());
+
+	async function openSync(event: MouseEvent, kind: SyncSpecimenKind) {
+		focusOn(event);
+		if (import.meta.env.SSR) return;
+		Sync ??= (await import('../workout/SyncIssuesSheet.svelte')).default;
+		stopSpecimen?.();
+		const next = syncSpecimen(kind);
+		specimen = next;
+		specimenStatus = next.status();
+		stopSpecimen = next.store.onChange(() => (specimenStatus = next.status()));
+		syncing = true;
 	}
 
 	/** A set's values in the words its Next row would say: `105 kg × 5`, `0:40`. */
@@ -456,6 +485,45 @@
 				<li><SyncPill {status} onopen={status.state === 'synced' ? undefined : () => {}} /></li>
 			{/each}
 		</ul>
+	</Section>
+
+	<Section title="Sync sheet" gap="md">
+		<p class="caption">
+			One sheet for what did not save, what is kept on this device and the way back in. Each button
+			opens a fresh outbox, so Fix and Discard can be tried again.
+		</p>
+		<div class="inline" data-testid="sync-sheet-openers">
+			<Button
+				variant="secondary"
+				onclick={(event) => openSync(event, 'attention')}
+				data-testid="open-sync-attention">A change didn’t save</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openSync(event, 'kept')}
+				data-testid="open-sync-kept">Kept on this device</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openSync(event, 'signed-out')}
+				data-testid="open-sync-signed-out">Sign in to sync</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openSync(event, 'passkey')}
+				data-testid="open-sync-passkey">Add a passkey to sync</Button
+			>
+		</div>
+		{#if Sync && specimen}
+			{#key specimen}
+				<Sync
+					bind:open={syncing}
+					store={specimen.store}
+					view={specimen.view}
+					status={specimenStatus}
+				/>
+			{/key}
+		{/if}
 	</Section>
 
 	<Section title="Exercise history" gap="md">

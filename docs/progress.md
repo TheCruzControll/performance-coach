@@ -38,6 +38,12 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Today's skipped day holds on a Monday too.** `today-plan`'s 'then the day reads Skipped'
+  failed on Mondays: the `today` fixture's week 1, the baseline block, held only today's two
+  sessions then, so skipping both finished the block's last week, the block was to review early,
+  and a block to review is Today's day (`block-end`). The fixture now keeps an easy run in week 1
+  besides today's on any weekday (Wednesday's on a Monday); `program-fixtures.test.ts` proves all
+  seven weekdays. The product is unchanged. The e2e run is CI's to prove.
 - **Instrument v2 History holds the conversations, the proposals and what to know about your coach
   (`v2/20f`), the sixth of seven for `v2/20`.** `/coach/history` is one list under `‹ Coach` and New
   chat: Waiting for you (the proposals waiting, each day proposed, semibold), Conversations (each its
@@ -619,6 +625,45 @@ and updates milestones.md.
   stays until `v2/12c` removes its last caller. Sync itself is untouched (no file under
   `src/lib/client/workout` or the server changed). The unit tests are the proof; the app's
   precache does not move, as nothing imports the new words.
+- **Instrument v2 a sync problem opens one sheet (`v2/12c`), the third of four for `v2/12`.**
+  `SyncIssuesSheet` is rewritten as one sheet whose kind follows the outbox (`sheetKind`): a change
+  that did not save says what and why in one sentence (`Back squat, set 1 · 1,001 kg × 5. Weight:
+Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the oldest parked change
+  with the title counting them all and a note saying what else waits; Discard asks once in the same
+  dialog (`Discard 2 changes?`, Discard them in red, Keep them focused); Kept on this device lists
+  what waits with nothing to tap; signed out and a recovery session are a sentence and one filled
+  button, and the signed-out sheet shows no change or name. The signed-out word is now a button
+  (`SyncStatus`), and a 401 still closes the sheet and its editor. `describeMutation` is gone with
+  its last caller. Two follow-ups of 12b's review: `DiscardOffer` moved to
+  `src/lib/domain/workout/discard.ts`, so `src/lib/ui` no longer imports from `src/routes`, and an
+  abandon asks as one change (`discardCount`), where its `n` counts the changes logged in the
+  workout. `/design` → Workout has a Sync sheet section: four buttons open the sheet over an
+  in-memory outbox. The Fix editors keep today's `Not synced · …` and `Save` until `v2/12d`. Sync
+  itself is untouched (no file under `src/lib/client/workout` or the server changed;
+  `verification/workout-sync/check.sh` is not needed). Known issue: Q2, Q3 and Q4 (`docs/known-issues.md`).
+  The review's first round: the sheet's rows take no touch for 400 ms after a tap draws new ones
+  (`createSettle` and `followsTap`, `src/routes/workout/settle.ts`, as the set's screens do), so
+  the second tap of a double tap on Discard it never reaches the red row drawn in its place, with
+  or without a footnote or another row; the question stays drawn, and the rows inert and
+  `aria-busy`, until an answer has run and the outbox is read again, and only then does focus
+  move; the question is said through an empty alert filled when it is asked; a Save the sheet
+  could not take shows a toast, and one pressed after the sheet closed still goes through. The
+  offline test now opens the sheet once online: the built app precaches its chunk
+  (`scripts/lib/precache-scope.ts` walks the workout pages' lazy imports and the sheet is not in
+  `CACHED_ON_FIRST_USE`), and the e2e blocks the service worker, so it was the test that could not
+  fetch it, not the product.
+  The second round: after the last discard focus lands on the page's main (focus left on the
+  closed dialog's own sheet counts as nowhere); a Save pressed twice, or a held end's Try again,
+  keeps the sheet busy from the first press and says nothing for the second, and the toast
+  that a Save was not kept shows only when it was not (the sheet gone, or the store refused it);
+  the pressed row's focus moves to the sheet before the rows go inert.
+  Precache, measured by CI's budgets on the second head (run 47718428076; main's run 47714092949):
+  **292 files and 1,053.6 KB decoded, +1 file and +4.9 KB over main's 291 and 1,048.7 KB**, about
+  three times this row's 1.5 KB in the spec's 10.2 (its chunk is 16.3 KB, from 11.4 KB). Routes are
+  unchanged (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
+  `v2/12d`'s 0.5 KB and the shared headroom, which leaves 46.4 KB under the 1,100 KB limit for the
+  rest of the redesign. CI measures the final head again; the unit run, the e2e run and the budgets
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

@@ -603,7 +603,7 @@ test.describe('other cases', () => {
 });
 
 /** Opens the sync sheet and taps the refused change's Fix (or its one-tap rewrite). */
-async function fix(page: Page, label = 'Fix') {
+async function fix(page: Page, label = 'Fix it') {
 	const pill = page.getByTestId('sync-pill');
 	await expect(pill).toHaveText('1 needs attention', { timeout: 15_000 });
 	await pill.click();
