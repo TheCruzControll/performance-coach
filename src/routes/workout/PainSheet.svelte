@@ -86,8 +86,11 @@
 		return target ? (view.exercises[target.exerciseId]?.name ?? 'Exercise') : null;
 	});
 
-	/** Whether any set of the exercise is still to do; with none, Stop has nothing to skip. */
-	const left = $derived(slot ? toDo(slot) !== null : true);
+	/**
+	 * Whether any set of the exercise was still to do when the sheet opened; with none, Stop has
+	 * nothing to skip. Taken on open: Stop's own report fills the sets while the sheet slides out.
+	 */
+	let left = $state(true);
 	/** Set when a choice is made, so a second tap while the sheet slides out does nothing. */
 	let acted = false;
 
@@ -105,6 +108,7 @@
 			note = refused?.payload.note ?? '';
 			more = false;
 			acted = false;
+			left = slot ? toDo(slot) !== null : true;
 		});
 	});
 

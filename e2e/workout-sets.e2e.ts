@@ -381,6 +381,10 @@ test.describe('set actions (IndexedDB only)', () => {
 		await sheet.getByTestId('action-pain').click();
 		const pain = page.getByTestId('pain-sheet');
 		await expect(pain.getByTestId('pain-stop')).toHaveText('Stop leg press');
+		// Every set is done, so the sentence says there is nothing left to skip.
+		await expect(pain.getByTestId('pain-stop-sentence')).toHaveText(
+			/^\s*Nothing is left to skip in leg press\. I’ll take you to Romanian deadlift\.\s*$/
+		);
 		await pain.getByTestId('pain-stop').click();
 		await expect(pain).toBeHidden();
 		await expect(sheet).toHaveCount(0);
