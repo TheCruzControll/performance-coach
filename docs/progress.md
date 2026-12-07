@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-06, from `main` at the merge of #790.
+Last updated: 2026-12-07, from `main` at the merge of #903.
 
 ## Milestones
 
@@ -57,6 +57,15 @@ and updates milestones.md.
   double tap on Stop. e2e written, CI's to run: the new `workout-note.serial`,
   `workout-pain.serial`, `workout-finish.serial` (the note sheet's title). `precacheKb` and
   `precacheFiles` are not changed.
+- **A run's Before you start says what each part asks and how long it is (`v2/13h`), from
+  `v2/13g`'s review.** The line under the title gives minutes only when every part, recoveries
+  included, has a time, so an effort-only or part-paced plan no longer reads short (the distance alone, or
+  nothing); a repeat group with no pace says its work segment's zone or effort; the code for a
+  segment with neither a distance nor a time is gone (the plan schema forbids it).
+  `startFromOverview` takes the path it waits for, and the five walks that start a run pass the
+  run's. The desk test of the class's Finish counts the hint's lines from the taller of the two
+  stacked hints. Unit: `run-screen.test.ts`. The `v2/13f` and `v2/13g` precache figures cite CI's
+  runs.
 - **Instrument v2 Sets so far and the set editor in rows (`v2/11g`), the seventh of eleven for
   `v2/11`.** Sets so far (`SetsSheet.svelte`, `SetRow.svelte`, C2): 'Set n' follows the row's
   colour (tertiary on a to-do row, which draws no state word but keeps it in its name), the current
@@ -92,10 +101,10 @@ and updates milestones.md.
   `workout-start.serial` (the run's Before you start: three lines, 84 px each, axe both themes,
   nothing written until Start; the other run starts tap Start), and the walks that start a run by
   its link (`journey-run-muay-thai.serial`, `journey-weekly-review.serial`, `workout-entry.serial`)
-  go through `startFromOverview`, which now waits for `/workout` or `/workout/run`. Unit:
-  `run-screen.test.ts` (the lines and the subline), `BeforeStart.test.ts`. Budget, measured on
-  local builds of the head and of its base: precache 290 files, 1,088.1 KB decoded against 1,085.8
-  KB (+2.3 KB, no file), 11.9 KB under the limit; `/workout` and `/workout/run` JS and CSS did not
+  go through `startFromOverview`, which takes the path it waits for (`/workout`, or the run's). Unit:
+  `run-screen.test.ts` (the lines and the subline), `BeforeStart.test.ts`. Budget, measured by
+  CI: precache 290 files, 1,088.1 KB decoded (run 47815944119) against main's 1,085.8 KB (run
+  47813305819), +2.3 KB with no new file; `/workout` and `/workout/run` JS and CSS did not
   move (`docs/performance.md`). Folded in from `v2/11i` and `v2/13f`'s reviews: a decisions row for
   the class's Pause in the × menu, the desk test's Finish y (522, from the hint's lines) in place
   of a repeated centring check, the precache figures against CI's runs, and the abandon write's
@@ -419,6 +428,12 @@ and updates milestones.md.
   `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
   'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
   to prove.
+- **Instrument v2 rows open or being built.** `v2/11g` (PR 898) and `v2/11h` (PR 900) merged
+  through train PR 904. `v2/13h` (PR 906) is in review. `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
+  Still to build: `v2/11k` and `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress`
+  and needs the goal's code kept out of the home's initial JS, or an owner decision). `v2/05`,
+  `v2/08`, `v2/10`, `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
+  (`plan/queue.md`).
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
@@ -429,6 +444,8 @@ and updates milestones.md.
   Progress's home for `v2/17h` and `v2/18d`). `v2/15g` (PR 842) is parked over the lift route's
   JS budget and `v2/15h` waits on it. Still to build: `v2/13f`
   and `v2/13g`, `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
+  JS budget and `v2/15h` waits on it. Still to build: `v2/11e` to `v2/11h` and `v2/11k`,
+  `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
   `v2/19` and `v2/20` are complete (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
   found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next

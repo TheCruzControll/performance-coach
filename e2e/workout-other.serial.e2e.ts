@@ -650,12 +650,19 @@ test.describe('on a desktop window', () => {
 		const finish = await boxOf(page.getByTestId('class-finish'));
 		// Paper's Finish y 522 is for a hint of two lines; each more line makes the column taller by
 		// its height and moves Finish down by half of it (the column stays centred, Finish keeps its
-		// distance from the foot). The lines are the text's own boxes, not a computed line-height.
+		// distance from the foot). The lines are the text's own boxes, not a computed line-height. The
+		// hints are a grid that stacks the hidden other state's words with the shown ones in one cell,
+		// so the cell is as tall as the one with more lines (the grid stretches both to it): count both.
 		const hint = await page.getByTestId('session-hint').evaluate((el) => {
-			const range = document.createRange();
-			range.selectNodeContents(el);
-			const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
-			return { lines: tops.size, height: el.getBoundingClientRect().height };
+			const measure = (p: Element) => {
+				const range = document.createRange();
+				range.selectNodeContents(p);
+				const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+				return { lines: tops.size, height: p.getBoundingClientRect().height };
+			};
+			return [...el.parentElement!.children]
+				.map(measure)
+				.reduce((a, b) => (b.lines > a.lines ? b : a));
 		});
 		expect(hint.lines, 'the hint is on at least one line').toBeGreaterThanOrEqual(1);
 		const paper = 522 + ((hint.lines - 2) * (hint.height / hint.lines)) / 2;

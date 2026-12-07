@@ -127,7 +127,7 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await shoot(page, testInfo, 'today-start');
 		await start.click();
 		// The easy run is read in Before you start first (v2/13g); its Start opens the run.
-		await startFromOverview(page);
+		await startFromOverview(page, { path: /\/workout\/run$/ });
 		await expect(page).toHaveURL(/\/workout\/run$/);
 
 		// One segment is the screen (v2/13d): its big number opens the sheet, Use logs 5 km in 27:30,

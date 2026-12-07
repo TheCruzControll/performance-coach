@@ -255,7 +255,8 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   1,088.1 KB against main's 294 and 1,084.1 KB (run 47806204557), because the three prerendered
   workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and the Shell are one
   chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s xl rules (0.5 KB)
-  three times (`docs/performance.md`). It leaves 11.9 KB of the 1,100 KB limit.
+  three times (`docs/performance.md`). That head, with main merged in, left 11.9 KB of the 1,100
+  KB limit; main itself after the merge is 1,085.8 KB (run 47813305819), which leaves 14.2 KB.
   Closes when a later row gives bytes back, or `TopLine` loads its `IconButton` after the first
   paint.
 - **Code the header left behind (v2/13f).** `WorkoutMenu`'s More trigger with its Finish, Settings
@@ -676,11 +677,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `startPlanned` does).
 - **A run's Before you start says the plan and no more (v2/13g).** Paper's `last week` lines
   are not built (v2/13's spec leaves them out), a repeat group of two work segments reads
-  `4 × 400 m + 200 m` and drops its pace, and a segment with neither a distance nor a time reads
-  as its kind alone. The line under the title counts minutes by the plan's targets, as Swap's
-  bike does (`minutesToRun`), so a plan with no pace and no time says nothing there. A kit saved
-  on this device before the plan changed lists the old plan until Today saves it again, as the
-  strength overview does (the entry below). Closes with the owner's word on the plan's detail.
+  `4 × 400 m + 200 m` and drops its pace. The line under the title counts minutes by the plan's
+  targets, as Swap's bike does (`minutesToRun`), and says them only when every part, recoveries included,
+  has a time (its own, or its distance at its pace); a plan with a part that has a distance and no
+  pace, or only an effort, shows the distance alone when every part has one, else nothing. A kit
+  saved on this device before the plan changed lists the old plan until Today saves it again
+  (the "plan changed" sheet, v2/11i, in `docs/decisions.md`). No e2e starts a run offline from a
+  saved kit, taps Start twice, or reads the run's words in miles; those paths are shared with the
+  strength overview, and the miles are a unit case. Closes with the owner's word on the plan's
+  detail, and an offline run case in `workout-start.serial`.
 - **A `workout.abandon` write that fails for a start the server accepted drops the page to the
   empty state while the device keeps the workout (v2/11i, found in its second review).**
   Pre-existing: neither v2/11i nor v2/13g changed it, and no e2e drives it. It is recorded from
