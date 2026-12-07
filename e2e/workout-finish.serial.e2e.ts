@@ -560,7 +560,8 @@ test.describe('finishing a workout', () => {
 		await page.getByTestId('sync-sheet').getByTestId('fix-change').click();
 
 		await expect(sheet(page).getByRole('heading', { name: 'Fix the summary' })).toBeVisible();
-		await expect(sheet(page).getByTestId('fix-reason')).toBeVisible();
+		await expect(sheet(page).getByTestId('fix-reason')).toContainText(/^Not sent\. /);
+		await expect(sheet(page).getByTestId('save-fix')).toHaveText('Save and send');
 		await expect(sheet(page)).toContainText('RPE between 1 and 10, in half steps');
 		await expect(sheet(page).getByTestId('summary-notes')).toHaveValue('Too keen');
 		await pickRpe(page, 8);

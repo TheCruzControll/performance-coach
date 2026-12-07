@@ -254,6 +254,12 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Open pull requests: `v2/11i` (PR 882), `v2/12d`
+  (PR 879, the last of `v2/12`), `v2/13e` (PR 881) and `perf/progress-headroom` (PR 875, room on
+  Progress's home for `v2/17h` and `v2/18d`). `v2/15g` (PR 842) is parked over the lift route's
+  JS budget and `v2/15h` waits on it. Still to build: `v2/11e` to `v2/11h` and `v2/11k`, `v2/13f`
+  and `v2/13g`, `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
+  `v2/19` and `v2/20` are complete (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
   found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
   set or an effort chip, and one on Start next set landed on the next set's Done and logged a set
@@ -792,8 +798,35 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   three times this row's 1.5 KB in the spec's 10.2 (its chunk is 16.3 KB, from 11.4 KB). Routes are
   unchanged (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
   `v2/12d`'s 0.5 KB and the shared headroom, which leaves 46.4 KB under the 1,100 KB limit for the
-  rest of the redesign. CI measures the final head again; the unit run, the e2e run and the budgets
-  are CI's to prove.
+  rest of the redesign. CI measured the final head at **292 files and 1,053.8 KB decoded**, the
+  figure `v2/12d` starts from.
+- **Instrument v2 a fix says why on one red line, then Save and send (`v2/12d`), the last of four
+  for `v2/12`.** Every Fix editor opened from the sync sheet reads `Not sent. {why}` in danger red
+  (`--type-secondary`), the refusal as `problemSentence` words it (it ends in a full stop), and
+  offers `Save and send`. The set editor in fix mode is `Fix set n`, with no description and only
+  the fields that can fix it: the load and the amount always, as 60 px steppers like the numbers
+  sheet's, and missed reps, RPE or the warm-up toggle when the refusal names them (`fixFields`, the
+  last segment of each error path, which `SyncIssuesSheet` passes). A refused skip keeps
+  `Set n · Skipped` and Delete skip, with the red line. Editing a logged set, and History's Fix,
+  are unchanged: `Edit set n`, every field, the 56 px pin until `v2/11`. The run, session and
+  finish editors take the same line and button (`size="lg"`, no icon); the pain, custom exercise
+  and swap sheets change only their string. `/design` → Workout has a `Fixing a set` button that
+  opens the refused set 2's editor over the sync sheet. Three follow-ups from `v2/12c`'s review: a
+  store that closes after the fix was written no longer toasts `That fix wasn’t saved.`; the
+  sheet's focus is put back each frame until it lands inside the sheet, since an editor's Save
+  answers while that editor is still closing (an e2e asserts it); and the rule that a refused Save
+  closes the sheet is a decision row. No file under `src/lib/client/workout` or the server
+  changed. The first round's fixes: a fix never shows fewer fields than it needs (a refusal that
+  names no field, or only ones with no control, such as the unit, shows every field:
+  `fixableFields` and `fixShows` in `set-input.ts`); the totals a run fix brings are told apart from
+  the fix (`saveToast`: `The fix was saved, but its new totals weren’t.` when only they failed);
+  the refusal is announced once, by its field when one shows it and else by the red line
+  (`fieldsShowError`, for the summary and the session editors); and the design page's Fixing a
+  set button presses only its own specimen's row. Precache, measured by CI's budgets on the first
+  head (run 47772556842): **292 files and 1,054.8 KB decoded**, +1.0 KB over the merge base's
+  1,053.8 KB and over this row's 0.5 KB; the second round's helpers add a little more, which CI's
+  budgets measure. The overrun is in `docs/known-issues.md`; the unit run, the e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

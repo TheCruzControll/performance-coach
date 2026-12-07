@@ -476,7 +476,7 @@ export function exercisesView(): WorkoutView {
 
 // ---- The sync sheet (v2/12c) ----------------------------------------------------------------
 
-export type SyncSpecimenKind = 'attention' | 'kept' | 'signed-out' | 'passkey';
+export type SyncSpecimenKind = 'attention' | 'fix' | 'kept' | 'signed-out' | 'passkey';
 
 export interface SyncSpecimen {
 	/** In memory: the sheet's own pure rules (outbox-rules.ts) answer Fix, Discard and Try again. */
@@ -534,13 +534,14 @@ function statusOf(entries: readonly OutboxEntry[]): OutboxStatus {
 /**
  * One kind of the sync sheet's fixtures, each a fresh outbox so Discard and Fix can be tried again:
  * - attention: a set the server refused (1,001 kg) and one waiting behind nothing;
+ * - fix: set 2 refused (1,001 kg) behind set 1, which waits; the panel opens its Fix it (v2/12d);
  * - kept: offline, four changes (two sets, an effort edit of the first, a third set);
  * - signed-out: two changes kept, shown nowhere;
  * - passkey: a recovery session, nothing parked.
  */
 export function syncSpecimen(kind: SyncSpecimenKind): SyncSpecimen {
 	const first = syncSet(1, kind === 'attention' ? { weight: 1001 } : {});
-	const second = syncSet(2);
+	const second = syncSet(2, kind === 'fix' ? { weight: 1001 } : {});
 	const third = syncSet(3);
 	const edit = createMutation('set.edit', {
 		workoutId: WORKOUT,
@@ -548,22 +549,24 @@ export function syncSpecimen(kind: SyncSpecimenKind): SyncSpecimen {
 		at: SYNC_AT,
 		payload: set({ reps: 5, weight: 100, rpe: 8 })
 	});
-	const refused: OutboxEntry = {
-		...queued(1, first),
+	const refused = (seq: number, m: Mutation): OutboxEntry => ({
+		...queued(seq, m),
 		parked: {
 			reason: 'refused',
 			errors: { 'payload.weight': 'Up to 1000 kg' },
 			message: 'The server refused this change.'
 		}
-	};
+	});
 	let entries: OutboxEntry[] =
 		kind === 'attention'
-			? [refused, queued(2, second)]
-			: kind === 'kept'
-				? [queued(1, first), queued(2, second), queued(3, edit), queued(4, third)]
-				: kind === 'signed-out'
-					? [queued(1, first), queued(2, second)]
-					: [];
+			? [refused(1, first), queued(2, second)]
+			: kind === 'fix'
+				? [queued(1, first), refused(2, second)]
+				: kind === 'kept'
+					? [queued(1, first), queued(2, second), queued(3, edit), queued(4, third)]
+					: kind === 'signed-out'
+						? [queued(1, first), queued(2, second)]
+						: [];
 	const listeners = new Set<(change: { type: 'saved'; workoutId: string }) => void>();
 	const change = async (next: OutboxEntry[]) => {
 		entries = next;

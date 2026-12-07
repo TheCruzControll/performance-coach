@@ -130,6 +130,15 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(stepper(page, 'edit-load')).toHaveAttribute('aria-valuenow', '100');
 		await expect(stepper(page, 'edit-amount')).toHaveAttribute('aria-valuenow', '5');
 		await expect(editor(page).getByRole('radio', { name: 'No RPE', exact: true })).toBeChecked();
+		// Editing a logged set keeps its controls at 56 px until v2/11 (only Fix has the 60 px).
+		for (const name of [/^Decrease /, /^Increase /]) {
+			const box = await editor(page)
+				.getByTestId('edit-load')
+				.getByRole('button', { name })
+				.boundingBox();
+			expect(Math.abs(box!.width - 56), 'a control is 56 px wide').toBeLessThanOrEqual(1);
+			expect(Math.abs(box!.height - 56), 'a control is 56 px tall').toBeLessThanOrEqual(1);
+		}
 		await captureScreen(page, testInfo, 'workout-set-edit');
 		await enter(page, 'edit-amount', '4');
 		await editor(page).getByTestId('save-set').click();

@@ -483,6 +483,8 @@ test.describe('logging an other session', () => {
 
 		const fix = page.getByTestId('other-fix');
 		await expect(fix.getByTestId('fix-reason')).toContainText('Kicks is not one of');
+		await expect(fix.getByTestId('fix-reason')).toContainText('Not sent. ');
+		await expect(fix.getByTestId('save-fix')).toHaveText('Save and send');
 		await expect(fix.getByTestId('metric-kicks')).toContainText(
 			'Kicks is not one of this session’s metrics'
 		);

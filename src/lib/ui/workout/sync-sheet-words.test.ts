@@ -17,6 +17,7 @@ import {
 	discardCount,
 	keptLine,
 	sheetKind,
+	saveToast,
 	SHEET_WORDS,
 	signedOutLine
 } from './sync-sheet-words';
@@ -378,6 +379,27 @@ describe('SHEET_WORDS', () => {
 		});
 		expect(SHEET_WORDS.stillInvalid('Weight: Up to 1000 kg.')).toBe(
 			'Still not valid. Weight: Up to 1000 kg.'
+		);
+	});
+});
+
+describe('saveToast', () => {
+	const base = { answer: 'done', lost: false, wrote: false, totalsLost: false } as const;
+
+	it('says nothing when the Save went through, or a second press waits for the first', () => {
+		expect(saveToast({ ...base, wrote: true })).toBeNull();
+		expect(saveToast({ ...base, answer: 'busy' })).toBeNull();
+	});
+
+	it('says the fix was not saved when it never reached the store', () => {
+		expect(saveToast({ ...base, lost: true })).toBe(SHEET_WORDS.notSaved);
+		expect(saveToast({ ...base, answer: 'gone' })).toBe(SHEET_WORDS.notSaved);
+		expect(saveToast({ ...base, answer: 'failed' })).toBe(SHEET_WORDS.notSaved);
+	});
+
+	it('says the totals were not saved when the fix was but the totals it brings were not', () => {
+		expect(saveToast({ ...base, answer: 'failed', wrote: true, totalsLost: true })).toBe(
+			'The fix was saved, but its new totals weren’t.'
 		);
 	});
 });
