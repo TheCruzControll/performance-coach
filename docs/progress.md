@@ -629,7 +629,10 @@ and updates milestones.md.
   placement), with Use the new plan and Keep this one. New e2e: both answers (`workout-start`),
   the desk dialog (`workout-strength.desktop`). The unit run, the e2e run and the budgets are CI's
   to prove; the estimate is a few hundred bytes more in the start flow's chunk, the Shell's CSS smaller,
-  and one file fewer (`StartConflictSheet`). Q1, Q2 and Q6 are in known-issues.
+  and one file fewer (`StartConflictSheet`). Q1, Q2 and Q6 are in known-issues. Fix round 1: the
+  Shell loads `ReplannedSheet` (it never did, so the sheet never showed), the statement pages' rules
+  no longer match the empty page's heading, the strength page has one h1 on A4, the sheet gives the
+  focus to that h1 when it closes and says so when the new plan could not be started.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'

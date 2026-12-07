@@ -45,10 +45,18 @@
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import BeforeStart from './BeforeStart.svelte';
-	import { startedWords } from './sheet-words.ts';
+	import { conflictWords } from './sheet-words.ts';
 
-	/** inApp: arrived from another page of the app, so Before you start's Back goes back there. */
-	let { load, inApp = false }: { load: ChunkLoad; inApp?: boolean } = $props();
+	/**
+	 * inApp: arrived from another page of the app, so Before you start's Back goes back there.
+	 * onheading: a screen of the flow draws the page's h1 (every one but the skeleton), so the
+	 * Shell's top line draws none.
+	 */
+	let {
+		load,
+		inApp = false,
+		onheading
+	}: { load: ChunkLoad; inApp?: boolean; onheading?: (own: boolean) => void } = $props();
 
 	/** A planned strength session, read and not started: Before you start. */
 	type Ready = { status: 'ready'; kit: StrengthKit; fromSaved: boolean };
@@ -140,20 +148,22 @@
 		}
 	}
 
-	/** A2's sentence (§4.3): when it was started, then what Discard does with it. */
-	function conflictWords(active: InProgress) {
-		const started = new Date(active.startedAt);
-		const time = started.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-		const when =
-			active.startedAt && !Number.isNaN(started.getTime())
-				? `You started it ${startedWords(started, new Date(), time)}. `
-				: '';
-		return active.startParked === 'refused'
-			? `${when}The server refused it, so discarding deletes it from this device, with what you logged.`
-			: `${when}Discarding keeps it in your history as abandoned, with what you logged.`;
+	/** A2's sentence (§4.3), with the start's clock reading as this device formats it. */
+	function conflictSentence(active: InProgress) {
+		const time = new Date(active.startedAt).toLocaleTimeString([], {
+			hour: 'numeric',
+			minute: '2-digit'
+		});
+		return conflictWords(active, new Date(), time);
 	}
 
 	const reload = () => location.reload();
+
+	// One h1 on the page: Before you start's and each statement's, never the Shell's beside it.
+	$effect(() => {
+		onheading?.(shown.status !== 'loading');
+		return () => onheading?.(false);
+	});
 
 	onMount(() => {
 		void begin();
@@ -264,7 +274,7 @@
 		{@render statement(
 			'workout-start-conflict',
 			`${active.title} is still going`,
-			conflictWords(active),
+			conflictSentence(active),
 			resumeAction,
 			{ back: true, sentenceId: 'start-conflict-sentence' }
 		)}
@@ -397,20 +407,22 @@
 	:global {
 		/* Under no top line of the Shell's and no padding of its own: the statement pads itself. A2
 		   and A3 draw their own top line, so the Shell's gives way (as for Before you start). Here, in
-		   the start flow's chunk, not the Shell's stylesheet, which every workout page inlines. */
-		main.workout:has(.statement) > .body {
+		   the start flow's chunk, not the Shell's stylesheet, which every workout page inlines. Only
+		   this flow's statement (`.start > .statement`): the empty page's heading is a `.statement`
+		   too, and keeps the body's gutter. */
+		main.workout:has(> .body > .start > .statement) > .body {
 			padding: 0;
 		}
 
-		main.workout:has(.statement) > .foot {
+		main.workout:has(> .body > .start > .statement) > .foot {
 			padding-bottom: 0;
 		}
 
-		main.workout:has(.statement > .top) {
+		main.workout:has(> .body > .start > .statement > .top) {
 			grid-template-rows: 1fr auto;
 		}
 
-		main.workout:has(.statement > .top) > header {
+		main.workout:has(> .body > .start > .statement > .top) > header {
 			display: none;
 		}
 	}

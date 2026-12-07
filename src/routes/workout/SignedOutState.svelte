@@ -86,12 +86,13 @@
 	}
 
 	:global {
-		/* No padding of the body's or the foot's: the statement pads itself (the start flow's rule). */
-		main.workout:has(.statement) > .body {
+		/* No padding of the body's or the foot's: the statement pads itself (the start flow's rule).
+		   Only this state (by its test id): the empty page's heading is a `.statement` too. */
+		main.workout:has(> .body > .statement[data-testid='workout-signed-out']) > .body {
 			padding: 0;
 		}
 
-		main.workout:has(.statement) > .foot {
+		main.workout:has(> .body > .statement[data-testid='workout-signed-out']) > .foot {
 			padding-bottom: 0;
 		}
 	}

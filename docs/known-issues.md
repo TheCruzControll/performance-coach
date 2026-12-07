@@ -679,6 +679,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   this one', since the session is not known before its kit is read. Paper's A5 starts 'I edited
   this session'; the sentence says it 'changed after this device saved it', as the edit may be the
   owner's own. Each closes on the owner's answer.
+- **The run and class pages' signed-out state has two h1s (v2/11i).** `WorkoutHeader` draws the
+  title as a visible h1 ('Workout' while signed out) beside the statement's. The strength page's
+  top line draws none then. Closes when the run and class pages leave the header for the top line
+  (v2/13d, v2/13f).
 - **All exercises counts a kit's warm-up sets in its totals (v2/11d, found while building it).**
   `StrengthView`'s `ExerciseItem.total` is the kit's set count, warm-ups included, as `flow.ts`
   counts a slot's planned sets, but the set screen's 'Set 2 of 4' counts working sets only. An

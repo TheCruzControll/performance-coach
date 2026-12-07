@@ -14,6 +14,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { KIT_REFRESH_KEY } from '../src/lib/client/workout/kit-mark';
 import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import type { StartKit } from '../src/lib/domain/workout';
 import {
@@ -361,8 +362,22 @@ test.describe('starting a planned session', () => {
 		await captureScreen(page, testInfo, 'workout-start-conflict');
 		await audit(page, 'the conflict state');
 
+		// While the discard is written, Resume is disabled: no second answer to the same question. It
+		// is over in a moment, so a mutation observer notes it, in session storage, which survives the
+		// page that replaces this one.
+		await expect(page.getByTestId('start-resume')).toBeEnabled();
+		await page.evaluate(() => {
+			const resume = document.querySelector('[data-testid="start-resume"]')!;
+			new MutationObserver(() => {
+				if (resume.hasAttribute('disabled')) sessionStorage.setItem('pc:resume-disabled', '1');
+			}).observe(resume, { attributes: true, attributeFilter: ['disabled'] });
+		});
 		await page.getByTestId('start-discard').click();
 		await expect(page).toHaveURL(/\/workout\/run$/);
+		expect(
+			await page.evaluate(() => sessionStorage.getItem('pc:resume-disabled')),
+			'Resume was disabled while the discard was written'
+		).toBe('1');
 		const second = (await activeWorkout(page))!;
 		expect(second.id).not.toBe(first.id);
 		expect(await landed(page, second.id)).toMatchObject({ lineage: run().lineage });
@@ -568,10 +583,15 @@ test.describe('the kit held or unreachable', () => {
 
 		await dialog.getByTestId('replanned-keep').click();
 		await expect(dialog).toBeHidden();
+		// It opened by itself, so no control gets the focus back: the page's h1 does, not the body.
+		await expect(page.locator('main#main h1')).toBeFocused();
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		expect((await activeWorkout(page))!.id).toBe(first.id);
 
-		// Asked once: the mark is cleared, so a reload asks the server for no kit and no sheet comes.
+		// Asked once: the answer has cleared the mark, which is all the page reads before it asks the
+		// server for a kit. With the mark gone, and the page past the point where it reads the mark
+		// (the store is open), a reload has asked for none.
+		expect(await page.evaluate((key) => sessionStorage.getItem(key), KIT_REFRESH_KEY)).toBeNull();
 		const kits: string[] = [];
 		await page.route(KIT_ROUTE, (route) => {
 			kits.push(route.request().url());
@@ -581,8 +601,51 @@ test.describe('the kit held or unreachable', () => {
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(page.getByTestId('sync-status')).toBeAttached();
+		await page.waitForFunction(
+			() => performance.getEntriesByName('pc:store-open', 'mark').length > 0
+		);
 		expect(kits).toHaveLength(0);
 		await expect(page.getByTestId('workout-replanned')).toHaveCount(0);
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+	});
+
+	test('the plan changed: Escape keeps the workout too, and the focus goes to the page’s h1', async ({
+		page
+	}) => {
+		const { first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(page.locator('main#main h1')).toBeFocused();
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+	});
+
+	test('the plan changed: when the new plan could not be started, the sheet says so and the workout stays', async ({
+		page
+	}) => {
+		const { first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		// This device can no longer write: the discard is not saved, so the workout cannot be replaced.
+		await page.evaluate(() => {
+			IDBObjectStore.prototype.put = function () {
+				throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+			};
+		});
+		await dialog.getByTestId('replanned-use').click();
+		await expect(dialog.getByTestId('replanned-stayed')).toHaveText(
+			'Couldn’t start the new plan. This workout is as you left it.'
+		);
+		await expect(dialog.getByRole('alert')).toHaveCount(1);
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByTestId('replanned-use')).toBeEnabled();
+		await expect(page).not.toHaveURL(/start=/);
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+
+		await dialog.getByTestId('replanned-keep').click();
+		await expect(dialog).toBeHidden();
+		await expect(page.locator('main#main h1')).toBeFocused();
 		expect((await activeWorkout(page))!.id).toBe(first.id);
 	});
 
@@ -665,6 +728,8 @@ test.describe('signed out', () => {
 		await page.goto(url);
 		const state = page.getByTestId('workout-start-signed-out');
 		await expect(state.getByRole('heading', { level: 1 })).toHaveText('Signed out on this device');
+		// The statement's is the page's one h1: the top line draws none beside it.
+		await expect(page.locator('main#main h1')).toHaveCount(1);
 		await expect(state).toContainText('Sign in and this workout starts straight away.');
 		const signIn = state.getByRole('link', { name: 'Sign in' });
 		await expect(signIn).toHaveAttribute('href', `/?next=${encodeURIComponent(url)}`);

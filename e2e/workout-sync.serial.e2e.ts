@@ -770,6 +770,8 @@ test.describe('losing the session', () => {
 		await expect(
 			page.getByTestId('workout-signed-out').getByRole('heading', { level: 1 })
 		).toHaveText('Signed out on this device');
+		// The statement's is the page's one h1: the top line draws none beside it.
+		await expect(page.locator('main#main h1')).toHaveCount(1);
 		await expect(page.getByTestId('signed-out-sign-in')).toHaveAttribute(
 			'href',
 			'/?next=%2Fworkout'

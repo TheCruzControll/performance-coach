@@ -137,7 +137,13 @@
 		/** A lazy view's chunk: the restoring skeleton stays until it has loaded. */
 		ready?: () => Promise<unknown>;
 		/** The start flow's chunk, once the page has read ?start or ?new. */
-		start?: () => Promise<{ default: Component<{ load: ChunkLoad; inApp?: boolean }> }>;
+		start?: () => Promise<{
+			default: Component<{
+				load: ChunkLoad;
+				inApp?: boolean;
+				onheading?: (own: boolean) => void;
+			}>;
+		}>;
 		/** The current exercise painted before the app starts, shown while restoring. */
 		prepaint?: Snippet;
 	}
@@ -188,7 +194,15 @@
 		if (sync && sync.state !== 'synced') syncWaited = true;
 	});
 	const hidden = $derived(signedOut !== null || (active.signedOut && !sync));
-	let Start = $state.raw<Component<{ load: ChunkLoad; inApp?: boolean }> | null>(null);
+	let Start = $state.raw<Component<{
+		load: ChunkLoad;
+		inApp?: boolean;
+		onheading?: (own: boolean) => void;
+	}> | null>(null);
+	/** The start flow's statement draws the page's h1 (its A4 has no top line to hide the Shell's). */
+	let startHeading = $state(false);
+	/** A statement draws the page's h1 (A4, signed out, or the start flow's): the top line draws none. */
+	const ownHeading = $derived(startHeading || (!!ui && signedOut !== null));
 	const starting = $derived(!!start && restore.phase !== 'app-updated');
 	/** What the page may show of the workout: nothing once signed out, or while starting one. */
 	const shown = $derived(hidden || start ? null : view);
@@ -345,6 +359,7 @@
 			const menu = await load(() => import('./WorkoutMenu.svelte'));
 			Menu = menu?.default ?? null;
 			ClockSheet = menu?.ClockSheet ?? null;
+			Replanned = menu?.ReplannedSheet ?? null;
 			HeaderFinish = menu?.HeaderFinish ?? null;
 			Guards = menu?.Guards ?? null;
 		});
@@ -399,11 +414,13 @@
 
 	const reload = () => location.reload();
 
+	/** Use the new plan: false once the workout stays (touched since, or the discard was not saved). */
 	async function startAfresh() {
 		const id = 'snapshot' in restore ? restore.snapshot.workoutId : null;
 		const url = id && active.store ? await replanned?.startAfresh(active.store, id) : null;
-		if (url) location.replace(url);
-		else replanned = null;
+		if (!url) return false;
+		location.replace(url);
+		return true;
 	}
 </script>
 
@@ -424,7 +441,7 @@
 		     no clock in the line (v2/13, F7). -->
 		<Focus
 			title={waiting ? null : (shown?.workout.title ?? 'Workout')}
-			heading={!active.aside}
+			heading={!active.aside && !ownHeading}
 			back={topBack}
 		>
 			{#snippet close()}
@@ -480,7 +497,7 @@
 
 	<div class="body" data-view={focus && (viewShown || finishedShown) ? '' : undefined}>
 		{#if starting && Start}
-			<Start {load} {inApp} />
+			<Start {load} {inApp} onheading={(own) => (startHeading = own)} />
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
 		{:else if restore.phase === 'active' && viewShown}

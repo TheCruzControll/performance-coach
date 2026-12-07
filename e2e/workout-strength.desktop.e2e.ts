@@ -160,7 +160,14 @@ test.describe('the strength view on a desktop', () => {
 			expect(Math.abs(after.y - before[i]!.y), `${part} stays`).toBeLessThanOrEqual(1);
 			expect(Math.abs(after.x - before[i]!.x), `${part} stays`).toBeLessThanOrEqual(1);
 		}
-		// Centred both ways, 480 wide: a dialog, not a notice beside the column.
+		// Centred both ways, 480 wide: a dialog, not a notice beside the column. Measured once the sheet
+		// has risen (class `visible`) and its 8 px, 240 ms move has finished.
+		await expect(dialog).toHaveClass(/\bvisible\b/);
+		await expect
+			.poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).length), {
+				message: 'the dialog has finished moving'
+			})
+			.toBe(0);
 		const box = await boxOf(dialog.locator('.sheet'));
 		const window = page.viewportSize()!;
 		expect(Math.abs(box.width - 480), 'its width').toBeLessThanOrEqual(1);
@@ -195,5 +202,7 @@ test.describe('the strength view on a desktop', () => {
 		await page.keyboard.press('Enter');
 		await expect(dialog).toBeHidden();
 		await expect(heading(page)).toHaveText(strength.exercises[0]!.exercise.name);
+		// No control opened it, so the focus goes to the page's h1, not the body.
+		await expect(page.locator('main#main h1')).toBeFocused();
 	});
 });

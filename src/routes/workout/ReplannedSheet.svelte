@@ -8,6 +8,10 @@
   the Shell then stops asking (it asks once per start). The sentence is neutral: the edit may be
   the owner's own, made in Train. A BottomSheet: a centred 480 px dialog from 1024 px, over the set
   with the set unmoved. In WorkoutMenu's module, so it loads with the menu, after the first paint.
+  Use the new plan that could not be done (the workout was touched, or the discard was not saved)
+  keeps the sheet open with a red line saying the workout is as it was: Keep this one is there.
+  It opens by itself, with no opener to give the focus back to, so once it has closed with the
+  focus nowhere (the body) the focus goes to the page's h1, and the page is where it was.
 -->
 <script lang="ts">
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
@@ -16,8 +20,8 @@
 	interface Props {
 		/** The offer stands: the plan changed and nothing is logged yet. */
 		open: boolean;
-		/** Use the new plan: resolves once the workout has been replaced, or could not be. */
-		onuse: () => Promise<void>;
+		/** Use the new plan: false once the workout could not be replaced, and stays as it was. */
+		onuse: () => Promise<boolean>;
 		/** Keep this one, or any other way of closing the sheet. */
 		onkeep: () => void;
 	}
@@ -27,6 +31,8 @@
 	// The sheet's own state: it closes itself on Escape, the scrim and ×, which `open` then follows.
 	let shown = $derived(open);
 	let busy = $state(false);
+	/** Use the new plan was answered with a workout that stays. */
+	let stayed = $state(false);
 
 	/** Closed while the new plan is being started: the answer decides, so it stays up. */
 	function close() {
@@ -34,11 +40,29 @@
 		else onkeep();
 	}
 
+	/**
+	 * It has closed and the focus is on nothing (it opened by itself, so no control opened it): the
+	 * page's h1, the same place a screen reader starts.
+	 */
+	function closed() {
+		stayed = false;
+		const at = document.activeElement;
+		if (at && at !== document.body) return;
+		const heading = document.querySelector<HTMLElement>('main h1');
+		if (!heading) return;
+		heading.tabIndex = -1;
+		heading.style.outline = 'none';
+		heading.focus({ preventScroll: true });
+	}
+
 	async function use() {
 		if (!shown || busy) return;
 		busy = true;
+		stayed = false;
 		try {
-			await onuse();
+			stayed = !(await onuse());
+		} catch {
+			stayed = true;
 		} finally {
 			busy = false;
 		}
@@ -49,11 +73,17 @@
 	bind:open={shown}
 	title="The plan changed"
 	onclose={close}
+	onclosed={closed}
 	data-testid="workout-replanned"
 >
 	<p class="sentence">
 		This session changed after this device saved it. Nothing is logged yet, so nothing is lost.
 	</p>
+	{#if stayed}
+		<p class="error" role="alert" data-testid="replanned-stayed">
+			Couldn’t start the new plan. This workout is as you left it.
+		</p>
+	{/if}
 	<div class="action">
 		<Button size="lg" block loading={busy} onclick={use} data-testid="replanned-use"
 			>Use the new plan</Button
@@ -71,6 +101,18 @@
 		margin-bottom: var(--space-7);
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	/* The red line sits under the sentence, and takes the gap above the buttons. */
+	.sentence:has(+ .error) {
+		margin-bottom: var(--space-3);
+	}
+
+	.error {
+		margin-bottom: var(--space-7);
+		font: var(--type-secondary);
+		font-weight: var(--weight-medium);
+		color: var(--color-danger);
 	}
 
 	.action {

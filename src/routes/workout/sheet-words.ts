@@ -129,6 +129,26 @@ export function startedWords(startedAt: Date, now: Date, time: string): string {
 }
 
 /**
+ * A2's sentence (§4.3): when the workout in progress was started, then what Discard does with it.
+ * Without a start time (the workout has none, or it does not read) the sentence is Discard's alone.
+ * `time` is the start's clock reading, as the caller formats it (`toLocaleTimeString`).
+ */
+export function conflictWords(
+	active: { startedAt: string; startParked: 'refused' | 'stuck' | null },
+	now: Date,
+	time: string
+): string {
+	const started = new Date(active.startedAt);
+	const when =
+		active.startedAt && !Number.isNaN(started.getTime())
+			? `You started it ${startedWords(started, now, time)}. `
+			: '';
+	return active.startParked === 'refused'
+		? `${when}The server refused it, so discarding deletes it from this device, with what you logged.`
+		: `${when}Discarding keeps it in your history as abandoned, with what you logged.`;
+}
+
+/**
  * What the signed-out page says under its title (A4, §4.5): the changes waiting on this device and
  * the way back. "Sign in and your workout comes back.", "One change is waiting here. Sign in and it
  * sends, then your workout comes back.", "Three changes are waiting here. Sign in and they send,

@@ -6,6 +6,7 @@ import { project } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
 	clockLine,
+	conflictWords,
 	exerciseRowWords,
 	exercisesLine,
 	finishEarlyWords,
@@ -303,6 +304,36 @@ describe('startedWords (A2: when the workout in progress was started)', () => {
 		const second = new Date(2026, 10, 2, 9, 30);
 		expect(startedWords(new Date(2026, 9, 31, 8, 0), second, '8:00')).toBe('on Saturday at 8:00');
 		expect(startedWords(new Date(2026, 9, 31, 8, 0), now, '8:00')).toBe('on 31 Oct at 8:00');
+	});
+});
+
+describe('conflictWords (A2: when it was started, and what Discard does)', () => {
+	const now = new Date(2026, 10, 9, 9, 30);
+	const started = new Date(2026, 10, 9, 7, 12).toISOString();
+
+	it('says when it was started, then that Discard keeps it as abandoned', () => {
+		expect(conflictWords({ startedAt: started, startParked: null }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+		// A start still waiting to sync, or stuck, is kept the same way: only a refused one is deleted.
+		expect(conflictWords({ startedAt: started, startParked: 'stuck' }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+	});
+
+	it('a start the server refused says Discard deletes it from this device', () => {
+		expect(conflictWords({ startedAt: started, startParked: 'refused' }, now, '7:12 AM')).toBe(
+			'You started it today at 7:12 AM. The server refused it, so discarding deletes it from this device, with what you logged.'
+		);
+	});
+
+	it('with no start time that reads, the sentence is Discard’s alone', () => {
+		expect(conflictWords({ startedAt: '', startParked: null }, now, 'Invalid Date')).toBe(
+			'Discarding keeps it in your history as abandoned, with what you logged.'
+		);
+		expect(conflictWords({ startedAt: 'not a time', startParked: 'refused' }, now, '')).toBe(
+			'The server refused it, so discarding deletes it from this device, with what you logged.'
+		);
 	});
 });
 
