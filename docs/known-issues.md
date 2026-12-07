@@ -790,6 +790,26 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.
+- **Today's setup card is still the pre-v2 card (v2/25b).** Paper's 'Setup not finished' has no
+  card: 'Finish setup' stands at the foot of the column (Hubot 56/60) over 'Four of nine steps done
+  · about three minutes left', one coach sentence and a full-width 60 px button that names the next
+  step; at a desk it is the same statement with a 260 px button. The app draws the card
+  (`panels/Setup.svelte`: a bordered box, an amber 'First step' badge, a progress bar, 'Start
+  setup'). `v2-05` Q1 queued this as `v2/06c` with the Build card and Build my program, a row the
+  queue never listed, and the builder had no Paper values for the words (the time left, the coach
+  sentence) or the nine-step count. Several e2e pin the card's words and room (`today.serial`,
+  `today-desktop.serial`, `today-panels.serial`, `shell`). Closes when `v2/06c` is queued and built
+  from Paper, with those specs updated.
+- **A workout in progress on another device says no exercise or set (v2/25b).** Paper's subtitle is
+  'In progress · back squat · set 3 of 4'; the app's is 'In progress on another device' and its
+  sentence says 'Started on another device at 7:12 am'. `GET /api/workouts/active` lists only the
+  workout's row (`ActiveWorkout`, no exercise or set position), so Today cannot say more. Closes
+  when the list carries the current exercise and set, and the subtitle follows Paper (an e2e,
+  `journey-strength.serial`, pins today's words).
+- **A faint accent wash paints the top of every screen (v2/25b).** `AppShell.svelte`'s
+  `.shell::before` is a radial accent gradient; Paper's canvas is flat, and `design-system.md` says
+  flat, no glow. On a desktop it stops short of the scrollbar gutter, so a faint seam shows at the
+  top right. A shared file, so Today's row left it. Closes when the shell drops the wash.
 - **Cards, stat tiles, chips and segmented controls remain on screens until their v2 screen rows.**
   `v2/02d` flattened them and the tabs and badges too: no fill, pill, tint or amber, with their
   padding, borders and line boxes held, so no screen moves. v2 draws none of them, so each screen row
