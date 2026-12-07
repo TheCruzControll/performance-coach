@@ -90,7 +90,8 @@
  * Every act asserts what the owner sees and what Postgres holds. Nothing is seeded: the reset is
  * every serial journey's start, and travel() is the only way time moves. The owner moves with the
  * app's own controls: the tab bar (the rail on a desktop), the links and pagers the screens show.
- * The one page load is opening the app at its start URL, first and again after each travel().
+ * The page loads are opening the app at its start URL, first and again after each travel(), and
+ * openWorkoutHistory's, which loads /progress/workouts by its address (acts 2, 4 and 6).
  * Weigh-ins go through Profile → Body, the one screen that records them.
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
