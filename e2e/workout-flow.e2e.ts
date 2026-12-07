@@ -251,13 +251,18 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
 		const add = page.getByTestId('exercise-list-add');
-		await expect(add).toHaveAttribute('aria-haspopup', 'dialog');
+		// A screen in its place (v2/11e), not a dialog: no popup.
+		await expect(add).not.toHaveAttribute('aria-haspopup', /.*/);
 		await add.click();
 		const picker = page.getByTestId('exercise-picker');
 		await expect(picker).toBeVisible();
+		await expect(page.getByTestId('workout-side')).toBeHidden();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		// Escape goes back to where the picker was opened from, All exercises, the focus on its row.
 		await page.keyboard.press('Escape');
 		await expect(picker).toBeHidden();
 		await expect(page.getByTestId('workout-side')).toBeVisible();
+		await expect(add).toBeFocused();
 		// Escape again, with nothing open over it, goes back.
 		await page.keyboard.press('Escape');
 		await expect(page.getByTestId('workout-side')).toBeHidden();
