@@ -33,10 +33,10 @@ function literals(text: string): string[] {
 
 /** Arguments every exported function is rendered with, so each of its branches is scanned. */
 const SAMPLES: Record<string, unknown[][]> = {
-	needsLine: [[[]], [['machines']], [[...EQUIPMENT]]],
+	needsLine: [[[]], [['machines']], [[...EQUIPMENT]], [[...EQUIPMENT], true]],
 	dislikeConfirmation: [
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, true],
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, false]
+		['leg press', 'hack squat', true],
+		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
 	noGentler: BODY_AREAS.map((area) => [area])
@@ -122,10 +122,11 @@ describe('the quick-action copy', () => {
 	});
 
 	it('words every quick action and every slot state', () => {
-		expect(Object.keys(copy.QUICK_ACTION_COPY)).toEqual(Object.keys(QUICK_ACTIONS));
+		expect(Object.keys(copy.QUICK_ACTION_COPY)).toEqual(
+			Object.keys(QUICK_ACTIONS).filter((action) => action !== 'pain' && action !== 'skip')
+		);
 		expect(copy.QUICK_ACTION_COPY.machine_unavailable.label).toBe('Machine unavailable');
 		expect(copy.QUICK_ACTION_COPY.dislike.label).toBe("I don't like this exercise");
-		expect(copy.QUICK_ACTION_COPY.pain.label).toBe('This hurts');
 		expect(copy.SLOT_STATE_COPY).toEqual({
 			planned: null,
 			added: 'Added',
@@ -153,21 +154,42 @@ describe('the quick-action copy', () => {
 		expect(Object.keys(swap.other)).toEqual(['label', 'note']);
 	});
 
-	it('asks before a dislike, saying what changes today and in the plan', () => {
-		const names = { exercise: 'Leg press', replacement: 'Hack squat' };
-		expect(copy.dislikeConfirmation(names, true)).toEqual({
-			title: "Don't prescribe Leg press again?",
-			body: "Today you'll do Hack squat, and your plan uses it from today. You can change this in Profile → Exercises.",
-			confirm: "Don't prescribe it again",
-			cancel: 'Cancel'
-		});
-		expect(copy.dislikeConfirmation(names, false).body).toBe(
-			"Today you'll do Hack squat. You can change this in Profile → Exercises."
+	it('asks before a dislike, saying what changes today and in the plan (C8)', () => {
+		expect(copy.dislikeConfirmation('leg press', 'hack squat', true)).toBe(
+			'Today you’ll do hack squat, and your plan uses it from today. You can undo this in Profile.'
 		);
+		expect(copy.dislikeConfirmation('leg press', 'hack squat')).toBe(
+			copy.dislikeConfirmation('leg press', 'hack squat', true)
+		);
+		expect(copy.dislikeConfirmation('leg press', 'hack squat', false)).toBe(
+			'Today you’ll do hack squat in place of leg press. You can undo this in Profile.'
+		);
+	});
+
+	it('words the swap step and Nothing fits (C6, C7)', () => {
+		expect(copy.ALTERNATIVES_COPY.machine_unavailable.note).toBe(
+			'Just for today. Your plan stays the same.'
+		);
+		expect(copy.ALTERNATIVES_COPY.dislike).toEqual({
+			title: 'Pick a replacement',
+			note: 'You confirm before anything changes.'
+		});
+		expect(copy.ALTERNATIVES_COPY.empty).toEqual({
+			title: 'Nothing fits right now',
+			note: 'No alternative suits your equipment, injuries and preferences.'
+		});
 	});
 
 	it('says what each alternative needs', () => {
 		expect(copy.needsLine([])).toBe('No equipment needed');
 		expect(copy.needsLine(['dumbbells', 'bench'])).toBe('Needs Dumbbells, Bench');
+	});
+
+	it('lower-cases the equipment inside a line of several parts, keeping names', () => {
+		expect(copy.needsLine(['barbell', 'squat_rack'], true)).toBe(
+			'Needs barbell & plates, squat rack'
+		);
+		expect(copy.needsLine(['machines'], true)).toBe('Needs machines');
+		expect(copy.needsLine(['ski_erg', 'pads'], true)).toBe('Needs SkiErg, Thai pads');
 	});
 });

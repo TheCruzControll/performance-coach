@@ -28,9 +28,6 @@ describe('/design → Workout fixtures', () => {
 		expect(one.map((row) => row.state)).toEqual(['done', 'current']);
 		expect(one.map((row) => row.set?.setIndex)).toEqual([1, undefined]);
 		expect(setsSoFar(2).map((row) => row.state)).toEqual(['done', 'done']);
-		expect(one.every((row) => row.plates && row.plates.label.endsWith('Romanian deadlift'))).toBe(
-			true
-		);
 	});
 });
 

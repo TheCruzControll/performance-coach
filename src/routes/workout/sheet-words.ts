@@ -4,6 +4,8 @@
  * the domain's copy.ts, which its test scans.
  */
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
+import { formatWeight } from '#lib/domain/units.ts';
+import type { WeightUnit } from '#lib/domain/units.ts';
 import { numberWord, upperFirst } from '#lib/ui/workout/set-screen-words.ts';
 import type { ExerciseItem } from './sheet-rows.ts';
 
@@ -159,4 +161,34 @@ export function signedOutWords(waiting: number): string {
 	if (waiting === 1)
 		return 'One change is waiting here. Sign in and it sends, then your workout comes back.';
 	return `${upperFirst(numberWord(waiting))} changes are waiting here. Sign in and they send, then your workout comes back.`;
+}
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * The line under an alternative's name (C6, §8.2): the parts that exist, joined with ' · ', the
+ * first with a capital and the others in lower case. "Same movement · last time 80 kg × 5 reps",
+ * "Needs a dumbbell", "Same movement · needs a dumbbell"; none, no line (undefined).
+ * `reason` is the option's first reason, `needs` its equipment line, `last` the words of its last
+ * top set ('last time 80 kg × 5 reps').
+ */
+export function alternativeLine(parts: {
+	reason?: string | null;
+	needs?: string | null;
+	last?: string | null;
+}): string | undefined {
+	const said = [parts.reason, parts.needs, parts.last].filter((part): part is string => !!part);
+	return said.length === 0
+		? undefined
+		: said.map((part, i) => (i === 0 ? upperFirst(part) : lowerFirst(part))).join(' · ');
+}
+
+/**
+ * C5's plates row (§8.1): "Plates for 100 kg" at the set at hand's weight, and "Plates for this
+ * bar" while it has none (D14).
+ */
+export function platesLabel(target: number | null | undefined, unit: WeightUnit): string {
+	return target != null && target > 0
+		? `Plates for ${formatWeight(target, unit)}`
+		: 'Plates for this bar';
 }

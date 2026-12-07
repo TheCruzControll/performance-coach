@@ -38,10 +38,10 @@ const setScreen = (page: Page) => page.getByTestId('workout-main').getByTestId('
 const actionsSheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
 const historySheet = (page: Page) => page.getByTestId('exercise-history-sheet');
 
-/** The exercise's options, opened from the set's label line (v2/10d). */
+/** The exercise sheet, opened from the set's label line (v2/10d, v2/11f). */
 async function openActions(page: Page) {
 	await setScreen(page).getByTestId('exercise-line').click();
-	await expect(actionsSheet(page).getByTestId('action-skip')).toBeVisible();
+	await expect(actionsSheet(page).getByTestId('action-machine_unavailable')).toBeVisible();
 }
 
 /**
@@ -120,10 +120,10 @@ test('from a workout started from its kit: the question names the workout, and t
 	const { workoutId } = await startFromKit(page, request);
 	await openActions(page);
 	const ask = actionsSheet(page).getByTestId('ask-coach');
-	await expect(ask).toContainText('Ask the coach');
-	await expect(ask).toContainText(WORKOUT_QUESTION);
+	await expect(ask).toHaveText('Ask the coach about it');
+	await expect(ask).toHaveAttribute('href', /^\/coach\?.*from=workout/);
 	await captureScreen(page, testInfo, 'coach-entry-workout-sheet');
-	await auditThemes(page, 'the Options sheet');
+	await auditThemes(page, 'the exercise sheet');
 
 	await ask.click();
 	await expectEntry(page, {
@@ -234,13 +234,13 @@ test.describe('offline', () => {
 test.describe('desktop', () => {
 	test.use(DESKTOP);
 
-	test('the workout’s Options dialog offers it, and Coach opens with the workout’s question', async ({
+	test('the workout’s exercise dialog offers it, and Coach opens with the workout’s question', async ({
 		page,
 		request
 	}, testInfo) => {
 		const { workoutId } = await startFromKit(page, request);
 		await openActions(page);
-		await expect(page.getByRole('dialog', { name: 'Exercise options' })).toBeVisible();
+		await expect(page.getByRole('dialog', { name: 'Back squat' })).toBeVisible();
 		const ask = actionsSheet(page).getByTestId('ask-coach');
 		await ask.hover();
 		await captureScreen(page, testInfo, 'coach-entry-workout-sheet-desktop');
