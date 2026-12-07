@@ -80,6 +80,7 @@
 	const LOG: WeightMode = { kind: 'log' };
 
 	let { open = $bindable(), weight, mode = LOG, onsaved, onclose }: Props = $props();
+	const uid = $props.id();
 
 	type Step = 'log' | 'day' | 'earlier' | 'edit' | 'confirm' | 'goal' | 'by' | 'phase';
 	const TITLES: Record<Exclude<Step, 'phase'>, string> = {
@@ -142,6 +143,12 @@
 	let refreshing: Promise<unknown> | null = null;
 	/** Which opening a save belongs to: an answer that comes back to another one is dropped. */
 	let opening = 0;
+	/** Each time it opens: a goal's late answer is said only while the sheet has not opened again. */
+	let shown = 0;
+	/** This opening's close has been said (closed() has run): a late answer says its words itself. */
+	let said = false;
+	/** Torn down (Back with it open): a late answer says its words itself too. */
+	let destroyed = false;
 
 	let dayButton: HTMLButtonElement | undefined = $state();
 	let days: HTMLDivElement | undefined = $state();
@@ -162,18 +169,34 @@
 	// The owner's day turned while it was open (the page read again as the app came back): the day
 	// line, Which day? and the stepper's start are yesterday's, so it starts again from the new day.
 	// Not while a save is in flight (that would drop its answer), nor over an answer the owner has
-	// not seen: a failed save's line (and a weigh-in gone, which closing reads the page for) or the
-	// phase question of a goal that is saved. It starts again once those are dealt with; a save that
-	// is kept closes the sheet.
+	// not seen: a failed save's line (and a weigh-in gone, which closing reads the page for), a
+	// refused weight or day, or the phase question of a goal that is saved. It starts again once those
+	// are dealt with; a save that is kept closes the sheet. A step it left (Which day?, By when?, the
+	// ask) is gone with its focus: the control that opened it takes the focus, as going back does.
 	$effect.pre(() => {
-		if (open && !saving && !error && step !== 'phase' && weight.today !== untrack(() => snap.today))
+		if (
+			open &&
+			!saving &&
+			!error &&
+			!valueError &&
+			!dayError &&
+			step !== 'phase' &&
+			weight.today !== untrack(() => snap.today)
+		) {
+			const was = untrack(() => step);
 			untrack(reset);
+			if (untrack(() => step) !== was) void go(untrack(() => step));
+		}
 	});
 
-	onDestroy(() => opening++);
+	onDestroy(() => {
+		opening++;
+		destroyed = true;
+	});
 
 	function reset() {
 		opening++;
+		shown++;
 		snap = weight;
 		target = mode.kind === 'edit' ? mode.entry : null;
 		({ step, day, value } = begin(weight, mode));
@@ -184,6 +207,7 @@
 		toast = null;
 		deleted = gone = false;
 		asked = null;
+		said = false;
 	}
 
 	/** A control of the sheet showing, by its test id (the dialog is drawn by BottomSheet). */
@@ -267,7 +291,10 @@
 	 * Post a step's one save. The answer closes the sheet, the page reads again at once, and `words`
 	 * is said once the focus is back; or, when `then` names a step (a saved goal's phase question),
 	 * the sheet goes on to it with the page read again under it, and `words` is said when it closes.
+	 * Nothing is posted once the sheet is closing (Keep, then Switch under the finger as it slides).
 	 * An answer to a sheet that has closed or gone is dropped, but for the page's read: it is saved.
+	 * A goal's answer to the opening just closed (Escape, the scrim, × or Back while it saved) still
+	 * says its words, and only them: as the sheet closes, or at once when it has.
 	 */
 	async function post(
 		action: string,
@@ -276,13 +303,22 @@
 		removes = false,
 		then?: (data?: Answer) => Step | null
 	) {
-		if (saving) return;
+		if (saving || !open) return;
 		saving = true;
 		valueError = dayError = error = null;
 		const mine = opening;
+		const was = shown;
+		const goal = mode.kind === 'goal';
 		const outcome = await save<Answer>(action, payload);
 		if (mine !== opening) {
-			if (outcome.ok) void refreshAll();
+			if (!outcome.ok) return;
+			const read = refreshAll().catch(() => {});
+			if (!goal || shown !== was) return;
+			if (said || destroyed) onsaved(words(outcome.data));
+			else {
+				toast = words(outcome.data);
+				refreshing = read;
+			}
 			return;
 		}
 		if (outcome.ok) {
@@ -395,9 +431,14 @@
 			await refreshing;
 			await tick();
 		}
+		// A goal's answer that came back as it closed, or while the page read: its words, not the last.
+		const late = toast;
+		toast = null;
 		land();
 		deleted = gone = false;
-		if (words) onsaved(words);
+		said = true;
+		const say = late ?? words;
+		if (say) onsaved(say);
 	}
 </script>
 
@@ -586,10 +627,11 @@
 		</Button>
 		{#if snap.goal}
 			<div class="delete">
+				<!-- Busy, not disabled: a disabled button drops the focus, and a failed clear keeps it. -->
 				<Button
 					variant="ghost"
 					size="sm"
-					disabled={saving}
+					busy={saving}
 					onclick={clearGoal}
 					data-testid="weight-goal-clear"
 				>
@@ -614,11 +656,19 @@
 			</Button>
 		</div>
 	{:else if step === 'phase' && asked}
-		<p class="words" data-testid="weight-phase-words">
+		<!-- The question's words describe Switch, which takes the focus: a screen reader hears them. -->
+		<p class="words" id="{uid}-phase" data-testid="weight-phase-words">
 			{phaseWords(asked.prompt, asked.change, unit, snap.phase ?? null)}
 		</p>
 		{#if error}<p class="error line" role="alert" data-testid="weight-error">{error}</p>{/if}
-		<Button size="lg" block busy={saving} onclick={switchPhase} data-testid="weight-phase-switch">
+		<Button
+			size="lg"
+			block
+			busy={saving}
+			aria-describedby="{uid}-phase"
+			onclick={switchPhase}
+			data-testid="weight-phase-switch"
+		>
 			{phaseSwitch(asked.prompt)}
 		</Button>
 		<div class="delete">

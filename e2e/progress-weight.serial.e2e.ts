@@ -779,6 +779,7 @@ test.describe('the goal (A)', () => {
 			'Goal is on the top line'
 		).toBeLessThanOrEqual(1);
 		expect(box.height, 'Goal is a 44 px target').toBeGreaterThanOrEqual(44);
+		expect(box.width, 'Goal is 44 px wide too').toBeGreaterThanOrEqual(44);
 		expect(await activeGoals()).toEqual([{ target: 78, day: by }]);
 		expect(await profileGoal()).toEqual({ phase: 'cut', target: 78 });
 	});
@@ -804,6 +805,46 @@ test.describe('the goal (A)', () => {
 		await expect(toastWith(page, /^\s*Goal saved\s*$/)).toBeVisible();
 		expect(await activeGoals()).toEqual([{ target: 78, day: addDays(T, 84) }]);
 		expect((await profileGoal()).phase).toBe('maintenance');
+
+		// Keep, then Switch, which the sliding sheet carries under the finger: the sheet is closing,
+		// so the second tap posts nothing and the phase stays as the owner chose.
+		const phaseWrites: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && request.url().includes('/setPhase'))
+				phaseWrites.push(request.url());
+		});
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-goal-link').click();
+		await sheet.getByTestId('weight-goal-save').click();
+		await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+		await sheet.evaluate((dialog) => {
+			for (const id of ['weight-phase-keep', 'weight-phase-switch'])
+				dialog.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+		});
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, /^\s*Goal saved\s*$/)).toBeVisible();
+		expect(phaseWrites).toEqual([]);
+		expect((await profileGoal()).phase).toBe('maintenance');
+		expect(await activeGoals()).toEqual([{ target: 78, day: addDays(T, 84) }]);
+	});
+
+	test('closing the phase question keeps the goal and leaves the phase as it was', async ({
+		page
+	}) => {
+		const sheet = weightSheet(page);
+		for (const close of ['Escape', 'the ×'] as const) {
+			await gotoHydrated(page, VIEW);
+			await page.getByTestId('weight-goal-link').click();
+			await sheet.getByTestId('weight-goal-save').click();
+			await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+			if (close === 'Escape') await page.keyboard.press('Escape');
+			else await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+			await expect(sheet, close).toBeHidden();
+			// Spec 5.6: as Keep does, the goal is saved and said, and the phase is not written.
+			await expect(toastWith(page, /^\s*Goal saved\s*$/), close).toBeVisible();
+			expect((await profileGoal()).phase, close).toBe('maintenance');
+			expect(await activeGoals(), close).toEqual([{ target: 78, day: addDays(T, 84) }]);
+		}
 	});
 
 	test('By opens a date, and the day picked is the goal’s day', async ({ page }) => {

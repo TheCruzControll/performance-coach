@@ -1302,7 +1302,7 @@ The route is **+0.7 KB** against the 0.9 KB it had, so **0.2 KB was left for `v2
 precached), and `precacheKb` and `precacheFiles` are not changed. (The first head read 61.5 KB and
 294 files, 1,080.7 KB against an older main, 1,079.0 KB.)
 
-## The goal as a sheet, the phase it suggests, and each goal's way on (v2/18f) — measured 2026-12-07
+## The goal as a sheet, the phase it suggests, and each goal's way on (v2/18f) — measured by CI (run 47841538868) 2026-12-07
 
 The home had about 0.15 KB left under its 62 KB, so every goal step is in `WeightSheet`, the lazy
 chunk (Your goal, By when?, Switch to a cut?, Clear the goal, and their words in
@@ -1312,18 +1312,18 @@ line and of the desk column's name line, and the rows after the entries as `List
 the server (`weight.more`: Earlier entries, Set a goal, What next), spread in one `ListRow` call that
 replaced the Earlier entries block. No new component and no word function on the home.
 
-Two local builds (`pnpm build && pnpm budgets`, 4.9 GB free, no other build running), the first once
-the home's part was written, the second at the end:
+CI's budgets job, at the row's head (run 47841538868) against main at its base (run 47834612570,
+train PR 909):
 
-| Measure                                |           First build |            Final build | Budget              |
-| -------------------------------------- | --------------------: | ---------------------: | ------------------- |
-| Initial JS of `/(app)/progress`        |    61.9 KB (63,399 B) | **61.9 KB (63,397 B)** | 62 KB (63,488 B)    |
-| Route CSS of the same                  |               11.0 KB |                11.0 KB | 14.5 KB             |
-| Initial JS of `/(app)/progress/weight` |               53.1 KB |                53.1 KB | 62 KB               |
-| Precache                               | 290 files, 1,090.5 KB |  290 files, 1,090.5 KB | 300 files, 1,100 KB |
+| Measure                                |                  Main |              This row | Budget              |
+| -------------------------------------- | --------------------: | --------------------: | ------------------- |
+| Initial JS of `/(app)/progress`        |               61.8 KB |           **61.9 KB** | 62 KB               |
+| Route CSS of the same                  |               10.9 KB |               11.0 KB | 14.5 KB             |
+| Initial JS of `/(app)/progress/weight` |               53.1 KB |               53.1 KB | 62 KB               |
+| Precache                               | 290 files, 1,089.3 KB | 290 files, 1,090.5 KB | 300 files, 1,100 KB |
 
-The page's chunk (`nodes/26`) is the only one the row changes: about **+73 B** against `v2/18e`'s
-61.84 KB on its builder's local build (63,324 B; CI read 61.8 KB), so **91 B are left**. The goal's
+The page's chunk (`nodes/26`) is the only one the row changes: about **+73 B** by its builder's two
+local builds (63,324 B for `v2/18e`'s, 63,397 B for this row's, of 63,488 B), so **91 B are left**. The goal's
 steps add nothing to it (the two builds differ by 2 B, the sheet's own changes being lazy); the sheet's
 chunk is 5.4 KB gzip. The page's cost, by compiling, minifying and gzipping its modules with and
 without each part: the Goal button (its template, its name, its two handlers and the `if`) is most of

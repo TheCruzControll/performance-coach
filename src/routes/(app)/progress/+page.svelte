@@ -524,6 +524,9 @@
 		right: 0;
 		display: flex;
 		align-items: center;
+		/* 44 by 44 at the least; the word stays flush with the edge. */
+		justify-content: flex-end;
+		min-width: var(--touch-target);
 		min-height: var(--touch-target);
 		margin: 0;
 		padding: 0;

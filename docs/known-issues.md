@@ -1490,7 +1490,18 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   gives the focus back to By, What next holds a reached goal with no phase question, Clear the goal
   ends it (the focus on Set a goal), and at a desk Goal ends the column's name line and opens a
   480 px dialog, with axe in both themes on each step; and on Weigh-ins, the focus on the first row
-  after Try again. WebKit is unproven as for `v2/18d` (a tap focuses no button: the sheet's own
+  after Try again. Fix round 1 adds: Keep, then Switch in the same moment, posts no phase; closing
+  the phase question with Escape or the × keeps the goal, says `Goal saved` and writes no phase;
+  Goal is 44 px wide. Holding at the trend to one decimal is a maintain goal, proven on Postgres
+  (`tests/integration/weight/goals.test.ts`). Not proven by any test: a goal's answer that comes
+  back after the sheet closed (Escape, the scrim, × or Back while Save goal, Switch or Clear the
+  goal is saved) says its words, as the sheet closes or at once after (the smaller of the two fixes
+  the review offered: the close is not refused while saving, which would need a new `BottomSheet`
+  prop); the midnight restart's focus on the control that opened the step it left, and its wait
+  for a refused weight or day; `Clear the goal` keeping the focus when it fails; Switch described
+  by the question's words. A second failed fetch of the sheet reloads Progress with `?tool=weight`,
+  which opens the log, not the goal the owner asked for (Goal, Set a goal or What next): carrying
+  the mode would add bytes to the home's chunk, which has 91 B left; the owner taps Goal again. WebKit is unproven as for `v2/18d` (a tap focuses no button: the sheet's own
   `land()` puts the focus on Goal, Set a goal or Log). Not proven by any test: the phase question
   surviving the owner's day turning while it is open (the midnight restart waits for it, and for a
   failed save's line), which needs a clock moved under an open sheet. Goal is one button that CSS

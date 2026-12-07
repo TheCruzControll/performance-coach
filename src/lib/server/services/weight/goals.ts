@@ -83,8 +83,10 @@ function withUnit(input: unknown, unit: WeightUnit): unknown {
 }
 
 /**
- * The start weight: the trend today, in `unit`. trendOn is null only with no weigh-in up to today,
- * which the caller refuses; a goal has no start without one.
+ * The start weight: the trend today, in `unit`, to one decimal, as a weight is set and shown (the
+ * goal sheet's stepper starts there). A target the owner left at that start is then a maintain goal,
+ * not a gain or a loss of a few hundredths that is reached on its first day (79.96 to 80.0). trendOn
+ * is null only with no weigh-in up to today, which the caller refuses; a goal has no start without one.
  */
 function startWeightOf(rows: WeightEntryRow[], unit: WeightUnit, today: IsoDate): number | null {
 	const weighIns = rows.map(({ measuredOn, value, unit: from }) => ({
@@ -92,7 +94,8 @@ function startWeightOf(rows: WeightEntryRow[], unit: WeightUnit, today: IsoDate)
 		value,
 		unit: from
 	}));
-	return trendOn(dailyTrend(weighIns, unit), today)?.trend ?? null;
+	const trend = trendOn(dailyTrend(weighIns, unit), today)?.trend;
+	return trend === undefined ? null : cleanFloat(trend, 1);
 }
 
 /**
@@ -175,8 +178,8 @@ function milestoneErrors(issues: MilestoneIssue[], unit: WeightUnit): FieldError
 
 /**
  * Set the owner's goal: the target, its goal-by day and (optionally) the unit and the weight
- * between milestones. The start is today, at the trend today (else the latest weigh-in), in the
- * goal's unit (the profile's, when left out). The goal-by day must be after today. The milestones
+ * between milestones. The start is today, at the trend today (else the latest weigh-in) to one
+ * decimal, in the goal's unit (the profile's, when left out). The goal-by day must be after today. The milestones
  * are generated at the step (the unit's default when left out). The active goal, if any, ends as
  * 'replaced'. The profile's target is set to this goal. Nothing else changes, the phase included.
  * The owner's profile row is locked first, so two goal writes run one after the other.
