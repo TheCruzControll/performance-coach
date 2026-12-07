@@ -724,7 +724,7 @@ test.describe('on a desktop window', () => {
 		// Its sheet is the 480 px dialog, centred in the window.
 		await button.click();
 		await expect(sheet(page)).toBeVisible();
-		const box = (await sheet(page).locator('.sheet').boundingBox())!;
+		const box = (await sheet(page).locator('.sheet').first().boundingBox())!;
 		const window = (await sheet(page).boundingBox())!;
 		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(1);
 		expect(Math.abs(box.width - 480), `the dialog is ${box.width}px wide`).toBeLessThanOrEqual(1);

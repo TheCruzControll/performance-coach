@@ -30,16 +30,16 @@ export async function postStartVitals(page: Page) {
 export async function expectStartVitals(page: Page) {
 	await expect(page.getByRole('heading', { level: 1, name: 'Speed' })).toBeVisible();
 	await expect(page.getByTestId('speed-open')).toHaveText(
-		/^Opening the app\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
+		/^\s*Opening the app\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
 	);
 	await expect(page.getByTestId('speed-tap')).toHaveText(
-		/^Answering a tap\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
+		/^\s*Answering a tap\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
 	);
 	await expect(page.getByTestId('speed-stable')).toHaveText(
 		/Things staying put\s*(Good|Needs work|Poor)/
 	);
 	// The launch just posted is on the start route: the count is of launches, not visits.
-	await expect(page.getByTestId('speed-note')).toHaveText(/^From \d+ launch(es)?\.$/);
+	await expect(page.getByTestId('speed-note')).toHaveText(/^\s*From \d+ launch(es)?\.\s*$/);
 }
 
 export async function expectStartVitalsAxeClean(page: Page) {

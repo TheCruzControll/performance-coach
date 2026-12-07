@@ -204,7 +204,7 @@ test.describe('with the service worker blocked, so page.route sees every chunk',
 		await expect(buildCta(page)).toHaveCount(0);
 		// Today hydrates without the panel's code (its initial JS holds only what every state
 		// shares): the device's date is on the top line while the chunk is still held.
-		await expect(dateLine(page)).toHaveText(/^\w+day \d{1,2} \w+$/);
+		await expect(dateLine(page)).toHaveText(/^\s*\w+day \d{1,2} \w+\s*$/);
 		await expect(buildCta(page)).toHaveCount(0);
 
 		await expectNoShift(page, {

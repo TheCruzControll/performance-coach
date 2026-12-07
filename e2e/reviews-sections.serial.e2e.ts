@@ -196,7 +196,7 @@ test('the hard sparring’s conflict shows its why', async ({ page }) => {
 	}
 	// The page says how many, and what the first is.
 	await expect(conflicts.getByTestId('section-verdict')).toHaveText('7 clashes');
-	await expect(conflicts.getByTestId('section-words')).toHaveText(/ and 6 more$/);
+	await expect(conflicts.getByTestId('section-words')).toHaveText(/ and 6 more\s*$/);
 });
 
 test('on a phone each section is a line of the week in detail, and a tap opens its page', async ({

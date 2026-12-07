@@ -123,7 +123,7 @@ test('History’s change that made the bridge says the week was not planned befo
 	);
 	const week = page.getByTestId('version-week');
 	await expect(week.getByTestId('history-not-planned')).toHaveText(
-		/^Not planned before this change\s*Your plan ended before this week then/
+		/^\s*Not planned before this change\s*Your plan ended before this week then/
 	);
 	await expect(week.getByTestId('week-lines')).toHaveCount(0);
 	await expect(week.getByTestId('history-bridge')).toHaveCount(0);

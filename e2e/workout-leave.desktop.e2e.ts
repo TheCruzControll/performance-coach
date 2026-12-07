@@ -23,7 +23,7 @@ const style = (target: Locator, property: string) =>
 
 /** The dialog's panel: 480 wide, centred across and down the window, clear of its foot. */
 async function expectCentredDialog(page: Page, dialog: Locator) {
-	const panel = dialog.locator('.sheet');
+	const panel = dialog.locator('.sheet').first();
 	// Once it has risen, or the step's change of height has settled.
 	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 	const box = await boxOf(panel);

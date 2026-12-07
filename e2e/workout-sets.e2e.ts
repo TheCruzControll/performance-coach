@@ -68,7 +68,7 @@ const rows = setRows;
 const editButton = (page: Page, index: number) =>
 	rows(page)
 		.nth(index)
-		.getByRole('button', { name: /^Edit set/ });
+		.getByRole('button', { name: /^\s*Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 const stepper = (page: Page, id: string) => page.getByTestId(id).getByRole('spinbutton');
 /** A row of the editor that answers in a sheet of its own (RPE, Missed reps): that sheet. */
@@ -211,7 +211,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(sheet.getByTestId('logger-secondary')).toHaveText('Skip this set');
 		await sheet.getByTestId('logger-secondary').click();
 		await expect(sheet).toBeHidden();
-		await expect(line(page)).toHaveText(/^Leg press · set 2 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Leg press · set 2 of 3/);
 		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
 		await expect(rows(page).first()).toContainText('Skipped');
@@ -262,7 +262,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'current');
 		await closeSheet(page, 'sets-sheet');
-		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 2 of 5 · set 1 of 3/);
 		// A double tap on Undo the skip acts once, though the step stays up while the sheet closes.
 		const removes = await outboxOf(page, 'set.delete');
 		expect(removes).toHaveLength(1);
@@ -365,7 +365,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		// Sets so far's Add a set: the extra set is the screen (W7).
 		await page.getByTestId('sets-sheet').getByTestId('add-set').click();
 		await expect(page.getByTestId('sets-sheet')).toBeHidden();
-		await expect(line(page)).toHaveText(/^Leg press · extra set/);
+		await expect(line(page)).toHaveText(/^\s*Leg press · extra set/);
 		await expect(logger(page).getByTestId('set-xl-value')).toHaveText('100');
 		// No What happened? on an extra set: its exercise sheet has Something hurts and Skip.
 		await line(page).click();

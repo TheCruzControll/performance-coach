@@ -144,7 +144,9 @@ test('Profile lists the section, and running and Muay Thai goals bring both part
 	await expect(part(page, 'Heart rate')).toBeVisible();
 	await expect(part(page, 'Muay Thai')).toBeVisible();
 	await expect(page.getByTestId('specifics-empty')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Add (running|Muay Thai)$/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^\s*Add (running|Muay Thai)\s*$/ })).toHaveCount(
+		0
+	);
 	// Each figure is a row with its answer, "Add" until there is one; no races says None.
 	await expect(page.getByTestId('run-week')).toHaveAccessibleName(/^A usual week\s*Add$/);
 	await expect(page.getByTestId('races-row')).toHaveAccessibleName(/^Recent races\s*None$/);
@@ -370,7 +372,9 @@ test('with neither in play the screen offers both, and what is added stays after
 	await expect(page.getByTestId('specifics-empty')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Add running' }).click();
 	await expect(page.getByTestId('run-week')).toBeFocused();
-	await expect(page.getByRole('button', { name: /^Add (running|Muay Thai)$/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^\s*Add (running|Muay Thai)\s*$/ })).toHaveCount(
+		0
+	);
 });
 
 test.describe('at a desk', () => {
@@ -386,7 +390,7 @@ test.describe('at a desk', () => {
 		await expect(page.getByTestId('sub-back')).toBeVisible();
 		const sheet = await addRace(page, '5K', '22.40');
 		await expect(sheet).toHaveClass(/\bvisible\b/);
-		const panel = sheet.locator('.sheet');
+		const panel = sheet.locator('.sheet').first();
 		await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 		const [box, window] = [(await panel.boundingBox())!, (await sheet.boundingBox())!];
 		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(2);

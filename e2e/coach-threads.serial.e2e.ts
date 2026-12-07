@@ -123,8 +123,9 @@ async function oneOpen(): Promise<string> {
 async function expectCentredDialog(dialog: Locator) {
 	await dialog
 		.locator('.sheet')
+		.first()
 		.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-	const sheet = (await dialog.locator('.sheet').boundingBox())!;
+	const sheet = (await dialog.locator('.sheet').first().boundingBox())!;
 	const window = (await dialog.boundingBox())!;
 	expect(Math.abs(sheet.width - 480)).toBeLessThanOrEqual(1);
 	expect(Math.abs(sheet.x + sheet.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(

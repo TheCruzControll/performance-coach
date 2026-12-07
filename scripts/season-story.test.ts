@@ -6,7 +6,13 @@ import { errors } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, mondayOf } from '../src/lib/domain/calendar.ts';
 import { knownDefect } from '../e2e/known-defect.ts';
-import { fightNight, firstMonday, week1Ahead, weekOf } from '../e2e/season-calendar.ts';
+import {
+	fightNight,
+	firstMonday,
+	midnightWithin,
+	week1Ahead,
+	weekOf
+} from '../e2e/season-calendar.ts';
 
 describe('knownDefect', () => {
 	it('passes while the right behaviour’s assertion fails', async () => {
@@ -80,5 +86,39 @@ describe('the season’s weeks on every weekday', () => {
 		expect(weekOf('2026-12-20', '2026-12-14')).toBe(1);
 		expect(weekOf('2026-12-21', '2026-12-14')).toBe(2);
 		expect(weekOf('2027-01-23', '2026-12-14')).toBe(6);
+	});
+});
+
+describe('midnightWithin, the season’s start guard', () => {
+	const LONDON = 'Europe/London';
+	const MINUTE = 60_000;
+	const WINDOW = 14 * MINUTE;
+
+	it('is true up to the window before London’s midnight, and false before that', () => {
+		// 2026-12-07 is winter time: London is UTC.
+		expect(midnightWithin(new Date('2026-12-07T23:46:00Z'), WINDOW, LONDON)).toBe(true);
+		expect(midnightWithin(new Date('2026-12-07T23:59:00Z'), WINDOW, LONDON)).toBe(true);
+		expect(midnightWithin(new Date('2026-12-07T23:45:00Z'), WINDOW, LONDON)).toBe(false);
+		expect(midnightWithin(new Date('2026-12-07T23:30:00Z'), WINDOW, LONDON)).toBe(false);
+		expect(midnightWithin(new Date('2026-12-07T12:00:00Z'), WINDOW, LONDON)).toBe(false);
+	});
+
+	it('is false just after midnight: the day has begun', () => {
+		expect(midnightWithin(new Date('2026-12-08T00:00:00Z'), WINDOW, LONDON)).toBe(false);
+		expect(midnightWithin(new Date('2026-12-08T00:05:00Z'), WINDOW, LONDON)).toBe(false);
+	});
+
+	it('reads London’s midnight, not UTC’s, in summer time', () => {
+		// 2026-07-01 23:50 in London is 22:50 UTC.
+		expect(midnightWithin(new Date('2026-07-01T22:50:00Z'), WINDOW, LONDON)).toBe(true);
+		expect(midnightWithin(new Date('2026-07-01T23:50:00Z'), WINDOW, LONDON)).toBe(false);
+	});
+
+	it('holds on a day of 23 or 25 hours', () => {
+		// The clocks go forward on 2026-03-29 (23 hours) and back on 2026-10-25 (25 hours).
+		expect(midnightWithin(new Date('2026-03-29T22:50:00Z'), WINDOW, LONDON)).toBe(true);
+		expect(midnightWithin(new Date('2026-03-29T22:30:00Z'), WINDOW, LONDON)).toBe(false);
+		expect(midnightWithin(new Date('2026-10-25T23:50:00Z'), WINDOW, LONDON)).toBe(true);
+		expect(midnightWithin(new Date('2026-10-25T23:30:00Z'), WINDOW, LONDON)).toBe(false);
 	});
 });

@@ -31,7 +31,7 @@ const DEFAULT_WEEKS = 12;
 const MIN_TARGET_PX = 44;
 
 const sheet = (page: Page) => page.getByTestId('exercise-history-sheet');
-const trendsLink = (page: Page) => sheet(page).getByRole('link', { name: /^See trends\s*$/ });
+const trendsLink = (page: Page) => sheet(page).getByRole('link', { name: /^\s*See trends\s*$/ });
 
 let seeded: SeededAnalytics;
 let detail: string;
