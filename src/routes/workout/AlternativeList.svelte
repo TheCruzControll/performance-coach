@@ -7,7 +7,7 @@
   under them (a quiet row that goes on to the form).
   When nothing fits (C7), it says so and why: the sentence, the kit's reasons as quiet lines, then
   Add my own exercise and a row that skips the exercise (`onskip`, worded by `skipLabel`). The
-  sheet's title ("Nothing fits right now") is the caller's.
+  sheet's title ("Nothing fits right now") is the caller's: the exercise sheet's and Fix's.
   `error` is why the server refused the last choice (Fix), shown above the list.
   Loaded with the actions sheet, the pain sheet's gentler options and the substitute's Fix, never
   before.
@@ -67,7 +67,7 @@
 	const lineOf = (alternative: KitAlternative) =>
 		alternativeLine({
 			reason: alternative.reasons[0],
-			needs: alternative.equipment.length > 0 ? needsLine(alternative.equipment) : null,
+			needs: alternative.equipment.length > 0 ? needsLine(alternative.equipment, true) : null,
 			last: alternative.lastTopSet
 				? `last time ${doneText({ ...alternative.lastTopSet, rpe: null })}`
 				: null

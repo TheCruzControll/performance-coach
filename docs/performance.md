@@ -2160,8 +2160,9 @@ the lazy chunks cannot take, and the screens' code is new weight in the precache
 not hidden. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
 
 v2/11f (the exercise sheet in five sentences, and swapping) was planned at no more than +1 file,
-+1.5 KB of precache and +0.3 KB on `/workout`. The builder's own Node build of the head and of its
-base (`3bfa5783`, v2/11e and its follow-ups merged), one after the other on the same machine:
++1.5 KB of precache and +0.3 KB on `/workout`. The base column is the builder's own Node build
+of its base (`3bfa5783`, v2/11e and its follow-ups merged); the head column is what CI measured
+on the pull request's head (run 47799771239, `pnpm budgets`):
 
 | Measure                   | base       | head       | Change  |
 | ------------------------- | ---------- | ---------- | ------- |
@@ -2170,11 +2171,13 @@ base (`3bfa5783`, v2/11e and its follow-ups merged), one after the other on the 
 | `/workout/run` initial JS | 58.5 KB    | 58.5 KB    | 0       |
 | precache (294 files)      | 1,081.8 KB | 1,078.8 KB | -3.0 KB |
 
-The deletions are the sheet's five card rows, the pain entry, `SetRow`'s plate button and the
-cards of `AlternativeList`; the additions are the rows' words (`alternativeLine`, `platesLabel`)
-and the plate request the view builds on a tap, all in lazy chunks or too small to move
-`/workout`'s 0.1 KB. The 11e overrun on `/workout` stays (it is the base's); the precache is back
-under it. CI's `pnpm budgets` has the final figure.
+CI's precache line: "294 files, 1078.8 KB decoded (456.5 KB gzip); budget ≤ 300 files, ≤ 1100 KB
+decoded: pass". The deletions are the sheet's five card rows, the pain entry, `SetRow`'s plate
+button and the cards of `AlternativeList`; the additions are the rows' words (`alternativeLine`,
+`platesLabel`) and the plate request the view builds on a tap, all in lazy chunks or too small to
+move `/workout`'s 0.1 KB. The 11e overrun on `/workout` stays (it is the base's); the precache is
+back under it. The fix round's changes (two rows and a freeze of the sheet's view) are in lazy
+chunks too; CI's `pnpm budgets` on the final head has the last figure.
 
 ### Headroom and the M4 workout-screen plan
 

@@ -33,7 +33,7 @@ function literals(text: string): string[] {
 
 /** Arguments each exported function is rendered with, so each of its branches is scanned. */
 const SAMPLES: Record<string, unknown[][]> = {
-	needsLine: [[[]], [['machines']], [[...EQUIPMENT]]],
+	needsLine: [[[]], [['machines']], [[...EQUIPMENT]], [[...EQUIPMENT], true]],
 	dislikeConfirmation: [
 		['leg press', 'hack squat', true],
 		['leg press', 'hack squat', false]

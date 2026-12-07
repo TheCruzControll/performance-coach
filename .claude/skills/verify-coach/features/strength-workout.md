@@ -10,12 +10,13 @@ when a machine is taken, and finishes. The workout is then in History and Today 
 - `rest-timer` runs after a set and survives a refresh to within a second.
 - `plates` opens the plate calculator from the exercise sheet: the set screen's exercise line opens
   a dialog named after the exercise, whose row 'Plates for 97.5 kg' (the set at hand's weight;
-  'Plates for this bar' with none) opens 'Plates per side' over it at that weight. Only an
+  'Plates for this bar' with none yet, and never another exercise's weight) opens 'Plates per
+  side' over it at that weight; with no set at hand it is the exercise's own heaviest working set. Only an
   exercise loaded with a bar or plates has the row (the leg press does; the plank and the pull-up
   do not). Closing the calculator returns the focus to the row. Walk: `verify run
   e2e/workout-plates.e2e.ts`.
 - `swap` is the exercise sheet's 'Swap it for today': 'Swap leg press' with 'Just for today. Your
-  plan stays the same.', each alternative a row over a line ('Same movement · needs a machine · last
+  plan stays the same.', each alternative a row over a line ('Same movement · needs machines · last
   time 140 kg × 8 reps'), then 'Add my own'. A pick replaces the exercise for today only, as
   "machine unavailable" (reason `equipment_unavailable`), without saving a preference or making a
   new program version. With nothing that fits it reads 'Nothing fits right now', why, 'Add my own
@@ -50,11 +51,14 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   e2e/workout-add-exercise.serial.e2e.ts` and `verify run e2e/workout-custom-exercise.serial.e2e.ts`
   (one at a time).
 - `finish` ends the workout and shows it in History and in the exercise's own history.
-- `this-hurts` offers Stop and gentler options, and never push-through wording.
+- `this-hurts` offers Stop and gentler options, and never push-through wording. It is reached from
+  What happened? ('Something hurts'), and, with no planned set at hand (an extra set, or every set
+  done), from the exercise sheet's own 'Something hurts' and 'Skip this exercise' rows.
 - `dislike` is the exercise sheet's 'Don’t give me this again': 'Pick a replacement' (the same
   rows, 'You confirm before anything changes.'), then 'No more Romanian deadlift?' with 'Today
   you’ll do {pick}, and your plan uses it from today. You can undo this in Profile.', a secondary
-  'Stop giving it to me' and a link Cancel (the focus is on Cancel). It removes the exercise from
+  'Stop giving it to me' and a link Cancel (the focus is on Cancel; the sentence is the dialog's
+  description). The pick list has no 'Add my own' unless nothing fits. It removes the exercise from
   next week and lists it in Profile; Cancel changes nothing. Walk: `verify run
   e2e/workout-substitute.serial.e2e.ts` and `verify run e2e/journey-strength.serial.e2e.ts`.
 

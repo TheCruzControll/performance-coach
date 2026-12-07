@@ -1390,8 +1390,9 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB
   (docs/performance.md). The strength view hosts the picker's and the form's screens in the
-  initial chunk. `v2/11f` took the precache back by 3.0 KB (1,081.8 to 1,078.8 KB, builder's Node
-  builds of its base and head) and left `/workout` at 58.9 KB. Closed by: a later row's deletion
+  initial chunk. `v2/11f` took the precache back by 3.0 KB (1,081.8 KB on the builder's Node
+  build of its base, to CI's 294 files and 1,078.8 KB, run 47799771239) and left `/workout` at
+  58.9 KB JS and 8.7 KB CSS and `/workout/run` at 58.5 KB. Closed by: a later row's deletion
   taking `/workout` back (`v2/11h`'s and `v2/11i`'s), or the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room

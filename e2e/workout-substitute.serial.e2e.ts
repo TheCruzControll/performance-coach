@@ -237,7 +237,8 @@ test.describe('the exercise sheet', () => {
 		await expect(sheet(page).getByTestId('action-plates')).toHaveText(/^Plates for /);
 		await expect(sheet(page).getByTestId('ask-coach')).toHaveText('Ask the coach about it');
 		await expect(sheet(page).getByTestId('action-dislike')).toHaveText('Don’t give me this again');
-		// This hurts and Skip exercise are What happened?'s; Suggest an alternative is Swap's.
+		// With a planned set at hand, This hurts and Skip exercise are What happened?'s; Suggest an
+		// alternative is Swap's.
 		for (const gone of ['suggest_alternative', 'pain', 'skip'])
 			await expect(sheet(page).getByTestId(`action-${gone}`)).toHaveCount(0);
 		// Escape closes the whole sheet: no row goes back.
@@ -258,9 +259,11 @@ test.describe('the exercise sheet', () => {
 		await act(page, 'machine_unavailable');
 		await expect(option(page, 'Hack squat')).toContainText('last time 140 kg × 8 reps');
 		await expect(option(page, 'Hack squat')).toContainText(/ · /);
+		// The equipment reads in a sentence, in lower case: 'needs machines'.
+		await expect(option(page, 'Hack squat')).toContainText(/[Nn]eeds [a-z]/);
 		await expect(sheet(page).getByTestId('swap-add-own')).toHaveText('Add my own');
 		// A swap is not a lasting change: nothing in the sheet asks first.
-		await expect(sheet(page).getByTestId('dislike-confirmation')).toHaveCount(0);
+		await expect(sheet(page)).not.toHaveAccessibleDescription(/Today you’ll do/);
 	});
 });
 
@@ -335,6 +338,32 @@ test.describe('machine unavailable', () => {
 		await option(page, 'Hack squat').click();
 		await expect(heading(page)).toHaveText('Hack squat');
 		await expect(xl(page)).not.toHaveText('230');
+	});
+
+	test('Plates for a substitute with no weight yet reads this bar, never the planned exercise’s weight', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request, { before: legPressHistory(page) });
+		await goTo(page, 'Leg press');
+		await enterNumbers(page, { load: '230' });
+		await setScreen(page).getByTestId('complete-set').click();
+		await afterDone(page);
+		await goTo(page, 'Leg press');
+
+		await act(page, 'machine_unavailable');
+		await option(page, 'Hack squat').click();
+		await expect(heading(page)).toHaveText('Hack squat');
+		await expect(xl(page)).toHaveText('—');
+
+		await setScreen(page).getByTestId('exercise-line').click();
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for this bar');
+		await expect(sheet(page).getByTestId('action-plates')).not.toContainText(/230|200/);
+		// With a weight at hand it is that weight.
+		await closeSheet(page, 'exercise-actions-sheet');
+		await enterNumbers(page, { load: '120' });
+		await setScreen(page).getByTestId('exercise-line').click();
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for 120 kg');
 	});
 
 	test('a substitute’s set rows and logger never show the planned load; logged sets stay', async ({
@@ -435,9 +464,12 @@ test.describe("I don't like this exercise", () => {
 		const { workoutId } = await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await act(page, 'dislike');
+		// A lasting dislike lists the replacements only: Add my own is for a swap, or when none fits.
+		await expect(sheet(page).getByTestId('swap-add-own')).toHaveCount(0);
 		await option(page, 'Hack squat').click();
 		await expect(sheet(page).getByRole('heading', { name: 'No more leg press?' })).toBeVisible();
-		await expect(sheet(page).getByTestId('dislike-confirmation')).toHaveText(
+		// The sentence is the dialog's description, so it is heard with the title.
+		await expect(sheet(page)).toHaveAccessibleDescription(
 			'Today you’ll do hack squat, and your plan uses it from today. You can undo this in Profile.'
 		);
 		await expect(sheet(page).getByTestId('dislike-confirm')).toHaveText('Stop giving it to me');
@@ -669,7 +701,7 @@ test.describe('other cases', () => {
 		await setScreen(page).getByTestId('exercise-line').click();
 		await sheet(page).getByTestId('action-dislike').click();
 		await sheet(page).getByTestId('alternative').first().click();
-		await expect(sheet(page).getByTestId('dislike-confirmation')).toBeVisible();
+		await expect(sheet(page)).toHaveAccessibleDescription(/^Today you’ll do /);
 		await audit(page, 'the dislike’s confirmation');
 	});
 });

@@ -213,6 +213,20 @@ test.describe('the plate calculator from the exercise sheet (IndexedDB only)', (
 		await expect(result(page)).toHaveText('20 · 15 · 5 · 2.5');
 	});
 
+	test('a back-off set’s prefilled weight is where Plates opens, with nothing typed', async ({
+		page
+	}) => {
+		await open(page);
+		const weight = (
+			await page.getByTestId('workout-main').getByTestId('set-xl-value').innerText()
+		).trim();
+		expect(weight).toMatch(/^\d+(\.\d+)?$/);
+		await openActions(page);
+		await expect(platesRow(page)).toHaveText(`Plates for ${weight} kg`);
+		await platesRow(page).click();
+		await expect(target(page)).toHaveAttribute('aria-valuenow', weight);
+	});
+
 	test('pounds keep their own inventory, on the 45 lb bar', async ({ page }) => {
 		await open(page);
 		await openPlates(page, '97.5');

@@ -16,7 +16,9 @@
   - Don't give me this again opens the same alternatives as "Pick a replacement", then asks first:
     Cancel changes nothing, and only the confirmation sends the dislike, which also stops it being
     prescribed.
-  This hurts and Skip exercise are What happened?'s now. No row goes Back: Escape and × close the
+  This hurts and Skip exercise are What happened?'s now, so they are here only where What happened?
+  is not: with no planned set at hand (an extra set, or every planned set done), as Something hurts
+  (the pain sheet, over this one) and Skip this exercise. No row goes Back: Escape and × close the
   whole sheet. Everything comes from the start kit, so it all works offline. Each change is one
   dispatch, written on the device first.
 -->
@@ -43,9 +45,10 @@
 		/**
 		 * The exercise line's slot and its plates, a new object per tap: each opens the sheet afresh.
 		 * `plates` is the calculator's request for the set at hand, or false for an exercise with
-		 * no bar or plates.
+		 * no bar or plates. `more` is no planned set at hand (an extra set, or every planned set
+		 * done): What happened? is not there, so Something hurts and Skip this exercise are.
 		 */
-		request: { position: number; plates: PlatesRequest | false };
+		request: { position: number; plates: PlatesRequest | false; more: boolean };
 		store: WorkoutStore;
 		/** Add my own exercise, in place of the one at `position` for this session: the form. */
 		onaddown: (position: number) => void;
@@ -53,9 +56,11 @@
 		onplates: (request: PlatesRequest) => void;
 		/** The plates row's first touch: fetch the calculator. */
 		onplatesintent?: () => void;
+		/** Something hurts, with no planned set at hand: the pain sheet, over this one. */
+		onpain: (event: MouseEvent) => void;
 	}
 
-	let { view, request, store, onaddown, onplates, onplatesintent }: Props = $props();
+	let { view, request, store, onaddown, onplates, onplatesintent, onpain }: Props = $props();
 
 	type Step =
 		| { kind: 'menu' }
@@ -65,15 +70,22 @@
 	let open = $state(false);
 	let step = $state.raw<Step>({ kind: 'menu' });
 	let body: HTMLDivElement | undefined = $state();
+	/**
+	 * The view as it was when a change was sent: the sheet is still drawn while it closes, and
+	 * must not redraw with the new slot's words (the swapped exercise's name, its own alternatives).
+	 */
+	let held = $state.raw<WorkoutView | null>(null);
 	$effect.pre(() => {
 		void request;
 		step = { kind: 'menu' };
+		held = null;
 		open = true;
 	});
 
 	const position = $derived(request.position);
-	const slot = $derived(slotAt(view, position));
-	const name = $derived((slot && view.exercises[slot.exerciseId]?.name) ?? 'Exercise');
+	const shown = $derived(held ?? view);
+	const slot = $derived(slotAt(shown, position));
+	const name = $derived((slot && shown.exercises[slot.exerciseId]?.name) ?? 'Exercise');
 	const alternatives = $derived(
 		step.kind === 'swap' && slot ? alternativesFor(slot, step.action) : []
 	);
@@ -87,8 +99,9 @@
 	}
 
 	function send(...actions: Parameters<WorkoutStore['dispatch']>) {
-		store.dispatch(...actions);
+		held = view;
 		open = false;
+		store.dispatch(...actions);
 	}
 
 	const now = () => new Date().toISOString();
@@ -110,14 +123,17 @@
 		onaddown(position);
 	}
 
-	/** The plates row opens a calculator over this sheet, which gives the focus back to the row. */
-	function weigh(plates: PlatesRequest) {
+	/** A row that opens a sheet over this one, which gives the focus back to the row. */
+	function over(opens: (event: MouseEvent) => void) {
 		return (event: MouseEvent) => {
 			// Safari never focuses a tapped button.
 			(event.currentTarget as HTMLElement).focus();
-			onplates(plates);
+			opens(event);
 		};
 	}
+
+	/** The plates row opens a calculator over this sheet, which gives the focus back to the row. */
+	const weigh = (plates: PlatesRequest) => over(() => onplates(plates));
 
 	const confirmation = $derived(
 		step.kind === 'confirm' && slot
@@ -128,6 +144,8 @@
 				)
 			: null
 	);
+	/** C8's sentence is the dialog's description, so a screen reader hears it with the title. */
+	const description = $derived(step.kind === 'confirm' ? (confirmation ?? undefined) : undefined);
 	const title = $derived.by(() => {
 		if (step.kind === 'confirm') return `No more ${inSentence(name)}?`;
 		if (step.kind !== 'swap') return name;
@@ -136,7 +154,7 @@
 	});
 </script>
 
-<BottomSheet bind:open {title} data-testid="exercise-actions-sheet">
+<BottomSheet bind:open {title} {description} data-testid="exercise-actions-sheet">
 	<div bind:this={body}>
 		{#if step.kind === 'menu'}
 			<div class="rows">
@@ -164,6 +182,10 @@
 					onclick={() => go({ kind: 'swap', action: 'dislike' })}
 					data-testid="action-dislike">Don’t give me this again</MenuRow
 				>
+				{#if request.more}
+					<MenuRow opens onclick={over(onpain)} data-testid="action-pain">Something hurts</MenuRow>
+					<MenuRow onclick={skip} data-testid="action-skip">Skip this exercise</MenuRow>
+				{/if}
 			</div>
 		{:else if step.kind === 'swap' && slot}
 			{@const action = step.action}
@@ -176,11 +198,10 @@
 				onchoose={(alternative) => pick(action, alternative)}
 				skipLabel={`Skip ${inSentence(name)}`}
 				onskip={skip}
-				onaddown={addOwn}
+				onaddown={action === 'dislike' && alternatives.length > 0 ? undefined : addOwn}
 			/>
 		{:else if step.kind === 'confirm' && confirmation}
 			{@const to = step.replacement.exercise.id}
-			<p class="sentence confirm" data-testid="dislike-confirmation">{confirmation}</p>
 			<div class="action">
 				<Button
 					size="lg"
@@ -202,16 +223,12 @@
 		display: grid;
 	}
 
-	/* C6's sentence, 16 above the rows; C8's, 28 above its button (Paper). */
+	/* C6's sentence, 16 above the rows. */
 	.sentence {
 		margin-bottom: var(--space-4);
 		font: var(--type-body);
 		color: var(--color-text-secondary);
 		overflow-wrap: anywhere;
-	}
-
-	.confirm {
-		margin-bottom: var(--space-7);
 	}
 
 	.action {

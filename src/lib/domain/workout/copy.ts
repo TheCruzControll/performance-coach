@@ -18,15 +18,13 @@ export interface ChoiceWords {
 	detail: string;
 }
 
-export const QUICK_ACTION_COPY: Record<QuickAction, ChoiceWords> = {
+export const QUICK_ACTION_COPY: Record<Exclude<QuickAction, 'pain' | 'skip'>, ChoiceWords> = {
 	machine_unavailable: { label: 'Machine unavailable', detail: 'Swap it for this session only' },
 	suggest_alternative: {
 		label: 'Suggest an alternative',
 		detail: 'Exercises that train the same thing'
 	},
-	dislike: { label: "I don't like this exercise", detail: 'Swap it, and stop it being prescribed' },
-	pain: { label: 'This hurts', detail: 'Stop, or switch to something gentler' },
-	skip: { label: 'Skip exercise', detail: 'Its remaining sets are marked as skipped' }
+	dislike: { label: "I don't like this exercise", detail: 'Swap it, and stop it being prescribed' }
 };
 
 /**
@@ -71,10 +69,20 @@ export const ALTERNATIVES_COPY = {
 	}
 };
 
-/** What an alternative needs, so the owner sees it before choosing. */
-export function needsLine(equipment: readonly Equipment[]): string {
+/** Equipment whose label keeps its capital inside a sentence: a name ('SkiErg', 'Thai pads'). */
+const NAMED: readonly Equipment[] = ['ski_erg', 'pads'];
+
+/**
+ * What an alternative needs, so the owner sees it before choosing. `inSentence` lower-cases the
+ * labels for a line that joins others ('Same movement · needs barbell & plates'), which keeps the
+ * names ('SkiErg', 'Thai pads').
+ */
+export function needsLine(equipment: readonly Equipment[], inSentence = false): string {
 	if (equipment.length === 0) return 'No equipment needed';
-	return `Needs ${equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ')}`;
+	const words = equipment.map((e) =>
+		inSentence && !NAMED.includes(e) ? EQUIPMENT_LABEL[e].toLowerCase() : EQUIPMENT_LABEL[e]
+	);
+	return `Needs ${words.join(', ')}`;
 }
 
 /**

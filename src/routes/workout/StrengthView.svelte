@@ -591,6 +591,7 @@
 			if (first) store.dispatch(first, ...rest, ...followUps);
 		});
 		happening = false;
+		acting = null;
 		if (choice.action === 'ended_workout') active.finishing = true;
 	}
 
@@ -628,35 +629,49 @@
 
 	// The exercise's options: fetched on the label line's first intent, opened on each tap.
 	let Actions = $state.raw<typeof ExerciseActionsSheet | null>(null);
-	let acting = $state.raw<{ position: number; plates: PlatesRequest | false } | null>(null);
+	let acting = $state.raw<{
+		position: number;
+		plates: PlatesRequest | false;
+		more: boolean;
+	} | null>(null);
 	const prefetchOptions = () =>
 		void load(() => import('./ExerciseActionsSheet.svelte')).then((module) => {
 			if (module) Actions = module.default;
 		});
 	/**
 	 * C5's plates row, for an exercise loaded with a bar or plates: the calculator at the set at
-	 * hand's weight (the numerals' own), or, with no set at hand, at the heaviest weight logged
-	 * here (the top set, the one that is loaded last).
+	 * hand's weight (the numerals' own), and with no weight yet there, "Plates for this bar" (spec
+	 * 8.1, D14). With no set at hand, at the heaviest weight this exercise's own logged working sets
+	 * show, in the owner's unit (the top set, the one that is loaded last): never the planned
+	 * exercise's after a swap, and never a warm-up's, a skipped set's or another unit's.
 	 */
 	function platesOf(current: SlotView): PlatesRequest | false {
 		if (view.exercises[current.exerciseId]?.loadType !== 'external') return false;
+		const label = nameOf(current.exerciseId);
 		const shown = screen?.values;
+		if (shown) {
+			const weight = shown.weight ?? 0;
+			return { target: weight > 0 ? weight : undefined, unit: shown.unit, label };
+		}
 		const heaviest = current.sets.reduce<(typeof current.sets)[number] | null>(
-			(top, set) => ((set.weight ?? 0) > (top?.weight ?? 0) ? set : top),
+			(top, set) =>
+				set.exerciseId === current.exerciseId &&
+				!set.isSkipped &&
+				!set.isWarmup &&
+				set.unit === unit &&
+				(set.weight ?? 0) > (top?.weight ?? 0)
+					? set
+					: top,
 			null
 		);
-		const from = (shown?.weight ?? 0) > 0 ? shown : heaviest;
-		return {
-			target: from?.weight ?? undefined,
-			unit: from?.unit ?? unit,
-			label: nameOf(current.exerciseId)
-		};
+		return { target: heaviest?.weight ?? undefined, unit, label };
 	}
 	function openOptions(event: MouseEvent) {
 		if (!slot) return;
 		focusTapped(event);
 		prefetchOptions();
-		acting = { position: slot.position, plates: platesOf(slot) };
+		// With no planned set at hand What happened? is out of reach: the sheet has its two rows.
+		acting = { position: slot.position, plates: platesOf(slot), more: !screen?.planned };
 	}
 
 	// The exercise's history: fetched on the hint's first intent, opened on each tap.
@@ -1363,6 +1378,7 @@
 			onaddown={(position) => void openOwn('set', '', position)}
 			onplates={weigh}
 			onplatesintent={prefetchPlates}
+			onpain={openPain}
 		/>
 	{/if}
 
