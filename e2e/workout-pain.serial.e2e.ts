@@ -20,6 +20,8 @@ import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile } from './support';
 import {
+	afterDone,
+	enterNumbers,
 	exerciseName,
 	goToExercise,
 	openAllExercises,
@@ -217,6 +219,38 @@ test.describe('stopping', () => {
 				has: page.getByTestId('exercise-row-name').getByText('Leg press', { exact: true })
 			})
 		).toHaveText(/Stopped/);
+	});
+
+	test('an exercise with every set done has nothing left to skip: the sentence says so, and a double tap stops it once', async ({
+		page,
+		request
+	}) => {
+		const { workoutId } = await startFromKit(page, request);
+		await goTo(page, 'Leg press');
+		await enterNumbers(page, { load: '100' });
+		// Leg press has three planned sets: log them all, the flow moves on after the last.
+		for (let set = 0; set < 3; set += 1) {
+			await setScreen(page).getByTestId('complete-set').click();
+			await afterDone(page);
+		}
+		await goTo(page, 'Leg press');
+		await expect(main(page).getByTestId('exercise-state').getByTestId('exercise-done')).toHaveText(
+			'All 3 sets done'
+		);
+		// An extra set has no What happened?, so its exercise sheet offers Something hurts.
+		await main(page).getByTestId('exercise-state').getByTestId('add-set').click();
+		await setScreen(page).getByTestId('exercise-line').click();
+		await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();
+		await expect(pain(page)).toBeVisible();
+		// Nothing to mark as skipped: the sentence names the exercise and where Stop goes.
+		await expect(pain(page).getByTestId('pain-stop-sentence')).toHaveText(
+			/^\s*Nothing is left to skip in .+\. I’ll take you to .+\.\s*$/
+		);
+		// A second tap on Stop, before the sheet has closed, sends nothing more.
+		await pain(page).getByTestId('pain-stop').dblclick();
+		await expect(pain(page)).toBeHidden();
+		await synced(page);
+		expect(await reports(workoutId)).toHaveLength(1);
 	});
 
 	test('offline: the report waits on the device and syncs once', async ({

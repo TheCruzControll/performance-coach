@@ -2295,6 +2295,30 @@ import, and `copy.ts` lost `QUICK_ACTION_COPY`; the history sheet's lines and re
 own lazy chunk. Nothing is in `/workout`'s initial chunk, apart from `StrengthView`'s one changed
 condition and one focus call.
 
+v2/11k (a note on an exercise, and on the workout, in one shape) was planned at no more than +1 file,
++1.5 KB of precache and +0.3 KB on `/workout`. It adds no file (290 files before and after). Both
+columns are CI's `pnpm budgets`: the base is main's run 47828300484 at the merge base (`b60624c1`),
+the head is the pull request's run 47832013861 (head `383d1953`):
+
+| Measure                               | base       | head       | Change  |
+| ------------------------------------- | ---------- | ---------- | ------- |
+| `/workout` initial JS                 | 58.1 KB    | 58.1 KB    | 0       |
+| `/workout` route CSS                  | 9.0 KB     | 9.0 KB     | 0       |
+| `/workout/run` initial JS             | 57.7 KB    | 57.7 KB    | 0       |
+| `/workout/run` route CSS              | 8.1 KB     | 8.1 KB     | 0       |
+| `/(app)/progress/workouts` initial JS | 57.8 KB    | 57.8 KB    | 0       |
+| `/(app)/progress/workouts` route CSS  | 11.7 KB    | 11.7 KB    | 0       |
+| precache (290 files)                  | 1,089.3 KB | 1,091.1 KB | +1.8 KB |
+
+CI's precache line is "290 files, 1091.1 KB decoded (458.2 KB gzip); budget ≤ 300 files, ≤ 1100 KB
+decoded: pass". The +1.8 KB is 0.3 KB over the sub-row's +1.5 KB cap (spec section 15), and v2/11 in
+all is still under its +3 KB net: JS is +1.7 KB (683.7 to 685.4 KB) and CSS +0.1 KB. Of the JS, about
+0.2 KB is the store's chunk (`project.ts` reads a note by its place) and the rest is in chunks
+outside the top 25 (the files CI lists), where the row's code is: the note step in
+`ExerciseActionsSheet`, `noteExercise` in `actions.ts`, History's note line and Done's note sheet. No route's initial JS or CSS moved at the 0.1 KB the table reads.
+No behaviour-neutral cut was found that could be proven without a build, and a build is CI's, so the
+overrun stays and is in `docs/known-issues.md`. The precache is 8.9 KB under its 1,100 KB limit.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

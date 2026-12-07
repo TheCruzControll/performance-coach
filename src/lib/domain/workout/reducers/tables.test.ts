@@ -124,6 +124,7 @@ describe('reducer tables', () => {
 
 	describe('exercise.note', () => {
 		const EXERCISE = '00000000-0000-4000-8000-0000000000e1';
+		const OTHER = '00000000-0000-4000-8000-0000000000e2';
 		const start = createMutation('workout.start', {
 			workoutId: W,
 			at: AT,
@@ -209,6 +210,30 @@ describe('reducer tables', () => {
 			expect(slotNote([start, log, loser!, winner!])).toBe(winner!.payload.note);
 			// Another slot's note is its own.
 			expect(slotNote([start, log, noteAt(late.at, 'On the third', 3)])).toBeNull();
+		});
+
+		it('follows its exercise: after a swap the old exercise’s note is not the new one’s', () => {
+			const note = noteAt('2026-11-06T18:01:00.000Z', 'Left knee felt stiff');
+			const swap = createMutation('exercise.substitute', {
+				workoutId: W,
+				at: '2026-11-06T18:02:00.000Z',
+				payload: {
+					position: 2,
+					plannedLineage: null,
+					fromExerciseId: EXERCISE,
+					toExerciseId: OTHER,
+					reason: 'equipment_unavailable'
+				}
+			});
+			expect(slotNote([start, log, note])).toBe('Left knee felt stiff');
+			expect(slotNote([start, log, note, swap])).toBeNull();
+			// A note on the new exercise is its own; the old one's still waits under the old.
+			const mine = createMutation('exercise.note', {
+				workoutId: W,
+				at: '2026-11-06T18:03:00.000Z',
+				payload: { position: 2, plannedLineage: null, exerciseId: OTHER, note: 'Easier' }
+			});
+			expect(slotNote([start, log, note, swap, mine])).toBe('Easier');
 		});
 	});
 });

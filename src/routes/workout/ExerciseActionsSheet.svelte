@@ -11,6 +11,10 @@
     skips its remaining sets and moves on.
   - Plates for 100 kg (an exercise loaded with a bar or plates, `request.plates`) opens the plate
     calculator over this sheet at the set at hand's weight (`onplates`; the strength view hosts it).
+  - Add a note, or Change the note (v2/11k, Paper D6) opens a step with the exercise's note in a
+    field, focused: Save note sends one exercise.note (the text trimmed, none when emptied, which
+    clears it) and closes; unchanged text sends nothing. It works offline, in the outbox, and the
+    row says Change the note at once. A note follows its exercise: after a swap the new one has none.
   - Ask the coach about it opens Coach with 'Can we change today's workout?' about this workout (a
     link: ui/ask-link.ts, so the workout loads no coach module; the workout stays on the device).
   - Don't give me this again opens the same alternatives as "Pick a replacement", then asks first:
@@ -31,9 +35,17 @@
 	import { effectsOf } from '#lib/domain/workout/substitution.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
+	import TextArea from '#lib/ui/components/TextArea.svelte';
 	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import { tick } from 'svelte';
-	import { alternativesFor, dislike, skipExercise, substitute } from './actions.ts';
+	import {
+		alternativesFor,
+		dislike,
+		NOTE_MAX,
+		noteExercise,
+		skipExercise,
+		substitute
+	} from './actions.ts';
 	import type { SwapAction } from './actions.ts';
 	import AlternativeList from './AlternativeList.svelte';
 	import MenuRow from './MenuRow.svelte';
@@ -65,6 +77,7 @@
 	type Step =
 		| { kind: 'menu' }
 		| { kind: 'swap'; action: Extract<SwapAction, 'machine_unavailable' | 'dislike'> }
+		| { kind: 'note' }
 		| { kind: 'confirm'; replacement: KitAlternative };
 
 	let open = $state(false);
@@ -75,10 +88,13 @@
 	 * must not redraw with the new slot's words (the swapped exercise's name, its own alternatives).
 	 */
 	let held = $state.raw<WorkoutView | null>(null);
+	/** The note step's text: the exercise's note as the step opens, then what the owner types. */
+	let draft = $state('');
 	$effect.pre(() => {
 		void request;
 		step = { kind: 'menu' };
 		held = null;
+		draft = '';
 		open = true;
 	});
 
@@ -90,11 +106,16 @@
 		step.kind === 'swap' && slot ? alternativesFor(slot, step.action) : []
 	);
 
-	/** Moves to a step, focus on its safe control: its first row, and C8's Cancel. */
+	/** Moves to a step, focus on its safe control: its first row, C8's Cancel, D6's field. */
 	async function go(next: Step) {
 		step = next;
 		await tick();
-		const safe = next.kind === 'confirm' ? '[data-testid="dislike-cancel"]' : 'button';
+		const safe =
+			next.kind === 'confirm'
+				? '[data-testid="dislike-cancel"]'
+				: next.kind === 'note'
+					? 'textarea'
+					: 'button';
 		body?.querySelector<HTMLElement>(safe)?.focus();
 	}
 
@@ -109,6 +130,20 @@
 	function skip() {
 		const { mutation, followUps } = skipExercise(view, position, now());
 		send(mutation, ...followUps);
+	}
+
+	/** The row opens D6 with the note as it is now. */
+	function openNote() {
+		draft = slot?.note ?? '';
+		void go({ kind: 'note' });
+	}
+
+	/** Save note: unchanged text sends nothing; the trimmed text, or none when emptied, is sent. */
+	function saveNote() {
+		// A second tap while the sheet closes would send it twice.
+		if (!open) return;
+		if (draft.trim() === (slot?.note ?? '')) open = false;
+		else send(noteExercise(view, position, draft, now()));
 	}
 
 	function pick(action: SwapAction, alternative: KitAlternative) {
@@ -148,6 +183,7 @@
 	const description = $derived(step.kind === 'confirm' ? (confirmation ?? undefined) : undefined);
 	const title = $derived.by(() => {
 		if (step.kind === 'confirm') return `No more ${inSentence(name)}?`;
+		if (step.kind === 'note') return `A note on ${inSentence(name)}`;
 		if (step.kind !== 'swap') return name;
 		if (alternatives.length === 0) return ALTERNATIVES_COPY.empty.title;
 		return step.action === 'dislike' ? ALTERNATIVES_COPY.dislike.title : `Swap ${inSentence(name)}`;
@@ -172,6 +208,9 @@
 						>{platesLabel(request.plates.target, request.plates.unit)}</MenuRow
 					>
 				{/if}
+				<MenuRow next onclick={openNote} data-testid="action-note"
+					>{slot?.note ? 'Change the note' : 'Add a note'}</MenuRow
+				>
 				<MenuRow
 					next
 					href={askHref(ASK_QUESTIONS.workout, 'workout', { type: 'workout', id: view.workout.id })}
@@ -200,6 +239,20 @@
 				onskip={skip}
 				onaddown={action === 'dislike' && alternatives.length > 0 ? undefined : addOwn}
 			/>
+		{:else if step.kind === 'note'}
+			<TextArea
+				label={`Note on ${name}`}
+				hideLabel
+				rows={4}
+				maxlength={NOTE_MAX}
+				bind:value={draft}
+				data-testid="exercise-note"
+			/>
+			<div class="action note-action">
+				<Button size="lg" block onclick={saveNote} data-testid="save-exercise-note"
+					>Save note</Button
+				>
+			</div>
 		{:else if step.kind === 'confirm' && confirmation}
 			{@const to = step.replacement.exercise.id}
 			<div class="action">
@@ -235,5 +288,10 @@
 		display: grid;
 		justify-items: center;
 		gap: var(--space-2);
+	}
+
+	/* D6: the button 28 under the field (Paper). */
+	.note-action {
+		margin-top: var(--space-7);
 	}
 </style>

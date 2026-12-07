@@ -40,6 +40,7 @@ import type {
 	PainAction
 } from '#lib/domain/workout/index.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
+import { latestNote } from '#lib/domain/workout/project.ts';
 import { expandSegments } from '#lib/domain/workout/run.ts';
 import { valuesOf } from '#lib/domain/workout/set-values.ts';
 import type { WorkoutSummary } from '#lib/domain/workout/summary.ts';
@@ -134,6 +135,8 @@ export interface PastRow {
 	testid?: string;
 	/** data-exercise, data-kind and the like. */
 	data?: Record<string, string>;
+	/** The owner's note, one line under the row (a session's exercises; v2/11k). */
+	note?: string;
 }
 
 /** A past session as rows (spec v2/16 5 to 7): what was done, one sentence, every number one tap away. */
@@ -547,13 +550,72 @@ function plannedAgainstClass(detail: WorkoutDetail): string | null {
 }
 
 /**
+ * A strength session's exercise rows, in slot order: each exercise with sets as the page words
+ * them, and each exercise with a note and no set (noted, then never started or left) as a row
+ * of its name alone, so every noted exercise shows its note (v2/11k). A note is read as the
+ * workout does, by position and the exercise it names (latestNote), never through the sets.
+ */
+function exerciseRows(
+	canonical: CanonicalWorkout,
+	name: (id: string) => string
+): WorkoutDetailView['exercises'] {
+	const { exercises: catalogue, exerciseNotes } = canonical;
+	const noteOn = (position: number, exerciseId: string) =>
+		latestNote(exerciseNotes, position, exerciseId)?.note ?? undefined;
+	const row = (
+		key: string,
+		position: number,
+		id: string,
+		group: CanonicalSet[]
+	): [position: number, WorkoutDetailView['exercises'][number]] => {
+		const exercise: { name: string; measure: Measure; loadType: LoadType } = catalogue[id] ?? {
+			name: name(id),
+			measure: 'reps',
+			loadType: 'none'
+		};
+		const note = noteOn(position, id);
+		return [
+			position,
+			{
+				key,
+				exerciseId: id,
+				exerciseName: exercise.name,
+				name: exercise.name,
+				cols:
+					group.length === 0
+						? []
+						: [
+								setsWords(group, exercise.measure),
+								loadWords(group, setFields(exercise.measure, exercise.loadType))
+							],
+				hidden: ', last times',
+				testid: 'exercise-history-open',
+				data: { exercise: id },
+				...(note === undefined ? {} : { note })
+			}
+		];
+	};
+	const done = setGroups(canonical).map(([key, group]) =>
+		row(key, group[0]!.position, group[0]!.exerciseId, group)
+	);
+	const shown = new Set(done.map(([, r]) => r.key));
+	const unperformed = live(exerciseNotes ?? []).flatMap(({ position, exerciseId }) => {
+		const key = `${position}:${exerciseId}`;
+		if (shown.has(key) || noteOn(position, exerciseId) === undefined) return [];
+		shown.add(key);
+		return [row(key, position, exerciseId, [])];
+	});
+	return [...done, ...unperformed].sort(([a], [b]) => a - b).map(([, r]) => r);
+}
+
+/**
  * A past session in words (spec v2/16 5 to 7): what was done as rows, one sentence, what
  * happened, the notes, and every number under a disclosure. Units come from the summary; dates
  * and times in the owner's time zone.
  */
 export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): WorkoutDetailView {
 	const { workout: canonical, summary, planned } = detail;
-	const { workout, exercises: catalogue } = canonical;
+	const { workout } = canonical;
 	const units = summary.units;
 	const name = nameIn(canonical);
 	const started = new Date(workout.startedAt);
@@ -587,32 +649,7 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): Workou
 			: null;
 	const working = summary.sets.done;
 
-	const exercises =
-		kind === 'strength'
-			? setGroups(canonical).map(([key, group]) => {
-					const id = group[0]!.exerciseId;
-					const exercise: { name: string; measure: Measure; loadType: LoadType } = catalogue[
-						id
-					] ?? {
-						name: name(id),
-						measure: 'reps',
-						loadType: 'none'
-					};
-					return {
-						key,
-						exerciseId: id,
-						exerciseName: exercise.name,
-						name: exercise.name,
-						cols: [
-							setsWords(group, exercise.measure),
-							loadWords(group, setFields(exercise.measure, exercise.loadType))
-						],
-						hidden: ', last times',
-						testid: 'exercise-history-open',
-						data: { exercise: id }
-					};
-				})
-			: [];
+	const exercises = kind === 'strength' ? exerciseRows(canonical, name) : [];
 
 	const happened =
 		kind === 'strength'

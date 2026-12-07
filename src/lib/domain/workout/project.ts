@@ -148,14 +148,23 @@ const bySetOrder = (a: CanonicalSet, b: CanonicalSet) =>
 	compareText(a.id, b.id);
 
 /**
- * A slot's note: the text of the latest live note row at its position, by when it was noted and
- * then by id so every order of the rows agrees; null when there is none or the latest clears it.
+ * The latest live note row of the exercise at a position, by when it was noted and then by id so
+ * every order of the rows agrees; null when there is none. A note follows its exercise: after a
+ * swap the slot's own exercise is another, and the old one's note is not shown under it. The
+ * row may clear the note (its text is null): the slot's note is then none, but a later note must
+ * still be stamped after it.
  */
-function noteAt(rows: CanonicalWorkout, position: number): string | null {
+export function latestNote(
+	notes: readonly CanonicalExerciseNote[] | undefined,
+	position: number,
+	exerciseId: string
+): CanonicalExerciseNote | null {
 	const later = (a: CanonicalExerciseNote, b: CanonicalExerciseNote) =>
 		Date.parse(a.notedAt) - Date.parse(b.notedAt) || compareText(a.id, b.id);
-	const here = (rows.exerciseNotes ?? []).filter((n) => n.position === position && !n.deletedAt);
-	return here.sort(later).at(-1)?.note ?? null;
+	const here = (notes ?? []).filter(
+		(n) => n.position === position && n.exerciseId === exerciseId && !n.deletedAt
+	);
+	return here.sort(later).at(-1) ?? null;
 }
 
 /** A folded state as the screens render it, with what is still pending marked. */
@@ -196,8 +205,16 @@ function slotsOf(table: AnyTable, state: WorkoutState, rows: CanonicalWorkout): 
 	) => {
 		if (slots.has(position)) return;
 		const planned = kit !== null || plannedLineage !== null;
-		const note = noteAt(rows, position);
-		const slot = { position, plannedLineage, superset, exerciseId, kit, substitution: null, note };
+		const slot = {
+			position,
+			plannedLineage,
+			superset,
+			exerciseId,
+			kit,
+			substitution: null,
+			note: null,
+			notedAt: null
+		};
 		slots.set(position, { ...slot, state: planned ? 'planned' : 'added', sets: [] });
 	};
 	for (const e of state.kit?.kind === 'strength' ? state.kit.exercises : []) {
@@ -210,7 +227,11 @@ function slotsOf(table: AnyTable, state: WorkoutState, rows: CanonicalWorkout): 
 	}
 	return [...slots.values()]
 		.sort((a, b) => a.position - b.position)
-		.map((slot) => (table.slot ? table.slot(slot, rows, state.pending) : slot));
+		.map((slot) => (table.slot ? table.slot(slot, rows, state.pending) : slot))
+		.map((slot) => {
+			const latest = latestNote(rows.exerciseNotes, slot.position, slot.exerciseId);
+			return { ...slot, note: latest?.note ?? null, notedAt: latest?.notedAt ?? null };
+		});
 }
 
 /** Every exercise the screens may name: the kit's and its options, this device's, the rows'. */
