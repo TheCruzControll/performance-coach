@@ -11,6 +11,7 @@ import {
 } from '#lib/server/forms/weight.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { summaryOf } from './detail';
+import { importHow } from './inline-how';
 import { loadProgress, readsFor } from './load';
 import { DEFAULT_VIEW, progressParams } from './params';
 
@@ -23,7 +24,9 @@ import { DEFAULT_VIEW, progressParams } from './params';
  * test cookie makes the read throw (load.ts). It sends the screen's summary (detail.ts): How, the
  * numbers and each Look closer row have their own pages (/progress/{view}/how, /numbers, /volume
  * …), so the method, the figures, the numbers' rows, the closers' rows and the chart tables are
- * not in this page's data: a closer is its row, a link.
+ * not in this page's data: a closer is its row, a link. A view with no How page (Body weight) draws
+ * its How on the screen from code the browser fetches after hydration: the server imports it here,
+ * beside the read, so the page it renders holds How as before (inline-how.ts).
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
 	const params = progressParams(url.searchParams);
@@ -37,12 +40,10 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		routeId: route.id,
 		appVersion: version
 	};
-	const data = await loadProgress(
-		ownerId(locals),
-		{ ...params, origin },
-		new Date(),
-		readsFor(cookies, 'view')
-	);
+	const [data] = await Promise.all([
+		loadProgress(ownerId(locals), { ...params, origin }, new Date(), readsFor(cookies, 'view')),
+		importHow()
+	]);
 	if (data.failed || data.view === 'overview') {
 		return { ...params, failed: true as const, screen: null, viewDay: null };
 	}

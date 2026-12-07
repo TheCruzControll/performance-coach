@@ -28,18 +28,23 @@
   with v2/18d (a `foot` snippet drawn after How, within the page's 62 KB). Body weight has no How
   page (detail.ts DETAILS gives it none, so /progress/weight/how is a 404): its How stays on the
   screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
-  say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
+  say (a method item, a line, a figure or a table twin): nothing yet explains nothing. What the
+  disclosure holds (InlineHow, with the chart's table twin) is code-split from this precached leaf:
+  the server renders it, the browser keeps that markup as sent (HowInPlace) and InlineHow takes its
+  place once its code arrives, fetched as the view is drawn (and again on opening How, after a
+  failed fetch).
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 	import type { Period } from '#lib/domain/analytics/period-names.ts';
 	import { CHART_BODIES, type ChartBodyLoader } from '#lib/ui/charts/bodies.ts';
-	import ChartFrame from '#lib/ui/charts/ChartFrame.svelte';
-	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
+	import PlainChart from '#lib/ui/charts/PlainChart.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { detailHref, detailId } from './detail.ts';
 	import FigureRows from './FigureRows.svelte';
-	import type { ScreenSummary, Twin } from './screen.ts';
+	import HowInPlace from './HowInPlace.svelte';
+	import { importHow, settledHow, type InlineHowProps } from './inline-how.ts';
+	import type { ScreenSummary } from './screen.ts';
 
 	interface Props {
 		screen: ScreenSummary;
@@ -67,24 +72,25 @@
 			how.twins.length > 0;
 		return worth ? how : null;
 	});
+
+	/**
+	 * InlineHow (inline-how.ts): on the server, imported by the page's load before it renders; in
+	 * the browser, once its code has arrived. Until then HowInPlace, which keeps the server's render
+	 * as sent.
+	 */
+	let live = $state.raw(settledHow());
+	const HowBody = $derived(live ?? (HowInPlace as Component<InlineHowProps>));
+
+	/** Fetch InlineHow, unless it has arrived; a failed fetch is tried again on opening How. */
+	function fetchHow() {
+		if (!live) importHow().then((component) => (live = component));
+	}
+
+	// Fetched as soon as the view that draws it is shown, so it is there before How is opened.
+	$effect(() => {
+		if (inlineHow) fetchHow();
+	});
 </script>
-
-<!-- Keyed by position: the lists are the server's and never reorder, and a repeated word in them
-     must not throw at hydration (each_key_duplicate). -->
-{#snippet lines(items: { text: string; testid?: string }[])}
-	{#each items as line, i (i)}
-		<p class="line" data-testid={line.testid}>{line.text}</p>
-	{/each}
-{/snippet}
-
-{#snippet twins(items: Twin[])}
-	{#each items as twin, i (i)}
-		<div class="twin" data-testid={twin.testid}>
-			{#if twin.note}<p class="line">{twin.note}</p>{/if}
-			<ChartTable title={twin.title} label={twin.label} {...twin.table} />
-		</div>
-	{/each}
-{/snippet}
 
 <!-- What the screen finds: on a view its name (a desk's line over the sentence), the sentence,
      the weeks the trends read when they are not the period's, and the chart. -->
@@ -104,13 +110,11 @@
 		     tooltip) is left on the next's. -->
 		{#key `${screen.view}:${screen.chart.body}`}
 			<div class="chart">
-				<ChartFrame
+				<PlainChart
 					title={screen.chart.title}
 					summary={screen.chart.summary}
-					context={[]}
 					body={CHART_BODIES[screen.chart.body] as ChartBodyLoader}
 					props={{ data: screen.chart.data }}
-					plain
 					from={screen.chart.from}
 					to={screen.chart.to}
 					height="var(--progress-plot)"
@@ -146,23 +150,16 @@
 		</div>
 	{:else if inlineHow}
 		{#key screen.view}
-			<details class="how" data-testid="how-worked-out">
+			<details class="how" data-testid="how-worked-out" ontoggle={fetchHow}>
 				<summary class="how-row">How it’s worked out</summary>
-				<div class="how-body">
-					<dl class="method">
-						{#each inlineHow.method as item, i (i)}
-							<div class="item" data-testid={item.testid}>
-								<dt>{item.term}</dt>
-								<dd>{item.text}</dd>
-							</div>
-						{/each}
-					</dl>
-					{@render lines(inlineHow.lines)}
-					{#if inlineHow.figures.length > 0}
-						<FigureRows rows={inlineHow.figures} data-testid="how-figures" />
-					{/if}
-					{@render twins(inlineHow.twins)}
-				</div>
+				<!-- FigureRows is the screen's: drawn here, it stays out of InlineHow's chunk. -->
+				<HowBody how={inlineHow}>
+					{#snippet figures()}
+						{#if inlineHow.figures.length > 0}
+							<FigureRows rows={inlineHow.figures} data-testid="how-figures" />
+						{/if}
+					{/snippet}
+				</HowBody>
 			</details>
 		{/key}
 	{/if}
@@ -263,7 +260,6 @@
 
 	.label,
 	.window,
-	.line,
 	.state-lead,
 	.look-closer-heading {
 		margin: 0;
@@ -351,12 +347,6 @@
 		font: var(--type-body);
 	}
 
-	.twin {
-		display: grid;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
 	.how {
 		padding-top: var(--space-9);
 		padding-bottom: var(--space-11);
@@ -376,37 +366,6 @@
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
 		border-radius: var(--radius-sm);
-	}
-
-	/* Body weight's How, a disclosure (v2/18 3.7): what it holds is HowPage's, in this screen's words. */
-	.how-body {
-		display: grid;
-		gap: var(--space-7);
-		padding-top: var(--space-5);
-	}
-
-	.method {
-		display: grid;
-		gap: var(--space-4);
-		margin: 0;
-	}
-
-	.item {
-		display: grid;
-		gap: var(--space-1-5);
-	}
-
-	dt {
-		font: var(--type-row);
-		font-weight: 600;
-		line-height: 1.4118; /* 24, no token */
-		color: var(--color-text);
-	}
-
-	dd {
-		margin: 0;
-		font: var(--type-body);
-		color: var(--color-text-secondary);
 	}
 
 	@media (hover: hover) and (pointer: fine) {

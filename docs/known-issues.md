@@ -1068,8 +1068,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   state, where the disclosure it replaced was readable once Progress had loaded; the exercise page
   behaves the same way. Only a period switch on the page is cancelled offline. CI measured the
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
-  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room is left for the later
-  sub-rows. Focus after Try again and after a period switch whose read fails are as on
+  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
+  sub-rows; it reached 61.7 KB, and `perf/progress-headroom` makes about 1.8 KB more for `v2/17h`
+  and `v2/18d` (an estimate until CI measures it, under Verification gaps). Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
   under How; its rows are every slot of the lead chart's twin (the week in progress and the weeks
@@ -1302,6 +1303,15 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   owner's email on 2026-11-28; [decisions.md](decisions.md) is what holds.
 
 ## Verification gaps
+
+- **Progress's room for `v2/17h` and `v2/18d` is an estimate (`perf/progress-headroom`).** The
+  change takes `ChartFrame` and `ChartTable` out of `/(app)/progress`'s initial JS (`PlainChart`,
+  and Body weight's How code-split as `InlineHow`). A rolldown bundle of the app's route code, not
+  a build, puts the route at about 59.9 KB of its 62 KB, from 61.7 (docs/performance.md, "Room on
+  Progress's home"). `v2/18d` waits for that headroom. Closes when CI's `pnpm budgets` on the pull
+  request gives the figure; `v2/17h` and `v2/18d` then read their room from it. Also unproven
+  until CI's e2e run: that the browser keeps the server's How as sent until `InlineHow` arrives
+  (`HowInPlace`). A table twin opened in that moment closes again when `InlineHow` takes its place.
 
 - **The leaving sheet's Discarding step shows its busy and error states only on a start that
   never landed (v2/11b).** Discarding an ordinary workout folds the abandon into the view at once,
