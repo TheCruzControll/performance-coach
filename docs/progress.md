@@ -52,6 +52,17 @@ and updates milestones.md.
   `perf-workout`'s class (four taps, were six). Unit: `session-words.test.ts`. `precacheKb` and
   `precacheFiles` are not changed; the sheets and `EffortScale` leave the class's lazy chunk, CI
   measures it.
+- **Instrument v2 a note per exercise syncs as `exercise.note` (`v2/11j`), the data layer of the
+  notes in `v2/11`.** A new wire v1 type (17 now, after `exercise.create`): a strength
+  slot's note, null to clear, at most 500 characters, a new row each time and the slot's note the
+  latest by when it was written (`SlotView.note`). It waits for a custom exercise's create
+  (`order.ts`), is carried by `CanonicalWorkout.exerciseNotes` (optional, so rows an older app stored
+  still read) and by a sync answer's changed rows, and reaches History's detail only; the coach's
+  tools are unchanged. Server: `workout_exercise_notes` (migration 0040, its guards 0041, each
+  logged table's), `apply/notes.ts`, one more query in the canonical read. A refused note lists as
+  'Note on Back squat' and can only be discarded. No screen: the sheet is `v2/11k`.
+  `verification/workout-sync/check.sh` passes, and the sync commit moves (ADR 0012, the skill).
+  The integration, e2e and budget runs are CI's to prove.
 - **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
   seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
   (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal

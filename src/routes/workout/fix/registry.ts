@@ -67,6 +67,7 @@ export const FIX_REGISTRY: { readonly [T in MutationType]: Family<T> } = {
 	'exercise.skip': structure,
 	'exercise.substitute': structure,
 	'exercise.dislike': structure,
+	'exercise.note': structure,
 	'exercise.create': exercises,
 	'pain.report': pain,
 	'run.log': run,

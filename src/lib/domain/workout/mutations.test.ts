@@ -90,6 +90,7 @@ const PAYLOADS: { [T in MutationType]: MutationPayloads[T] } = {
 		tags: [],
 		disciplines: []
 	},
+	'exercise.note': { ...slot, exerciseId: LEG_PRESS, note: 'Left knee felt stiff' },
 	'pain.report': {
 		...slot,
 		exerciseId: LEG_PRESS,
@@ -133,7 +134,7 @@ function make<T extends MutationType>(
 const start = (workoutId = W) => make('workout.start', { workoutId });
 
 describe('wire format v1', () => {
-	it('has 16 mutation types, each with its kinds, an entity key and a dependency rule', () => {
+	it('has 17 mutation types, each with its kinds, an entity key and a dependency rule', () => {
 		expect(MUTATION_TYPES).toEqual([
 			'workout.start',
 			'workout.update',
@@ -147,6 +148,7 @@ describe('wire format v1', () => {
 			'exercise.substitute',
 			'exercise.dislike',
 			'exercise.create',
+			'exercise.note',
 			'pain.report',
 			'run.log',
 			'run.segment',
@@ -187,6 +189,7 @@ describe('wire format v1', () => {
 		expect(entityKey(make('exercise.skip'))).toBe(`slot:${W}:2`);
 		expect(entityKey(make('exercise.substitute'))).toBe(`slot:${W}:2`);
 		expect(entityKey(make('pain.report'))).toBe(`slot:${W}:2`);
+		expect(entityKey(make('exercise.note'))).toBe(`slot:${W}:2`);
 		expect(entityKey(make('exercise.create', { entityId: 'x1' }))).toBe('exercise:x1');
 	});
 });
@@ -201,6 +204,7 @@ describe('the identity rule', () => {
 			'exercise.substitute',
 			'exercise.dislike',
 			'exercise.create',
+			'exercise.note',
 			'pain.report'
 		]);
 		for (const type of creates) {
@@ -304,11 +308,26 @@ describe('dependencies', () => {
 			make('exercise.dislike', {
 				payload: { ...PAYLOADS['exercise.dislike'], fromExerciseId: 'x1' }
 			}),
-			make('pain.report', { payload: { ...PAYLOADS['pain.report'], exerciseId: 'x1' } })
+			make('pain.report', { payload: { ...PAYLOADS['pain.report'], exerciseId: 'x1' } }),
+			make('exercise.note', { payload: { ...PAYLOADS['exercise.note'], exerciseId: 'x1' } })
 		];
 		for (const m of naming) expect(dependsOn(m, custom), m.type).toBe(true);
 		expect(dependsOn(make('set.log'), custom)).toBe(false);
 		expect(dependsOn(make('exercise.create', { entityId: 'x2' }), custom)).toBe(false);
+	});
+
+	it("makes a note wait for the slot's earlier changes, and for its custom exercise alone", () => {
+		const note = make('exercise.note');
+		// Same slot (position 2): a swap and an earlier note come first; another slot's do not.
+		expect(dependsOn(note, make('exercise.substitute'))).toBe(true);
+		expect(dependsOn(note, make('exercise.note'))).toBe(true);
+		expect(dependsOn(note, make('exercise.skip'))).toBe(true);
+		const elsewhere = { ...PAYLOADS['exercise.substitute'], position: 3 };
+		expect(dependsOn(note, make('exercise.substitute', { payload: elsewhere }))).toBe(false);
+		expect(dependsOn(note, make('set.log', { entityId: 's1' }))).toBe(false);
+		// Nothing waits on a note: a later swap of the slot is its own change to it, and does.
+		expect(dependsOn(make('set.log', { entityId: 's1' }), note)).toBe(false);
+		expect(dependsOn(make('exercise.create', { entityId: 'x1' }), note)).toBe(false);
 	});
 
 	it('makes the sets an exercise.skip writes, and its slot, depend on it', () => {

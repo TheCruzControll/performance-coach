@@ -211,9 +211,10 @@ describe('one workout', () => {
 			await sync(db, owner, [startOf(workout), ...sets]);
 
 			const sent = await statementsOf(() => getCanonicalWorkout(owner, workout, { db }));
-			// The workout, its sets, substitutions, pain reports, run and other session; then the
-			// exercises its rows name. However many sets: a run's segments are read only with a run.
-			expect(sent).toHaveLength(7);
+			// The workout, its sets, substitutions, pain reports, exercise notes, run and other
+			// session; then the exercises its rows name. However many sets: a run's segments are read
+			// only with a run.
+			expect(sent).toHaveLength(8);
 			expect(await statementsOf(() => getCanonicalWorkout(owner, 'nope', { db }))).toEqual([]);
 			expect(await statementsOf(() => getCanonicalWorkout(owner, deviceId(), { db }))).toHaveLength(
 				1

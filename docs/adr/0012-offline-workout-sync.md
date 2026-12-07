@@ -30,7 +30,7 @@
   replaying what the server already applied changes nothing. A seeded property holds:
   `project(kit, serverModel(M[0..k]), M[i..n])` equals the fold of M for any i ≤ k + 1.
 - **Wire format v1** (`src/lib/domain/workout/`). The envelope is
-  `{ v, id, type, workoutId, entityId, at, payload }`, with 16 types. A create's id is its new
+  `{ v, id, type, workoutId, entityId, at, payload }`, with 17 types. A create's id is its new
   row's client id; edits, deletes, finish and abandon carry a fresh id and name their row, so an
   edit made before its create synced still works. A segment's first `run.segment` creates it;
   `run.log` and `other.log` always carry a fresh id and name their workout, whose id is
@@ -108,6 +108,9 @@
 `exercise.skip` → `set_records` by `client_mutation_id`; `exercise.substitute`, `exercise.dislike`
 → `workout_substitutions` (a dislike also through M3's preference and swap services);
 `exercise.create` → `exercises` through `createCustomExercise` with the device's id;
+`exercise.note` → `workout_exercise_notes`, one append-only row per note (identity `create`,
+entity the slot): the slot's note is its latest row's by `noted_at`, null clears it, and a note on
+a custom exercise waits for its `exercise.create` (v2/11j);
 `pain.report` → M4's `pain_reports`; `run.log`, `run.segment` → `run_records`,
 `run_record_segments`; `other.log` → `other_session_records`. The fallback slice log-gaps-db
 added M3 amendments A1–A2 to the log: `set_records.assistance`, the not-skipped amount CHECK, a

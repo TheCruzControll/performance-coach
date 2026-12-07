@@ -114,6 +114,8 @@ export function changeRow(
 			);
 		case 'exercise.create':
 			return row(m.payload.name, 'New exercise');
+		case 'exercise.note':
+			return row(`Note on ${name(m.payload.exerciseId)}`);
 		case 'pain.report':
 			return row(
 				m.payload.exerciseId === null
