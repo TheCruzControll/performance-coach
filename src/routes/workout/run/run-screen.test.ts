@@ -666,12 +666,20 @@ describe('Before you start', () => {
 		expect(subline(long)).toBe('14 km · about 82 min');
 	});
 
-	it('falls back to the intensity for a lone segment with no pace, and to nothing with neither', () => {
+	it('falls back to the intensity for a lone segment with no pace', () => {
 		expect(lines([seg('steady', { durationSeconds: 1800, hrZone: 3 })])).toEqual([
 			{ title: '30 min steady', detail: 'Zone 3' }
 		]);
-		expect(lines([seg('easy')])).toEqual([{ title: 'easy', detail: '' }]);
-		expect(subline([seg('easy')])).toBe('');
+	});
+
+	it('falls back to the work segment’s intensity in a repeat group with no pace', () => {
+		const repeat = { repeatGroup: 1, repeats: 6 };
+		expect(
+			lines([
+				seg('interval', { ...repeat, durationSeconds: 120, hrZone: 4 }),
+				seg('recovery', { ...repeat, durationSeconds: 60 })
+			])
+		).toEqual([{ title: '6 × 2 min', detail: 'Zone 4, 1 min recovery' }]);
 	});
 
 	it('writes a time that is not whole minutes as m:ss, and a distance in the unit', () => {
@@ -734,5 +742,29 @@ describe('Before you start', () => {
 		expect(subline([...track, seg('cool_down', { durationSeconds: 600 })])).toBe('About 28 min');
 		// No minutes to say (no pace, no time): the distance stands alone.
 		expect(subline([seg('long', { distanceMetres: 20_000 })])).toBe('20 km');
+	});
+
+	it('says no minutes when a part has a distance but no pace, so the sum would run short', () => {
+		const warmUp = seg('warm_up', { durationSeconds: 600 });
+		// A time part next to a distance part with no pace: not every part has a time.
+		expect(subline([warmUp, seg('steady', { distanceMetres: 5000 })])).toBe('');
+		// Every part has a distance, and one of them has no time: the distance stands alone.
+		expect(
+			subline([
+				seg('easy', { distanceMetres: 5000, paceMinSecondsPerKm: 360 }),
+				seg('steady', { distanceMetres: 3000 })
+			])
+		).toBe('8 km');
+		// An effort-only plan has no minutes to say.
+		expect(subline([seg('easy', { targetRpe: 3 }), warmUp])).toBe('');
+	});
+
+	it('says the distance in miles', () => {
+		const long = seg('easy', {
+			distanceMetres: 16_093,
+			paceMinSecondsPerKm: 360,
+			paceMaxSecondsPerKm: 360
+		});
+		expect(subline([long], 'mi')).toBe('10 mi · about 97 min');
 	});
 });

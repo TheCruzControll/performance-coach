@@ -2194,20 +2194,20 @@ CSS. Per page, `/workout` 42.1 to 43.9 KB, `/workout/run` 36.1 to 37.9 KB, `/wor
   pass. The precache keeps 11.9 KB of the 1,100 KB limit and 10 of the 300 files at the fixed head
   with main merged in (CI run 47807496833: 290 files, 1,088.1 KB, against main's 294 files and
   1,084.1 KB in run 47806204557; the +4.0 KB difference above holds; the 14.2 KB first quoted was
-  against the base `3bfa5783`, before main's own +1.7 KB); `precacheKb` and `precacheFiles` are
+  against the base `3bfa5783`, before main's own +1.7 KB). Main itself, once the row merged, was
+  290 files and 1,085.8 KB (run 47813305819), which leaves 14.2 KB; `precacheKb` and `precacheFiles` are
   unchanged. The row's acceptance ("budgets back within +3 KB of today") is not
   met: the total is +4.0 KB over main, and 17 KB over spec 16.1's 1,068.4 KB, the rest of it other
   rows'. It is recorded in `docs/known-issues.md`.
 
-v2/13g (a planned run opens Before you start) was planned at about +1.2 KB (spec 16.2). Measured,
-on a local build of this head and of its base, one after the other: precache **290 files, 1,088.1
-KB** decoded against **290 files, 1,085.8 KB** (+2.3 KB, no file), which leaves 11.9 KB of the
-1,100 KB limit and 10 of the 300 files; `/workout` 58.0 KB of JavaScript and 9.0 KB of CSS and
-`/workout/run` 57.7 and 8.1 KB (gzip) are unchanged, since the start flow's chunk is lazy and the
-page loads it only for `?start` and `?new`. The start chunk (`BeforeStart` and `StartFlow`) is 8.7
-KB; it holds `run-screen.ts`'s plan words, and the run's lazy chunk (17.2 KB) keeps the rest of
-that module. `precacheKb`, `precacheFiles` and every route limit are unchanged. CI's `pnpm
-budgets` on the pull request has the figure to plan the next row's headroom from.
+v2/13g (a planned run opens Before you start) was planned at about +1.2 KB (spec 16.2). Measured
+by CI: precache **290 files, 1,088.1 KB** decoded on the head (run 47815944119) against **290
+files, 1,085.8 KB** on main's `e69975e7` (run 47813305819), +2.3 KB with no new file. The start
+flow now imports `run-screen.ts` for its plan words, which is where the bytes came from. The start
+chunk (`BeforeStart` and `StartFlow`) is 8.7 KB, and `/workout` and `/workout/run` did not move
+(58.0 KB of JavaScript and 9.0 KB of CSS, and 57.7 and 8.1 KB, gzip), since the start flow's chunk
+is lazy and the page loads it only for `?start` and `?new`. `precacheKb`, `precacheFiles` and every
+route limit are unchanged.
 
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run

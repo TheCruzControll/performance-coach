@@ -256,7 +256,7 @@ test('a session finished here is done on Today reached in the app, before the ba
 	await openToday(page);
 	await expect(page.getByTestId('resume-slot')).toBeAttached();
 	await todayDay(page).getByTestId('start-workout').click();
-	await startFromOverview(page);
+	await startFromOverview(page, { path: /\/workout\/run$/ });
 	await expect(exerciseHeading(page)).toHaveText('Back squat');
 	// The shell never loads its bar again in this document: Today reads only what it left behind.
 	await page.evaluate(() => (window.requestIdleCallback = () => 0));

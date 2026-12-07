@@ -1450,7 +1450,7 @@ async function startSession(page: Page, session: Planned): Promise<'strength' | 
 		await expect(button).toHaveAttribute('href', start);
 		await button.click();
 	}
-	// A strength session is read in Before you start first (v2/10h): its Start is tapped.
+	// A strength session or a run is read in Before you start first (v2/10h, v2/13g): its Start is tapped.
 	const path = await arriveAtWorkout(page);
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
 	return path.endsWith('/run') ? 'run' : path.endsWith('/session') ? 'other' : 'strength';
