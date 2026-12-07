@@ -149,7 +149,7 @@
 		}}
 	>
 		{#if problem}
-			<p class="error" role="alert" data-testid="custom-exercise-problem">Not synced · {problem}</p>
+			<p class="error" role="alert" data-testid="custom-exercise-problem">Not sent. {problem}</p>
 		{/if}
 		<TextField
 			label="Name"

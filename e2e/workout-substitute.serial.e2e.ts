@@ -547,6 +547,7 @@ test.describe('other cases', () => {
 		const fixSheet = page.getByTestId('substitute-fix');
 		await expect(fixSheet).toBeVisible();
 		await expect(fixSheet.getByTestId('alternatives-error')).toBeVisible();
+		await expect(fixSheet.getByTestId('alternatives-error')).toContainText('Not sent. ');
 		await fixSheet
 			.getByTestId('alternative')
 			.filter({ has: page.getByText('Hack squat', { exact: true }) })
