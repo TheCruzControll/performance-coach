@@ -22,14 +22,25 @@ import type {
 	MovementPattern,
 	Muscle
 } from '#lib/domain/training/vocabulary.ts';
+import { parseDuration } from '#lib/domain/units.ts';
 import type { LibraryExercise } from '#lib/domain/workout/index.ts';
+
+/**
+ * A bout or hold typed in the stepper: 'm:ss' as the field shows it, or a bare number as seconds
+ * ('40', not ignored). Null when it reads as neither; whole seconds only, as checkDraft asks.
+ */
+export function parseBout(text: string): number | null {
+	const timed = parseDuration(text);
+	if (timed !== null) return timed;
+	return /^\s*\d+\s*$/.test(text) ? Number(text) : null;
+}
 
 /** Owner decision: a time-measured exercise's bout or hold when nothing replaced gives one. */
 export const DEFAULT_BOUT_SECONDS = 30;
 
 /** The schema's bounds: a name of up to 80 characters, a bout of up to an hour. */
 export const NAME_MAX = 80;
-const SECONDS_MAX = 3600;
+export const SECONDS_MAX = 3600;
 const MUSCLES_MAX = 6;
 const EQUIPMENT_MAX = 10;
 

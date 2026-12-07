@@ -93,11 +93,15 @@ async function openPicker(page: Page) {
 	if (await first.isVisible()) await first.click();
 	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
+	// Usable at once: the clock's sheet has closed (its modal dialog leaves the page inert while it
+	// does, and typed words would go nowhere), so the heading has the focus.
+	await expect(picker(page).getByRole('heading', { level: 1 })).toBeFocused();
 }
 
 /** Opens the picker, searches, and adds the option named `name`. */
 async function add(page: Page, text: string, name: string) {
 	await openPicker(page);
+	await expect(search(page)).toBeEnabled();
 	await search(page).fill(text);
 	await options(page)
 		.filter({ has: page.getByText(name, { exact: true }) })
@@ -442,6 +446,8 @@ test.describe('with the library blocked', () => {
 		await page.unroute('**/api/exercises');
 		await none.getByRole('button', { name: 'Try again' }).click();
 		await expect(options(page).first()).toBeVisible();
+		// The row that had the focus is gone with the failure: the search takes it, ready to type.
+		await expect(search(page)).toBeFocused();
 	});
 });
 

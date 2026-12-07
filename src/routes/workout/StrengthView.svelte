@@ -707,6 +707,17 @@
 		}
 	}
 
+	/**
+	 * Waits until no modal dialog holds the page (at most a second): a sheet that opened a screen
+	 * (the clock's Add an exercise, a swap's Add my own) keeps its dialog through its closing motion,
+	 * and the page under it is inert, so a screen drawn at once would take no typing and no focus.
+	 */
+	async function dialogsClosed() {
+		const until = performance.now() + 1000;
+		while (document.querySelector('dialog[open]') && performance.now() < until)
+			await new Promise(requestAnimationFrame);
+	}
+
 	const byId = (id: string) => () => document.getElementById(id);
 	const byTestId = (id: string) => () =>
 		document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -869,6 +880,7 @@
 		prefetchPicker();
 		const module = await load(() => import('./ExercisePicker.svelte'));
 		if (!module) return;
+		await dialogsClosed();
 		addFrom = from;
 		Picker = module.default;
 		aside = 'add';
@@ -880,7 +892,12 @@
 	 * nothing (`position`: the exercise it replaces for this session): the form, in the set's place,
 	 * with the cached library for its name check and the exercise being replaced for its defaults.
 	 */
-	async function openOwn(from: 'add' | 'set', name = '', position: number | null = null) {
+	async function openOwn(
+		from: 'add' | 'set',
+		name = '',
+		position: number | null = null,
+		library: Library | null = null
+	) {
 		const store = active.store;
 		if (!store) return;
 		const [module, actions] = await Promise.all([
@@ -888,7 +905,8 @@
 			load(() => import('./actions.ts'))
 		]);
 		if (!module || !actions) return;
-		const cached = await store.getLibrary().catch(() => null);
+		const cached = library ?? (await store.getLibrary().catch(() => null));
+		await dialogsClosed();
 		ownCode = actions;
 		owning = {
 			name,
@@ -1154,7 +1172,6 @@
 						<button
 							type="button"
 							class="link"
-							aria-haspopup="dialog"
 							onpointerdown={prefetchPicker}
 							onfocus={prefetchPicker}
 							onclick={() => void openAdd('last')}
@@ -1263,7 +1280,7 @@
 			store={active.store}
 			hidden={aside !== 'add'}
 			onpicked={() => leaveAside(setHeading)}
-			onown={(name) => void openOwn('add', name)}
+			onown={(name, library) => void openOwn('add', name, null, library)}
 		/>
 	{/if}
 	{#if Custom && aside === 'own' && owning}

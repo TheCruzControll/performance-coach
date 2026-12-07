@@ -3,12 +3,15 @@ import type { CustomExercise } from '#lib/domain/training/types.ts';
 import type { LibraryExercise } from '#lib/domain/workout/index.ts';
 import { validate } from '#lib/domain/validation.ts';
 import { customExerciseSchema } from '#lib/domain/training/schemas.ts';
+import { committed } from '#lib/ui/components/number-stepper.ts';
 import {
 	checkDraft,
 	DEFAULT_BOUT_SECONDS,
 	draftFor,
 	draftOf,
+	parseBout,
 	PATTERN_MUSCLES,
+	SECONDS_MAX,
 	type CustomDraft
 } from './custom-exercise.ts';
 
@@ -162,5 +165,33 @@ describe('checkDraft', () => {
 			// A muscle is primary or secondary, never both.
 			secondaryMuscles: ['lower_back']
 		});
+	});
+});
+
+describe('a bout or hold, as the stepper reads it', () => {
+	// The form's stepper: 1 s to an hour, + and - by 5, a typed or stepped value on the whole second.
+	const scale = () => ({ min: 1, max: SECONDS_MAX, step: 1, places: 0 });
+
+	it('reads m:ss as the field shows it, and a bare number as seconds', () => {
+		expect(parseBout('0:40')).toBe(40);
+		expect(parseBout('1:30')).toBe(90);
+		expect(parseBout('40')).toBe(40);
+		expect(parseBout(' 7 ')).toBe(7);
+		for (const text of ['', 'abc', '1.5', '0:7x', '-5']) expect(parseBout(text)).toBeNull();
+	});
+
+	it('keeps a typed second as typed, from 1 s, so 7 s and a bare 40 are stored', () => {
+		expect(committed('7', true, scale, parseBout)).toBe(7);
+		expect(committed('40', true, scale, parseBout)).toBe(40);
+		expect(committed('0:07', true, scale, parseBout)).toBe(7);
+		expect(committed('0', true, scale, parseBout)).toBe(1);
+		expect(committed('9000', true, scale, parseBout)).toBe(SECONDS_MAX);
+	});
+
+	it('checks any whole second from 1, as the stepper allows', () => {
+		for (const seconds of [1, 7, 40, SECONDS_MAX]) {
+			expect(checkDraft(filled({ measure: 'time', seconds }), LIBRARY).ok).toBe(true);
+		}
+		expect(checkDraft(filled({ measure: 'time', seconds: 0 }), LIBRARY).ok).toBe(false);
 	});
 });

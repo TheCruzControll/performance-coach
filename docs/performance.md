@@ -2114,6 +2114,17 @@ the owner). PR 838 (zod and the schemas out of the precache) has since taken mai
 1,036.0 KB (run 47682057830), so this row lands near 1,041 KB, and `v2/11f`, `v2/11h` and
 `v2/11i`'s deletions take some of this back; plan their headroom from the measured figure.
 
+v2/11e (adding an exercise, and your own, are screens) was estimated at +0.3 KB on `/workout` and
++1 KB on the precache. CI measured it (run 47784458500, head `37af2fe0`): `/workout` **59.4 KB**
+(+0.8 KB over the merge base's 58.6 KB, 0.5 KB over §15's +0.3 KB; limit 62) and the precache
+**1,081.9 KB**, so the estimate ran 0.5 KB low on `/workout`: the strength view hosts three asides
+in the initial chunk, which the lazy chunks cannot take. The fix round (a wait for the closing
+dialog before the picker draws, the list passed to the form, a retry that returns the focus, the
+sheet's dead description and Up next's `aria-haspopup` out) measured **59.3 KB** and 295 files and
+1,080.2 KB of precache on the builder's own Node build of the head merged with main, so the route
+is 0.1 KB back and the overrun over §15 stays; it is recorded, not hidden, and CI's
+`pnpm budgets` has the final figure. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

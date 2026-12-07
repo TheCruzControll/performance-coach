@@ -86,12 +86,15 @@ async function openPicker(page: Page) {
 	if (await first.isVisible()) await first.click();
 	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
-	await expect(search(page)).toBeVisible();
+	// Usable at once: the clock's sheet has closed (its modal dialog leaves the page inert while it
+	// does, and typed words would go nowhere), so the heading has the focus.
+	await expect(picker(page).getByRole('heading', { level: 1 })).toBeFocused();
 }
 
 /** Opens the form from the picker. */
 async function openForm(page: Page, text = '') {
 	await openPicker(page);
+	await expect(search(page)).toBeEnabled();
 	if (text) await search(page).fill(text);
 	await picker(page).getByTestId('picker-add-own').click();
 	await expect(form(page)).toBeVisible();
@@ -294,28 +297,28 @@ test.describe('from the picker', () => {
 		expect(await setsOn(row!.id)).toEqual([{ reps: null, seconds: 40, weight: 12.5 }]);
 	});
 
-	test('nothing called sled push: the row names it, the form starts with it, × and Escape return to the search, and it joins All exercises (v2/11e)', async ({
+	test('nothing called yoke walk: the row names it, the form starts with it, × and Escape return to the search, and it joins All exercises (v2/11e)', async ({
 		page
 	}) => {
 		await startAdHocStrength(page);
 		await openPicker(page);
-		await search(page).fill('sled push');
-		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called sled push.');
+		await search(page).fill('yoke walk');
+		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called yoke walk.');
 		const own = picker(page).getByTestId('picker-add-own');
-		await expect(own).toHaveText(/^Add sled push as my own\s*$/);
+		await expect(own).toHaveText(/^Add yoke walk as my own\s*$/);
 
 		for (const leave of ['×', 'Escape']) {
 			await own.click();
 			await expect(form(page)).toBeVisible();
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own exercise');
 			await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-			await expect(form(page).getByTestId('custom-name')).toHaveValue('sled push');
+			await expect(form(page).getByTestId('custom-name')).toHaveValue('yoke walk');
 			if (leave === '×') await closeScreen(page).click();
 			else await page.keyboard.press('Escape');
 			// Back to the picker it came from: its search kept, the row that opened the form focused.
 			await expect(form(page)).toBeHidden();
 			await expect(picker(page)).toBeVisible();
-			await expect(search(page)).toHaveValue('sled push');
+			await expect(search(page)).toHaveValue('yoke walk');
 			await expect(own, `the focus back on the row after ${leave}`).toBeFocused();
 		}
 
@@ -327,14 +330,14 @@ test.describe('from the picker', () => {
 		await form(page).getByTestId('custom-save').click();
 		await expect(form(page)).toBeHidden();
 		await expect(picker(page)).toBeHidden();
-		await expect(heading(page)).toHaveText('sled push');
+		await expect(heading(page)).toHaveText('yoke walk');
 
 		const list = await openAllExercises(page);
 		await expect(
-			list.getByTestId('exercise-row-name').filter({ hasText: 'sled push' })
+			list.getByTestId('exercise-row-name').filter({ hasText: 'yoke walk' })
 		).toHaveCount(1);
 		await synced(page);
-		const [row] = await ownExercise('sled push');
+		const [row] = await ownExercise('yoke walk');
 		expect(row).toMatchObject({ measure: 'distance', load_type: 'external', pattern: 'carry' });
 	});
 
@@ -556,7 +559,9 @@ test.describe('desktop', () => {
 		await choose(page, 'custom-pattern', 'Hinge');
 
 		const more = form(page).getByTestId('custom-more-toggle');
-		await more.focus();
+		// By keyboard, as the rows above: a script's focus() after mouse taps draws no ring.
+		await page.keyboard.press('Tab');
+		await expect(more).toBeFocused();
 		await expect(more).toHaveCSS('outline-style', 'solid');
 		await page.keyboard.press('Enter');
 		const gear = page.getByRole('dialog', { name: 'Muscles and gear' });

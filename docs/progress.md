@@ -149,9 +149,17 @@ and updates milestones.md.
   holds the h1). Page titles 'Add an exercise · Performance Coach' and 'Your own exercise ·
   Performance Coach'. e2e: `workout-add-exercise` and `workout-custom-exercise` walk the screens
   (rows and sheets for the form, `screen-close`, the desktop column by keyboard), `workout-flow`'s
-  picker test goes back to All exercises, `workout-start` reads D5's words. Not measured here
-  (estimate: the precache +0 to +1 file and about +1 KB, `/workout`'s JS about +0.3 KB): CI's
-  `pnpm budgets` says. The e2e and unit runs are CI's to prove.
+  picker test goes back to All exercises, `workout-start` reads D5's words. CI measured it
+  (run 47784458500): `/workout` 59.4 KB gzip, +0.8 KB over the merge base's 58.6 KB, against an
+  estimate of +0.3 KB, and the precache 1,081.9 KB (docs/performance.md). Fix round 1 (the
+  review): the picker waits for the clock's closing dialog before it draws (`StrengthView`'s
+  `dialogsClosed`), so typing at once is no longer lost to the inert page; the form's 40 px sits on
+  the form, not the h1; Try again puts the focus on the search once the list arrives; a bout takes
+  any whole second from 1 (`NumberStepper`'s new `snap`, `parseBout` reads a bare number as
+  seconds); Add my own from the picker hands over the list the picker holds, so it cannot fail
+  quietly; the Up next button's `aria-haspopup` and the sheet's dead description are gone. The
+  e2e's 'sled push' is 'yoke walk' (the catalogue holds Sled push). The e2e and unit runs are
+  CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

@@ -23,7 +23,7 @@
 <script lang="ts">
 	import { EQUIPMENT, EQUIPMENT_LABEL } from '#lib/domain/profile/catalog.ts';
 	import type { CustomExercise } from '#lib/domain/training/types.ts';
-	import { formatDuration, parseDuration } from '#lib/domain/units.ts';
+	import { formatDuration } from '#lib/domain/units.ts';
 	import {
 		LOAD_TYPE_LABEL,
 		LOAD_TYPES,
@@ -50,7 +50,9 @@
 		draftFor,
 		draftOf,
 		NAME_MAX,
+		parseBout,
 		PATTERN_MUSCLES,
+		SECONDS_MAX,
 		type DraftField,
 		type Replaced
 	} from './custom-exercise.ts';
@@ -184,12 +186,13 @@
 				question="How long is one bout or hold?"
 				bind:value={draft.seconds}
 				start={DEFAULT_BOUT_SECONDS}
-				min={5}
-				max={3600}
+				min={1}
+				max={SECONDS_MAX}
 				step={5}
+				snap={1}
 				bigStep={30}
 				format={formatDuration}
-				parse={parseDuration}
+				parse={parseBout}
 				canClear={false}
 				error={errors.defaultSeconds}
 				data-testid="custom-seconds"
@@ -263,9 +266,7 @@
 	<BottomSheet
 		bind:open
 		{title}
-		description={refused
-			? 'Rename it, or change what it is. Its sets stay with it.'
-			: 'It joins your exercises and this session, offline too.'}
+		description="Rename it, or change what it is. Its sets stay with it."
 		data-testid="custom-exercise"
 	>
 		<form
@@ -293,15 +294,16 @@
 		padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
 	}
 
+	/* Paper D4: the title 40 under the top line (on the form, so the heading's box starts there). */
 	section form {
 		display: flex;
 		flex: 1;
 		flex-direction: column;
+		padding-top: var(--space-10);
 	}
 
-	/* Paper D4: the title 40 under the top line, 28 above the name. */
+	/* Paper D4: 28 between the title and the name. */
 	h1 {
-		padding-top: var(--space-10);
 		margin-bottom: var(--space-7);
 		font: var(--type-statement);
 		letter-spacing: var(--tracking-statement);

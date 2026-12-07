@@ -20,6 +20,11 @@
 		min?: number;
 		max?: number;
 		step?: number;
+		/**
+		 * The grid a typed or stepped number lands on, when it is finer than `step`: ± moves by
+		 * `step` and a typed value keeps its own (a bout of 7 s on a 5 s step). `step` by default.
+		 */
+		snap?: number;
 		/** Larger jump for PageUp/PageDown. */
 		bigStep?: number;
 		unit?: string;
@@ -56,6 +61,7 @@
 		min = 0,
 		max = 9999,
 		step = 1,
+		snap,
 		bigStep,
 		unit,
 		decimals,
@@ -85,7 +91,7 @@
 	let edited = false;
 
 	/** The bounds and step as they are now: read after `parse`, which can change the step. */
-	const scale = (): StepperScale => ({ min, max, step, places });
+	const scale = (): StepperScale => ({ min, max, step: snap ?? step, places });
 
 	function store(v: number) {
 		if (v !== value) {

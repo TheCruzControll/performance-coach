@@ -34,7 +34,7 @@
 	import type { WorkoutView } from '#lib/domain/workout/index.ts';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import MenuRow from './MenuRow.svelte';
 
 	interface Props {
@@ -44,8 +44,8 @@
 		hidden?: boolean;
 		/** An exercise was added: the view goes back to the set. */
 		onpicked: () => void;
-		/** Add my own: the form, named after the search when nothing matched. */
-		onown: (name: string) => void;
+		/** Add my own: the form, named after the search when nothing matched, with the list held. */
+		onown: (name: string, library: Library) => void;
 	}
 
 	let { view, store, hidden = false, onpicked, onown }: Props = $props();
@@ -66,8 +66,12 @@
 
 	$effect.pre(() => untrack(() => void load()));
 
-	/** The cached list at once, then the server's when it answers. */
-	async function load() {
+	/**
+	 * The cached list at once, then the server's when it answers. A retry (`again`) unmounts the
+	 * Try again row that had the focus, so the focus returns to the search once the list arrives, or
+	 * to the new Try again if it did not.
+	 */
+	async function load(again = false) {
 		const mine = ++loads;
 		const cached = await store.getLibrary().catch(() => null);
 		if (mine !== loads) return;
@@ -76,6 +80,13 @@
 		if (mine !== loads) return;
 		if (library) shown = { status: 'ready', library };
 		else shown = { status: navigator.onLine ? 'failed' : 'missing' };
+		if (!again) return;
+		await tick();
+		if (mine !== loads) return;
+		const target = search?.isConnected
+			? search
+			: document.querySelector<HTMLElement>('[data-testid="picker-retry"]');
+		target?.focus();
 	}
 
 	const found = $derived(
@@ -145,6 +156,7 @@
 	</header>
 	<div class="list">
 		{#if shown.status === 'ready' && found}
+			{@const library = shown.library}
 			{#if found.results.length > 0}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<ul
@@ -170,7 +182,11 @@
 				<p class="sentence" role="status" data-testid="picker-none">Nothing called {asked}.</p>
 			{/if}
 			<div class="rows">
-				<MenuRow quiet next onclick={() => onown(none ? asked : '')} data-testid="picker-add-own"
+				<MenuRow
+					quiet
+					next
+					onclick={() => onown(none ? asked : '', library)}
+					data-testid="picker-add-own"
 					>{none && asked ? `Add ${asked} as my own` : 'Add my own'}</MenuRow
 				>
 			</div>
@@ -189,7 +205,7 @@
 						: 'Your exercise list couldn’t load. The server didn’t answer.'}
 				</p>
 				<div class="rows">
-					<MenuRow onclick={() => void load()} data-testid="picker-retry">Try again</MenuRow>
+					<MenuRow onclick={() => void load(true)} data-testid="picker-retry">Try again</MenuRow>
 				</div>
 			</div>
 		{/if}
