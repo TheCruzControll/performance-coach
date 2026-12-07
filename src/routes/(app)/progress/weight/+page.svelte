@@ -47,12 +47,16 @@
 		} finally {
 			reloading = false;
 		}
-		// The Try again that held the focus is gone with the failure: the focus goes to the first row.
+		// The Try again that held the focus is gone with the failure: the focus goes to the first row,
+		// or with none the way back (each selector in turn: a list of them would find the back link,
+		// first in the page). Only when it fell with the button: a focus the owner moved stays.
 		await tick();
-		if (!data.failed) {
-			document
-				.querySelector<HTMLElement>('[data-testid="weigh-in"], [data-testid="back-to-weight"]')
-				?.focus();
+		const at = document.activeElement;
+		if (!data.failed && (!at || at === document.body)) {
+			(
+				document.querySelector<HTMLElement>('[data-testid="weigh-in"]') ??
+				document.querySelector<HTMLElement>('[data-testid="back-to-weight"]')
+			)?.focus();
 		}
 	}
 

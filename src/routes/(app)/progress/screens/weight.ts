@@ -7,13 +7,14 @@
  * metric: a slot's point is the trend on a day the series already holds, and the goal's line is
  * the domain's own (goalLine) on the same days.
  *
- * What a later sub-row adds is not here: Set a goal and What next (v2/18f) are rows of
- * `weight.rows`, and the Goal button's name is `weight.goalName`. Earlier entries (v2/18e) is the
- * row after the two newest weigh-ins, once there are more.
+ * After the two newest weigh-ins: Earlier entries (v2/18e) once there are more, then Set a goal
+ * with no goal, or What next once the goal is reached (v2/18f), which open the goal sheet. The
+ * Goal button's name is `weight.goalName`, set with a goal and a weigh-in. The home draws the rows
+ * after the entries from `weight.more`, ListRow's props, so its page maps nothing.
  */
 import { MONTHLY_AFTER_WEEKS } from '#lib/domain/analytics/periods.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import { goalLine, isJudged } from '#lib/domain/analytics/weight-goal.ts';
+import { goalLine, isJudged, isReached } from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { BODY_WEIGHT_RANGE } from '#lib/domain/profile/catalog.ts';
@@ -29,18 +30,21 @@ import type {
 	ScreenChart,
 	ScreenState,
 	Twin,
+	WeightMoreRow,
 	WeightParts,
 	WeightRow
 } from '../screen.ts';
 import {
 	bodyWeightText,
 	EARLIER_ENTRIES,
+	goalName,
 	lastWeighInLead,
 	longDay,
 	METHOD_MILESTONES,
 	METHOD_TREND,
 	methodOnCourse,
 	MILESTONE_WORDS,
+	SET_A_GOAL,
 	signedWeightText,
 	weightEnds,
 	weightFigure,
@@ -48,6 +52,7 @@ import {
 	WEIGHT_NEW,
 	weightStatement,
 	weightSummary,
+	WHAT_NEXT,
 	type GoalFacts,
 	type LinePoint
 } from '../weight-words.ts';
@@ -269,6 +274,28 @@ export function weightScreen(view: WeightView): ProgressScreen {
 			name: EARLIER_ENTRIES,
 			href: weighInsHref(period)
 		});
+	// The goal's way on (v2/18f): with no goal, Set a goal; once the sentence says it is reached
+	// (cases 5 to 8: a judged goal, the weight neither stale nor in its first week), What next. Each
+	// opens the goal sheet at today's trend.
+	const reached =
+		history && !stale && facts !== null && isReached(facts.direction, facts.status.distanceLeft);
+	const way = last === null ? null : goal === null ? SET_A_GOAL : reached ? WHAT_NEXT : null;
+	if (way) rows.push({ kind: 'goal', ...way, hold: true });
+	// The same rows as the home's ListRows: their props.
+	const more = rows.flatMap((r): WeightMoreRow[] =>
+		r.kind === 'link'
+			? [{ title: r.name, href: r.href, 'data-testid': 'weight-earlier' }]
+			: r.kind === 'goal'
+				? [
+						{
+							title: r.name,
+							value: r.answer,
+							'aria-haspopup': 'dialog',
+							'data-testid': 'weight-goal-row'
+						}
+					]
+				: []
+	);
 	// The home draws the entries as FigureRows' button rows: named by day and weight, ready to open.
 	const entries = newest.map((e) => {
 		const name = longDay(e.day, today);
@@ -430,12 +457,13 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		recent: view.recent,
 		rows,
 		entries,
+		more,
 		trend: view.trend,
 		goal: goal
 			? { targetWeight: goal.targetWeight, targetOn: goal.targetOn, startWeight: goal.startWeight }
 			: null,
-		// The Goal button and its name arrive with the goal sheet (v2/18f).
-		goalName: null,
+		// Goal, with a goal set and a weigh-in (D4): W1, W3, W4, and a stale or an empty period's.
+		goalName: goal && last ? goalName(goal.targetWeight, goal.targetOn, unit, today) : null,
 		phase: view.phase,
 		log: last === null ? 'Log your first weight' : 'Log today’s weight'
 	};

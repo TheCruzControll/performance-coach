@@ -16,10 +16,13 @@
  *   D, stale:       80.0 kg on T−30 … T−10
  *   E, empty period: 80.0 kg on T−50 … T−40, visited over 4 weeks
  *   F, behind:      A, and a goal from T−21 at 79.0 to 78.0 by T+70 (the line today is 78.77)
+ *   G, reached:     A, and a goal from T−40 at 82.0 to 80.0 by T+20
  *   H, five months: 80.0 kg on every third day from T−150 to T−3
  * Logging a weight (v2/18d): Log opens one sheet, a stepper for a day, with Which day? and An
  * earlier day as its other steps. Changing a weigh-in, deleting it (asks once) and Weigh-ins, the
- * page of every weigh-in by month (v2/18e). The goal's sheet (18f) is not here yet.
+ * page of every weigh-in by month (v2/18e). The goal (v2/18f): Set a goal, Goal and What next open
+ * the same sheet at the goal, its day is a step of its own, a goal that moves the weight asks once
+ * about the phase it suggests, and Clear the goal ends it.
  *
  * Serial: the owner and the history are shared by every browser and worker.
  */
@@ -144,6 +147,30 @@ async function behindGoal(day: IsoDate) {
 		[addDays(day, -21), addDays(day, 70)]
 	);
 }
+
+/** G's goal: a loss from 82.0 kg 40 days ago to 80.0 kg in 20 days, which A's 80.0 has reached. */
+async function reachedGoal(day: IsoDate) {
+	await query(
+		`insert into weight_goals (owner_id, unit, start_on, start_weight, target_weight, target_on, source)
+		 select id, 'kg', $1::date, 82, 80, $2::date, 'log' from owners`,
+		[addDays(day, -40), addDays(day, 20)]
+	);
+}
+
+/** The active goals, and the profile's phase and target, from the database. */
+const activeGoals = () =>
+	query<{ target: number; day: string }>(
+		`select target_weight::float8 as target, target_on::text as day from weight_goals where status = 'active'`
+	);
+const profileGoal = async () =>
+	(
+		await query<{ phase: string | null; target: number | null }>(
+			'select nutrition_phase as phase, target_weight::float8 as target from athlete_profiles'
+		)
+	)[0]!;
+
+/** The weight sheet: one dialog, named for the step it is on, so it is found by its test id. */
+const weightSheet = (page: Page) => page.getByTestId('weight-sheet');
 
 /** The parts of the column the spec measures between (v2/18 3.8 and 7). */
 const SENTENCE: Part = { at: '[data-testid="progress-statement"]', by: 'words' };
@@ -675,6 +702,247 @@ test.describe('changing a weigh-in (A)', () => {
 	});
 });
 
+test.describe('the goal (A)', () => {
+	let T: IsoDate;
+	test.beforeAll(async ({ request }) => {
+		T = await ownersDay(request);
+		await weighIns(request, T, -20, -1);
+	});
+
+	test('Set a goal opens the goal sheet at today’s trend, and a loss asks once about a cut', async ({
+		page
+	}) => {
+		const by = addDays(T, 84);
+		await gotoHydrated(page, VIEW);
+		// No goal: no Goal in the top line, and the row under the entries sets one.
+		await expect(page.getByTestId('weight-goal-link')).toHaveCount(0);
+		const row = page.getByTestId('weight-goal-row');
+		await expect(row).toContainText('Set a goal');
+		await expect(row).toContainText('A weight and a date');
+		await expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+		await row.focus();
+		await row.click();
+		const sheet = weightSheet(page);
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toHaveAccessibleName('Your goal');
+		const stepper = sheet.getByRole('spinbutton', { name: 'Goal weight' });
+		await expect(stepper).toHaveValue('80.0');
+		const byRow = sheet.getByTestId('weight-goal-by');
+		await expect(byRow).toContainText('By');
+		await expect(byRow).toContainText(longDay(by));
+		const rate = sheet.getByTestId('weight-goal-rate');
+		await expect(rate).toHaveText('That holds you where you are.');
+		// No goal to clear yet.
+		await expect(sheet.getByTestId('weight-goal-clear')).toHaveCount(0);
+		await stepper.fill('78');
+		await stepper.press('Enter');
+		await expect(rate).toHaveText(`That is about ${kg(0.2)} a week from here.`);
+		// Enter commits the number and saves nothing.
+		await expect(sheet).toHaveAccessibleName('Your goal');
+		await auditBothThemes(page, 'Your goal');
+
+		await sheet.getByTestId('weight-goal-save').click();
+		// The goal is saved; the same sheet asks once about the phase it suggests.
+		await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+		await expect(sheet.getByTestId('weight-phase-words')).toHaveText(
+			`This goal means losing ${kg(2)}, and you haven’t said how you’re eating. If you switch, your next plan is built for a cut.`
+		);
+		const change = sheet.getByTestId('weight-phase-switch');
+		await expect(change).toHaveText(/^\s*Switch to a cut\s*$/);
+		await expect(change).toBeFocused();
+		await expect(sheet.getByTestId('weight-phase-keep')).toHaveText(/^\s*Not now\s*$/);
+		await auditBothThemes(page, 'Switch to a cut?');
+		await change.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, 'Goal saved. You’re on a cut now')).toBeVisible();
+
+		await expect(page.getByTestId('progress-statement')).toContainText(
+			`You are on course for 78 by ${month(by)}`
+		);
+		const goal = page.getByTestId('weight-goal-link');
+		await expect(goal).toHaveText(/^\s*Goal\s*$/);
+		await expect(goal).toHaveAccessibleName(`Goal, ${kg(78)} by ${dayMonth(by)}`);
+		await expect(page.getByTestId('weight-goal-row')).toHaveCount(0);
+		// Set a goal went with the goal: the focus is on Goal, which is where the top line ends.
+		await expect(goal).toBeFocused();
+		const [box, back, screen] = [
+			await boxOf(goal),
+			await boxOf(page.getByTestId('progress-back')),
+			await boxOf(page.getByTestId('progress-screen'))
+		];
+		expect(
+			Math.abs(box.x + box.width - (screen.x + screen.width)),
+			'Goal ends the line'
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.y + box.height / 2 - (back.y + back.height / 2)),
+			'Goal is on the top line'
+		).toBeLessThanOrEqual(1);
+		expect(box.height, 'Goal is a 44 px target').toBeGreaterThanOrEqual(44);
+		expect(box.width, 'Goal is 44 px wide too').toBeGreaterThanOrEqual(44);
+		expect(await activeGoals()).toEqual([{ target: 78, day: by }]);
+		expect(await profileGoal()).toEqual({ phase: 'cut', target: 78 });
+	});
+
+	test('Keep holding my weight leaves the phase as it was', async ({ page }) => {
+		await query('delete from weight_goals');
+		await query(`update athlete_profiles set nutrition_phase = 'maintenance'`);
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-goal-row').click();
+		const sheet = weightSheet(page);
+		const stepper = sheet.getByRole('spinbutton', { name: 'Goal weight' });
+		await stepper.fill('78');
+		await stepper.press('Enter');
+		await sheet.getByTestId('weight-goal-save').click();
+		await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+		await expect(sheet.getByTestId('weight-phase-words')).toHaveText(
+			`This goal means losing ${kg(2)}, and you’re eating to hold your weight. If you switch, your next plan is built for a cut.`
+		);
+		const keep = sheet.getByTestId('weight-phase-keep');
+		await expect(keep).toHaveText(/^\s*Keep holding my weight\s*$/);
+		await keep.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, /^\s*Goal saved\s*$/)).toBeVisible();
+		expect(await activeGoals()).toEqual([{ target: 78, day: addDays(T, 84) }]);
+		expect((await profileGoal()).phase).toBe('maintenance');
+
+		// Keep, then Switch, which the sliding sheet carries under the finger: the sheet is closing,
+		// so the second tap posts nothing and the phase stays as the owner chose.
+		const phaseWrites: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && request.url().includes('/setPhase'))
+				phaseWrites.push(request.url());
+		});
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-goal-link').click();
+		await sheet.getByTestId('weight-goal-save').click();
+		await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+		await sheet.evaluate((dialog) => {
+			for (const id of ['weight-phase-keep', 'weight-phase-switch'])
+				dialog.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+		});
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, /^\s*Goal saved\s*$/)).toBeVisible();
+		expect(phaseWrites).toEqual([]);
+		expect((await profileGoal()).phase).toBe('maintenance');
+		expect(await activeGoals()).toEqual([{ target: 78, day: addDays(T, 84) }]);
+	});
+
+	test('closing the phase question keeps the goal and leaves the phase as it was', async ({
+		page
+	}) => {
+		const sheet = weightSheet(page);
+		for (const close of ['Escape', 'the ×'] as const) {
+			await gotoHydrated(page, VIEW);
+			await page.getByTestId('weight-goal-link').click();
+			await sheet.getByTestId('weight-goal-save').click();
+			await expect(sheet).toHaveAccessibleName('Switch to a cut?');
+			if (close === 'Escape') await page.keyboard.press('Escape');
+			else await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+			await expect(sheet, close).toBeHidden();
+			// Spec 5.6: as Keep does, the goal is saved and said, and the phase is not written.
+			await expect(toastWith(page, /^\s*Goal saved\s*$/), close).toBeVisible();
+			expect((await profileGoal()).phase, close).toBe('maintenance');
+			expect(await activeGoals(), close).toEqual([{ target: 78, day: addDays(T, 84) }]);
+		}
+	});
+
+	test('By opens a date, and the day picked is the goal’s day', async ({ page }) => {
+		await gotoHydrated(page, VIEW);
+		// The goal set above: Goal opens the sheet at its own weight and day.
+		await page.getByTestId('weight-goal-link').click();
+		const sheet = weightSheet(page);
+		await expect(sheet).toHaveAccessibleName('Your goal');
+		await expect(sheet.getByRole('spinbutton', { name: 'Goal weight' })).toHaveValue('78.0');
+		const byRow = sheet.getByTestId('weight-goal-by');
+		await expect(byRow).toContainText(longDay(addDays(T, 84)));
+		await expect(byRow).toHaveAttribute('aria-haspopup', 'dialog');
+		await byRow.click();
+		await expect(sheet).toHaveAccessibleName('By when?');
+		const field = sheet.getByLabel('Goal day', { exact: true });
+		await expect(field).toBeFocused();
+		await expect(field).toHaveAttribute('min', addDays(T, 1));
+		await expect(field).toHaveValue(addDays(T, 84));
+		const use = sheet.getByTestId('weight-date-use');
+		// Today is refused where it was typed.
+		await field.fill(T);
+		await use.click();
+		await expect(sheet.getByText('Pick a day after today')).toBeVisible();
+		await expect(sheet).toHaveAccessibleName('By when?');
+		await field.fill(addDays(T, 70));
+		await expect(sheet.getByText('Pick a day after today')).toHaveCount(0);
+		await expect(use).toHaveText(`Use ${longDay(addDays(T, 70))}`);
+		await auditBothThemes(page, 'By when?');
+		await use.click();
+		await expect(sheet).toHaveAccessibleName('Your goal');
+		await expect(byRow).toContainText(longDay(addDays(T, 70)));
+		await expect(byRow).toBeFocused();
+		await expect(sheet.getByTestId('weight-goal-rate')).toHaveText(
+			`That is about ${kg(0.2)} a week from here.`
+		);
+		// Closed without Save goal: the goal is as it was.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		expect(await activeGoals()).toEqual([{ target: 78, day: addDays(T, 84) }]);
+	});
+
+	test('a goal reached says so, and What next opens the goal sheet to hold there', async ({
+		page
+	}) => {
+		await query('delete from weight_goals');
+		await reachedGoal(T);
+		await gotoHydrated(page, VIEW);
+		await expect(page.getByTestId('progress-statement')).toContainText(
+			'You reached 80, two weeks early'
+		);
+		await expect(page.getByTestId('weight-goal-link')).toBeVisible();
+		const row = page.getByTestId('weight-goal-row');
+		await expect(row).toContainText('What next');
+		await expect(row).toContainText('Hold here or a new goal');
+		await row.click();
+		const sheet = weightSheet(page);
+		await expect(sheet).toHaveAccessibleName('Your goal');
+		// At today's trend, not the goal's 80.0 by its day: twelve weeks on.
+		await expect(sheet.getByRole('spinbutton', { name: 'Goal weight' })).toHaveValue('80.0');
+		await expect(sheet.getByTestId('weight-goal-by')).toContainText(longDay(addDays(T, 84)));
+		await expect(sheet.getByTestId('weight-goal-rate')).toHaveText('That holds you where you are.');
+		await expect(sheet.getByTestId('weight-goal-clear')).toBeVisible();
+		await sheet.getByTestId('weight-goal-save').click();
+		// A goal that holds the weight suggests no phase: no question.
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, /^\s*Goal saved\s*$/)).toBeVisible();
+		await expect(page.getByTestId('progress-statement')).toContainText(
+			'You are holding at 80, as planned'
+		);
+		expect(await activeGoals()).toEqual([{ target: 80, day: addDays(T, 84) }]);
+	});
+
+	test('Clear the goal ends it, and the sentence is the weight’s own again', async ({ page }) => {
+		const first = month(sundayOf(addDays(T, -20)));
+		await query('delete from weight_goals');
+		await behindGoal(T);
+		await gotoHydrated(page, VIEW);
+		await expect(page.getByTestId('weight-goal-row')).toHaveCount(0);
+		await page.getByTestId('weight-goal-link').click();
+		const sheet = weightSheet(page);
+		const clear = sheet.getByTestId('weight-goal-clear');
+		await expect(clear).toHaveText(/^\s*Clear the goal\s*$/);
+		await clear.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, 'Goal cleared')).toBeVisible();
+		await expect(page.getByTestId('progress-statement')).toContainText(
+			`Your weight has held at ${kg(80)} since ${first}`
+		);
+		await expect(page.getByTestId('weight-goal-link')).toHaveCount(0);
+		const row = page.getByTestId('weight-goal-row');
+		await expect(row).toContainText('Set a goal');
+		// Goal went with the goal: the focus is on the row that sets one.
+		await expect(row).toBeFocused();
+		expect(await activeGoals()).toEqual([]);
+		expect((await profileGoal()).target).toBeNull();
+	});
+});
+
 test.describe('Weigh-ins (H)', () => {
 	let T: IsoDate;
 	let days: IsoDate[];
@@ -794,6 +1062,8 @@ test.describe('Weigh-ins (H)', () => {
 		await page.getByTestId('weigh-ins-retry').click();
 		await expect(page.getByTestId('weigh-ins-failed')).toHaveCount(0);
 		await expect(page.getByTestId('weigh-in').first()).toBeVisible();
+		// Try again went with the failure: the focus is on the first row, not the way back.
+		await expect(page.getByTestId('weigh-in').first()).toBeFocused();
 	});
 
 	test.describe('the sheet’s code', () => {
@@ -985,6 +1255,58 @@ test.describe('in a desktop window', () => {
 		await page.setViewportSize(DESKTOP.viewport);
 		await auditBothThemes(page, 'Body weight, desktop');
 		await captureScreen(page, testInfo, 'progress-weight-desktop');
+	});
+
+	test('at a desk Goal is at the column’s top right and opens the goal dialog', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		await chartDrawn(page);
+		const column = page.getByTestId('progress-view');
+		const goal = page.getByTestId('weight-goal-link');
+		await expect(goal).toBeVisible();
+		await expect(goal).toHaveAccessibleName(`Goal, ${kg(78)} by ${dayMonth(addDays(T, 70))}`);
+		// The end of the column's name line: its right edge is the column's, its centre the name's.
+		const [box, name, col] = [
+			await boxOf(goal),
+			await boxOf(column.locator(':scope > .label')),
+			await boxOf(column)
+		];
+		expect(
+			Math.abs(box.x + box.width - (col.x + col.width)),
+			'Goal ends the column'
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.y + box.height / 2 - (name.y + name.height / 2)),
+			'Goal is on the name line'
+		).toBeLessThanOrEqual(1);
+		await expectGaps(column, [['name to sentence', SUBJECT, SENTENCE, 40]]);
+		// The focus meets it after the list beside the column, and before the column's chart.
+		expect(
+			await page.evaluate(() => {
+				const at = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
+				const g = at('weight-goal-link');
+				return (
+					!!(at('progress-list').compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+					!!(g.compareDocumentPosition(at('progress-view')) & Node.DOCUMENT_POSITION_FOLLOWING)
+				);
+			}),
+			'Goal comes after the list and before the column'
+		).toBe(true);
+
+		await goal.click();
+		const dialog = weightSheet(page);
+		await expect(dialog).toHaveAccessibleName('Your goal');
+		const sheet = dialog.locator(':scope > .sheet');
+		await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
+		expect(
+			Math.abs((await boxOf(sheet)).width - 480),
+			'the dialog is 480 wide'
+		).toBeLessThanOrEqual(1);
+		await auditBothThemes(page, 'Your goal, at a desk');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(goal).toBeFocused();
 	});
 
 	test.describe('How’s code', () => {

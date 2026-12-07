@@ -23,13 +23,21 @@ every figure is worked out. The home's Body weight row is the way in.
   the days that have one) and `An earlier day` (a date); a day that has a weigh-in is replaced, and
   the hint and the button say so. Saved, it toasts what it did and the screen shows it.
 
-The goal comes with v2/18f; add its sub-features here when it lands.
+- `goal` is the same sheet at the goal: `Goal` (with a goal set and a weigh-in, at the end of the
+  phone's top line and of the desk column's name line, named `Goal, 78.0 kg by 28 March`) opens it
+  at the goal; `Set a goal` (no goal) and `What next` (the sentence says the goal is reached), rows
+  under the entries, open it at today's trend and twelve weeks on. `Your goal` is a stepper, `By` ›
+  (a date after today, `By when?`), the rate line, `Save goal` and `Clear the goal`.
+- `phase` asks once after a saved goal that moves the weight, when the server suggests a phase:
+  `Switch to a cut?` (or a bulk), `Switch to a cut` sets the phase alone, and the quiet way out
+  (`Keep holding my weight`, `Not now` …) keeps it. The goal is saved either way.
 
 ## How to get to it (user POV)
 
 - Progress, then the Body weight row (when a weigh-in is in the period).
 - On Body weight, Log at the foot of the screen opens the sheet; at a desk it is a 480 px dialog.
-  A weigh-in under the chart opens it to change; Earlier entries leads to Weigh-ins.
+  A weigh-in under the chart opens it to change; Earlier entries leads to Weigh-ins; Goal, Set a
+  goal and What next open it at the goal.
 - At a desk, Progress shows the list of views beside the screen: Body weight is one of them.
 - A coach answer about weight links to `/progress?view=weight`.
 
@@ -41,15 +49,16 @@ The spec seeds weigh-ins through the app's own form action (`/progress?/logWeigh
 by SQL, then reads the screen: the sentence, the ends of the chart, the rows and the figures under
 How, and logs weigh-ins through the sheet (the stepper, the day, an earlier day, offline), changes
 and deletes one (and one deleted behind the sheet's back), and reads Weigh-ins by month (Show
-older, the failed read with the `pc-test-fail=progress-weigh-ins` cookie, the desk's column).
-Fixtures A to F and H (five months, every third day) are named in the spec's header (G lands with
-v2/18f).
+older, the failed read with the `pc-test-fail=progress-weigh-ins` cookie, the desk's column), and
+sets, holds and clears goals through the sheet (the phase question, By, What next, the desk's
+Goal). Fixtures A to H are named in the spec's header.
 
 End state: the spec logs weigh-ins and inserts one goal, so `body_weight_entries` holds the
 weigh-ins it logged (the log tests' A ends with 22 rows, one on `T − 30`; the change tests' A with
 18 after a change, a delete and a row deleted by SQL; H with 49 after a change and a delete) and
-`weight_goals` the goal (the desk's last case deletes both). The next spec starts from
-`resetTrainingProfile`, which deletes both.
+`weight_goals` the goals (the goal tests end with every goal ended, `cleared` or `replaced`, the
+profile's target null and its phase `maintenance`; the desk's last case deletes both). The next
+spec starts from `resetTrainingProfile`, which deletes both and the profile.
 
 ## Gotchas
 
@@ -66,3 +75,5 @@ weigh-ins it logged (the log tests' A ends with 22 rows, one on `T − 30`; the 
   month before, so the tests count the months from the days, not from today's date.
 - The home draws its entries with `FigureRows` and Weigh-ins with `WeightRows`: both carry
   `weigh-in` and `data-day`.
+- The sheet is one dialog named for its step (`Your goal`, `By when?`, `Switch to a cut?`): find it
+  by `weight-sheet`, then read its name. Goal is one button (`weight-goal-link`) at every width.

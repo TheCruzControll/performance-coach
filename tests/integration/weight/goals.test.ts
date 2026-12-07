@@ -6,6 +6,9 @@
  * goal writes that race each other.
  */
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../../../src/lib/domain/calendar';
+import { directionOf } from '../../../src/lib/domain/analytics/weight-goal';
+import { cleanFloat } from '../../../src/lib/domain/units';
 import { createProfileRepository, createWeightRepository } from '../../../src/lib/server/db';
 import {
 	getAthleteProfile,
@@ -17,11 +20,13 @@ import {
 	clearWeightGoal,
 	editMilestones,
 	getWeightToday,
+	getWeightView,
 	logWeight,
 	setNutritionPhase,
 	setWeightGoal,
 	syncWeightTarget
 } from '../../../src/lib/server/services/weight';
+import { weightScreen } from '../../../src/routes/(app)/progress/screens/weight';
 import { holdTransaction, lockWaiters, withCommitted, withRollback } from '../helpers';
 import { clock, fieldErrors, makeOwner, makeSecondOwner } from '../profile/fixtures';
 
@@ -97,9 +102,9 @@ describe('setting the weight goal', () => {
 				{ targetWeight: 76, targetOn: '2027-03-31' },
 				{ db, now: time.now }
 			);
-			// The new goal starts at today's trend, not at the first goal's start.
+			// The new goal starts at today's trend to one decimal, not at the first goal's start.
 			const today = await getWeightToday(owner, '2026-11-20', { db });
-			expect(second.goal.startWeight).toBe(today.trend);
+			expect(second.goal.startWeight).toBe(cleanFloat(today.trend!, 1));
 
 			const repo = createWeightRepository(db);
 			expect((await repo.getActiveGoal(owner))?.id).toBe(second.goal.id);
@@ -111,6 +116,37 @@ describe('setting the weight goal', () => {
 			expect(history[1]!.endedAt).toEqual(time.now());
 			// The old goal keeps its milestones as history.
 			expect(await repo.listMilestones(owner, first.goal.id)).toHaveLength(2);
+		});
+	});
+
+	it('starts at the trend to one decimal, so holding there is a maintain goal, held and not reached', async () => {
+		await withRollback(async (db) => {
+			const day = '2026-11-22';
+			const time = clock(`${day}T08:00:00Z`);
+			const owner = await makeOwner(db);
+			// Two weeks of 80.0 and 79.9 in turn: a trend that is not a whole tenth.
+			for (let back = 14; back >= 0; back--) {
+				await logWeight(owner, kg(back % 2 === 0 ? 80 : 79.9, addDays(day, -back)), {
+					db,
+					now: time.now
+				});
+			}
+			const { trend } = await getWeightToday(owner, day, { db });
+			expect(trend).not.toBe(cleanFloat(trend!, 1));
+			// The goal sheet's stepper starts there, and What next saves it as it is.
+			const held = cleanFloat(trend!, 1);
+			expect(held).toBe(80);
+
+			const { goal, phasePrompt } = await setWeightGoal(
+				owner,
+				{ targetWeight: held, targetOn: addDays(day, 84) },
+				{ db, now: time.now }
+			);
+			expect(goal).toMatchObject({ startWeight: 80, targetWeight: 80 });
+			expect(directionOf(goal)).toBe('maintain');
+			expect(phasePrompt).toBeNull();
+			const view = await getWeightView(owner, '4w', day, { db });
+			expect(weightScreen(view).statement).toBe('You are holding at 80, as planned');
 		});
 	});
 

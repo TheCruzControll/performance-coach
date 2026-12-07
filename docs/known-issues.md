@@ -28,6 +28,35 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the offline outbox; where the set was changed elsewhere meanwhile, the last save wins. Two rows
   of `docs/decisions.md` hold these. Closed by: the owner's answer, or new rows in
   `FixSheet.svelte` over a service for each.
+- **Body weight's open questions rest on defaults the owner has not confirmed (`v2/18`, spec 11.1
+  Q1 to Q14).** Built through `v2/18a` to `v2/18f`, each closing on the owner's answer:
+  - Q1: the phase question says `If you switch, your next plan is built for a cut.`, not Paper's
+    promise of a changed plan to accept: setting the phase sends nothing and a goal changes
+    nothing else. A re-plan on a phase change would be its own row.
+  - Q2: `Switch to a cut?` / `Switch to a bulk?`, not Paper's "slow cut" (the app's phases name no
+    speed).
+  - Q3: milestones are worked out, not typed in; each is a row under How. `?/editMilestones` stays,
+    unused, for a screen if the owner wants one.
+  - Q4: the pace word is under 0.25 % of the trend a week `slowly`, under 0.75 % `steadily`, else
+    `quickly`, on the 28-day rate.
+  - Q5: no period control on a phone's weight screen; the view reads the URL's period, which the
+    home (or a desk's list line) changes.
+  - Q6: no weight card on Today; Today's `?/logWeight` stays, unused.
+  - Q7: What next opens the goal sheet at today's trend and twelve weeks on.
+  - Q8: `Clear the goal`, a text link under Save goal when a goal is set (Paper draws no way to end
+    one).
+  - Q9: deleting a weigh-in asks once in the same sheet.
+  - Q10: the goal's line is `--chart-muted`, not Paper's `#55555C` (2.68:1, under 3:1).
+  - Q11: Weigh-ins at a desk is one readable column with its back link (no Paper frame).
+  - Q12: Weigh-ins shows three months, then three more per Show older (Paper shows two).
+  - Q13: How it's worked out stays on the weight screen (Paper draws none).
+  - Q14: a body weight is one decimal everywhere it shows, the home's row included.
+- **Where the `v2/18` queue row and the design disagree (spec 11.4, C1 to C4).** Each closes on the
+  owner's answer: C1, the row was sized M and became six pull requests (`v2/18a` to `v2/18f`); C2,
+  "recent entries … as sheets" became a page, Weigh-ins (`/progress/weight`), as Paper draws it; C3,
+  the weight screens of PR 582 and PR 583 are the trend and goal maths, and the screens are new;
+  C4, the weight decisions met Paper three times: editable milestones (Q3), a log card on Today
+  (Q6), and a goal that changes nothing else against Paper's promised plan (Q1).
 - **A set fixed in History does not reach this device's copy of a workout it finished.** Finished's
   completed state and the device's record of the workout (IndexedDB) keep the numbers as logged
   until the record is purged; History and every other screen read the corrected set from the
@@ -1458,15 +1487,42 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   sheet's focus return); a second failed fetch of the sheet reloads with `?tool=weight`, which
   Weigh-ins ignores (the owner taps the weigh-in again) and which opens the log, not a weigh-in,
   on Body weight. `db:explain`'s `/progress/weight, 3 months` and the budgets job are CI's
-  (CI run 47814457341: `/(app)/progress` 61.8 KB of 62, `/progress/weight` 52.9 KB, the precache
-  290 files and 1,085.7 KB). Open, from the review: `/(app)/progress` has about 0.15 KB of room, so
-  `v2/18f` must keep its page-side code (the Goal button, the aside, the goal row's handler and its
-  sheet's wiring) in `FigureRows` or `ListRow` form and its logic in the lazy chunk. When an entry
+  (CI run 47820000516, the fix round's head: `/(app)/progress` 61.8 KB of 62, `/progress/weight`
+  53.1 KB, the precache 290 files and 1,085.7 KB; run 47814457341 read 52.9 KB before the rows'
+  Spinner and pointer wiring). `v2/18f` kept its page-side code to one Goal button and `ListRow`
+  props (docs/performance.md). When an entry
   is tapped on the home and the sheet's code is still on its way, the spinner shows on Log, not on
   the entry (`busy={logSheet.busy}`): a fix would add bytes to the home's chunk. The home's entry
   buttons (`FigureRows`) have no press tint (spec 3.5 asks for the `ListRow` tint on press; spec
   13.4's fallback allows `FigureRows`, which only changes the name's colour on a fine pointer's
   hover); Weigh-ins' rows have it.
+- **What CI's e2e run must still prove on the goal (`v2/18f`).** Written and not run here (no
+  Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts` ("the goal (A)" and the desk's
+  Goal): Set a goal opens the sheet at today's trend, Enter commits a typed goal and the rate line
+  follows, a loss asks once about a cut (Switch sets the phase, the focus lands on Goal, which ends
+  the phone's top line), Keep holding my weight leaves the phase, By takes a date after today and
+  gives the focus back to By, What next holds a reached goal with no phase question, Clear the goal
+  ends it (the focus on Set a goal), and at a desk Goal ends the column's name line and opens a
+  480 px dialog, with axe in both themes on each step; and on Weigh-ins, the focus on the first row
+  after Try again. Fix round 1 adds: Keep, then Switch in the same moment, posts no phase; closing
+  the phase question with Escape or the × keeps the goal, says `Goal saved` and writes no phase;
+  Goal is 44 px wide. Holding at the trend to one decimal is a maintain goal, proven on Postgres
+  (`tests/integration/weight/goals.test.ts`). Not proven by any test: a goal's answer that comes
+  back after the sheet closed (Escape, the scrim, × or Back while Save goal, Switch or Clear the
+  goal is saved) says its words, as the sheet closes or at once after (the smaller of the two fixes
+  the review offered: the close is not refused while saving, which would need a new `BottomSheet`
+  prop); the midnight restart's focus on the control that opened the step it left, and its wait
+  for a refused weight or day; `Clear the goal` keeping the focus when it fails; Switch described
+  by the question's words. A second failed fetch of the sheet reloads Progress with `?tool=weight`,
+  which opens the log, not the goal the owner asked for (Goal, Set a goal or What next): carrying
+  the mode would add bytes to the home's chunk, which has 91 B left; the owner taps Goal again. WebKit is unproven as for `v2/18d` (a tap focuses no button: the sheet's own
+  `land()` puts the focus on Goal, Set a goal or Log). Not proven by any test: the phase question
+  surviving the owner's day turning while it is open (the midnight restart waits for it, and for a
+  failed save's line), which needs a clock moved under an open sheet. Goal is one button that CSS
+  places at the phone's top line and the desk column's name line (spec 3.2 and 7 draw one in each,
+  `weight-goal-link` and `weight-goal-aside`): the home's budget had room for one. Earlier entries
+  now fetches the sheet's code as it is pressed too (the rows after the entries share one
+  `ListRow` call), which Weigh-ins then uses.
 - **v2/11e is over the budget plan on `/workout` and on the precache.** CI on its fixed head (run 47790093376) against main at `231807da` (run 47783481199): `/workout` 58.5 to 59.3 KB (+0.8 KB,
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB
