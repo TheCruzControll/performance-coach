@@ -360,9 +360,18 @@ test.describe('week-complete', () => {
 		// when tapped.
 		await openLastWeek(page, seeded, 1);
 		await gotoHydrated(page, '/progress');
-		// On a Sunday the list also wrote the block's review, which Progress offers once, as the whole
-		// screen (v2/17h): Later leaves the home, whose row this test is about.
-		if (isSunday(seeded)) await page.getByTestId('review-ready-later').click();
+		// When the list also wrote the block's review (the last week of a block, a Sunday), Progress
+		// offers it once, as the whole screen (v2/17h): Later leaves the home, whose row this test is
+		// about. Read from the screen, not from the weekday, and waited out (the home is back, its row
+		// drawn) before the device goes offline, so the post does not race the network going away.
+		const ready = page.getByTestId('review-ready');
+		const row = page.getByTestId('reviews-row');
+		await expect(ready.or(row)).toBeVisible();
+		if (await ready.isVisible()) {
+			await page.getByTestId('review-ready-later').click();
+			await expect(ready).toHaveCount(0);
+		}
+		await expect(row).toBeVisible();
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});

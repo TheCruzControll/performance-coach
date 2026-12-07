@@ -10,12 +10,13 @@
 
   - 'Read the review' preloads nothing: opening the review writes the cookie, and a preload runs
     the load that does (reviews/[[key]]/+page.server.ts).
-  - Later pending: aria-busy, enabled so it keeps the focus; a second tap posts nothing.
+  - Later pending: aria-busy, enabled so it keeps the focus; a second tap posts nothing. If the
+    navigation that follows does not land (it was cancelled), Later is free again.
   - Later failed (or the request never answered): the screen stays, with one red line under it.
-    Offline: Later is disabled, with no line.
+    Offline: Later is disabled, with no line (a line from before is hidden).
 -->
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ReviewReady } from '#lib/ui/analytics/review-prompt.ts';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -31,13 +32,31 @@
 
 	let status = $state<'pending' | 'failed'>();
 
-	const submit: SubmitFunction = ({ cancel }) => {
-		if (status === 'pending') return cancel();
+	/**
+	 * Later posted in place, by hand: SvelteKit's `use:enhance` would bring `$app/forms` into the
+	 * home's initial JS (the budget, check-budgets.ts). The action answers a redirect to the home as
+	 * it was; following it reruns the loads, which no longer hold `ready`. Whatever the navigation
+	 * does (it can be cancelled), the button is free again once it has settled.
+	 */
+	const later = async (event: SubmitEvent) => {
+		event.preventDefault();
+		if (status === 'pending') return;
 		status = 'pending';
-		return async ({ result, update }) => {
-			if (result.type === 'redirect') await update();
-			else status = 'failed';
-		};
+		try {
+			const response = await fetch(action, {
+				method: 'POST',
+				body: new FormData(event.currentTarget as HTMLFormElement),
+				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
+			});
+			const result = (await response.json()) as { type?: string; location?: string };
+			if (result.type === 'redirect' && result.location?.startsWith('/')) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the action's own redirect, built on the server (page.server.ts)
+				await goto(result.location, { invalidateAll: true });
+				status = undefined;
+			} else status = 'failed';
+		} catch {
+			status = 'failed';
+		}
 	};
 </script>
 
@@ -52,7 +71,7 @@
 			data-sveltekit-preload-data="off"
 			data-testid="review-ready-read">Read the review</Button
 		>
-		<form method="POST" {action} use:enhance={submit}>
+		<form method="POST" {action} onsubmit={later}>
 			<input type="hidden" name="lineage" value={ready.lineage} />
 			<Button
 				variant="link"
@@ -61,7 +80,7 @@
 				disabled={offline}
 				data-testid="review-ready-later">Later</Button
 			>
-			{#if status === 'failed'}
+			{#if status === 'failed' && !offline}
 				<p class="failure" role="alert" data-testid="review-ready-failure">
 					Couldn’t save that. Try again.
 				</p>

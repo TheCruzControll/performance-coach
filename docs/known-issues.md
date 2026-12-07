@@ -1291,6 +1291,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Page, Home or End key pressed while editing ends editing, but the input keeps focus, so digits
   typed after it are never stored (focus Weight, press ArrowUp, type 90, Tab: 90 is lost). On
   `main` before PR 758 too. Closes when a key step leaves the field editing.
+- **A hover preload of a link into Progress can write a due review and hide Today's line (v2/17h).**
+  Progress's home load writes the reviews that are due (`ensureDueReviews`), and SvelteKit runs a
+  page's load when it preloads a link on hover or touch. A link to `/progress` (the tab bar's, or a
+  Today card's) hovered while a week or block review is due writes that review before the owner
+  opens Progress, so Today's 'This week, Review ready' line is gone on the next visit to Today
+  (it shows only while the review is unwritten). Nothing is lost: the review exists, and Progress's
+  Reviews row opens it. Found in the review of PR 887. Closes when the write moves out of a load
+  that a preload can run (a form action, or `data-sveltekit-preload-data="tap"` on those links).
 
 ## Season journey defects
 

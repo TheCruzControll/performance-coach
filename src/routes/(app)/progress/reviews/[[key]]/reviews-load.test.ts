@@ -950,6 +950,26 @@ describe('cycle reviews', () => {
 		expect(seen).toHaveBeenCalledExactlyOnceWith(LINEAGE);
 	});
 
+	it('opening an older block’s review leaves the mark on the newest (v2/17h)', async () => {
+		const OLDER = '7a1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
+		const seen = vi.fn();
+		const items = [item(ID, '2026-11-02', '2026-11-29'), item(OLDER, '2026-10-05', '2026-11-01')];
+		const d = (key: string) => ({
+			...{ db, seen, today: vi.fn(async () => TODAY), ensure: vi.fn(async () => ({ failed: [] })) },
+			...{ list: vi.fn(async () => ({ items, next: null })), current: vi.fn(async () => null) },
+			...{ reviewable: vi.fn(async () => null), block: vi.fn(async () => null) },
+			...{ record: vi.fn(async () => null), key },
+			cycleView: vi.fn(async () => ({
+				...legacy,
+				review: { ...legacy.review, blockLineageId: LINEAGE }
+			}))
+		});
+		await loadReviews('owner', { key: `c-${OLDER}`, origin }, new Date(), d(`c-${OLDER}`) as never);
+		expect(seen).not.toHaveBeenCalled();
+		await loadReviews('owner', { key: `c-${ID}`, origin }, new Date(), d(`c-${ID}`) as never);
+		expect(seen).toHaveBeenCalledExactlyOnceWith(LINEAGE);
+	});
+
 	it('an unknown cycle review is a 404, never a recorded failure', async () => {
 		const d = {
 			db,

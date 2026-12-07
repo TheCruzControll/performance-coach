@@ -808,7 +808,10 @@ flowchart TD
   completed or skipped (`EARLY_REVIEW`); a block once its last planned week has ended, or earlier
   on the same rule. Before that, creating it is a not-reviewable error with the day it will be.
   Today leads with a prompt when one is due (`progress/review-prompt.server.ts`); Progress shows the
-  Reviews row's answer instead (v2/14c).
+  Reviews row's answer instead (v2/14c). A finished block's
+  review is also Progress's whole screen once (P1, v2/17h: `ReviewReady.svelte`): the home's load
+  writes the due reviews and carries `ready`, and the `pc-review-seen` cookie, set by opening the
+  newest block's review or by Later, hides it on a device.
 - **Create** runs in one transaction under the owner's review lock (an advisory lock), and is
   idempotent: the live review is returned as it is. It loads the facts (the week and its
   `TRAILING_WEEKS`, or the block and the weeks before it for the ACWR), the targets and the goals,

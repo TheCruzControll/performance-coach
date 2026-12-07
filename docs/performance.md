@@ -1683,19 +1683,29 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
-## A finished block's review is the whole screen once (v2/17h) — estimated, CI measures
+## A finished block's review is the whole screen once (v2/17h) — measured locally, CI confirms
 
 - **Budget (spec 17.4).** `/(app)/progress` at most +0.6 KB initial JS and +0.3 KB route CSS over
-  60.3 / 10.8 KB. `ReviewReady` is a statement, a lead and two controls, in the leaf's own chunk
-  with `Button` and `use:enhance` already in it or its shared chunks; the page's change is one
-  derived value and a branch. The builder could not build here: a svelte compile with a crude strip
-  puts the component at about 1.1 KB gzip of JS (identifiers unminified, so the real figure is
-  lower, the builder's guess 0.5 to 0.7 KB) and 0.5 KB of CSS before the bundler minifies it (about
-  0.3 KB). If CI's `pnpm budgets` reads over, the first thing to move is the `later` form's failure
-  state behind `import()`.
-- **Precache.** `ReviewReady` adds no file (it is inside `/progress`'s chunk); `ReviewPrompt`
-  (`ReviewPrompt.svelte`, under `lib/ui/analytics`) had no caller, so it was already out of every route's
-  graph and its deletion changes no precached file. `precacheKb` and `precacheFiles` are untouched.
+  60.3 / 10.8 KB. First build (`use:enhance`): **62.1 KB**, over the 62 KB limit (CI run
+  47781155538), because `use:enhance` pulled `$app/forms` into the home's initial JS: the home did
+  not load it before. Fix round 1: `ReviewReady` posts Later with a hand-written `onsubmit` (a
+  `fetch` of the form's action, then `goto` on the redirect it answers), so the form still posts
+  without JavaScript and `$app/forms` stays out. Measured on that build with `pnpm build`, then `pnpm budgets`
+  (`main`'s precache is CI's first-build figure less the 5.1 KB and one file it added):
+
+| Measure                         |       Before (`main`) |           First build |           Fix round 1 | Budget              |
+| ------------------------------- | --------------------: | --------------------: | --------------------: | ------------------- |
+| Initial JS of `/(app)/progress` |               60.3 KB |               62.1 KB |           **61.1 KB** | 62 KB               |
+| Route CSS of the same           |               10.8 KB |               10.9 KB |               10.9 KB | 14.5 KB             |
+| Precache                        | 295 files, 1,079.4 KB | 296 files, 1,084.5 KB | 295 files, 1,080.2 KB | 300 files, 1,100 KB |
+
+The route is **+0.8 KB** over `main`, against the spec's +0.6 KB: 0.2 KB over the target, 0.9 KB
+under the limit. The route CSS is +0.1 KB.
+
+- **Precache.** `ReviewReady` adds no file (it is inside `/progress`'s chunk): 295 files, +0.8 KB
+  decoded. `ReviewPrompt` (`ReviewPrompt.svelte`, under `lib/ui/analytics`) had no caller, so it was
+  already out of every route's graph and its deletion changes no precached file. `precacheKb` and
+  `precacheFiles` are untouched.
 - **`pnpm db:explain`.** The home writes first (`ensureDueReviews`: the program, the block and the
   week) and then reads the same three for the prompt, so `/progress` at `all` gains two reads over
   the prompt's own (spec 17.4); the explain case times a home whose reviews are written. The first

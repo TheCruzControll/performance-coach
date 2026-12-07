@@ -486,6 +486,18 @@ test.describe('block-end, on Progress', () => {
 		await expect(ready(page)).toBeVisible();
 	});
 
+	test('the full screen is never drawn beside a view: a view is its own page while the review waits', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress?view=strength');
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-page', 'view');
+		await expect(ready(page)).toHaveCount(0);
+		await expect(page.getByTestId('progress-screen')).not.toHaveAttribute('data-ready', '');
+		// The home it came from still offers it.
+		await gotoHydrated(page, '/progress');
+		await expect(ready(page)).toBeVisible();
+	});
+
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
@@ -541,6 +553,54 @@ test.describe('block-end, on Progress', () => {
 			await readyLater(page).click();
 			await expect(ready(page)).toHaveCount(0);
 			await expect(page.getByTestId('progress-lead')).toBeVisible();
+		});
+
+		test('a Later in flight is busy and enabled, and a second press posts nothing', async ({
+			page
+		}) => {
+			await gotoHydrated(page, '/progress');
+			await expect(ready(page)).toBeVisible();
+			let posts = 0;
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route(isLater, async (route) => {
+				posts += 1;
+				await held;
+				await route.continue();
+			});
+			await readyLater(page).click();
+			await expect(readyLater(page)).toHaveAttribute('aria-busy', 'true');
+			await expect(readyLater(page)).toBeEnabled();
+			// A second press, and a second submit of the form itself, post nothing.
+			await readyLater(page).dispatchEvent('click');
+			await readyLater(page).evaluate((button) =>
+				(button.closest('form') as HTMLFormElement).requestSubmit()
+			);
+			release();
+			await expect(ready(page)).toHaveCount(0);
+			await expect(page.getByTestId('progress-lead')).toBeVisible();
+			expect(posts).toBe(1);
+		});
+
+		test('a failed Later says nothing once the device is offline, and says it again online', async ({
+			page,
+			context,
+			browserName
+		}) => {
+			test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
+			await gotoHydrated(page, '/progress');
+			await expect(ready(page)).toBeVisible();
+			await page.route(isLater, (route) => route.abort());
+			await readyLater(page).click();
+			const failure = page.getByTestId('review-ready-failure');
+			await expect(failure).toBeVisible();
+			// Offline is a disabled Later and no line (spec 10.1), even after a failed press.
+			await context.setOffline(true);
+			await expect(readyLater(page)).toBeDisabled();
+			await expect(failure).toHaveCount(0);
+			await context.setOffline(false);
+			await expect(readyLater(page)).toBeEnabled();
+			await expect(failure).toBeVisible();
 		});
 	});
 

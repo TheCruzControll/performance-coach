@@ -348,8 +348,9 @@ export interface ReviewsDeps extends Pick<TrainingDeps, 'db'> {
 	/** Writes the due reviews before the list is read: ensureDueReviews. */
 	ensure?: typeof ensureDueReviews;
 	/**
-	 * Called with a block's lineage id whenever a block's review is shown: the page sets
-	 * `pc-review-seen`, so Progress's home stops offering it as the whole screen (v2/17h).
+	 * Called with a block's lineage id when the newest block's review is shown (an older block's is
+	 * not what the home offers): the page sets `pc-review-seen`, so Progress's home stops offering
+	 * it as the whole screen (v2/17h).
 	 */
 	seen?: (lineage: string) => void;
 }
@@ -892,7 +893,10 @@ export async function loadReviews(
 		let selected: WeeklyReviewData | CycleReviewData | null = null;
 		if (parsed?.kind === 'cycle') {
 			const shown = await cycleView(ownerId, parsed.id, today, { db });
-			seen?.(shown.review.blockLineageId);
+			// Only the newest block's review is what the home's full screen would show: opening an
+			// older one must not move the mark off it (the cookie holds one lineage).
+			const newest = page.items.find((i) => i.kind === 'cycle');
+			if (!newest || newest.id === parsed.id) seen?.(shown.review.blockLineageId);
 			// A late start's bridge is numbered in the program's weeks, from its start.
 			const next = nextCycleView(shown, { today, programStartsOn: program?.startsOn ?? null });
 			selected = cycleReviewData(shown, page.items, { next, today });

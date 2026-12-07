@@ -1,7 +1,8 @@
 /**
  * The cookie behind "a finished block's review is the whole screen once" (v2/17h, ReviewReady): it
  * holds the lineage id of the block whose review the owner has dealt with on this device, either
- * by opening it (the reviews load sets it whenever it shows a block's review) or with Later (the
+ * by opening it (the reviews load sets it when it shows the newest block's review: an older one
+ * is not what the home offers, and the cookie holds one lineage) or with Later (the
  * home's `later` action). The home's load drops `ready` when it holds that block's lineage.
  * Per device, not stored: a blocked cookie shows the screen on each visit until the review is opened.
  * It is written through `setDeviceCookie` (auth/http.ts), the one place a cookie is written.
