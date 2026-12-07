@@ -47,6 +47,7 @@ export const ROUTE_ACCESS = {
 
 	// Scheduled jobs (Vercel Cron): the bearer secret only, never a session (cron.ts)
 	'/api/cron/backup': 'cron',
+	'/api/cron/coros': 'cron',
 
 	// Adding a passkey: a signed-in owner, or a recovery session replacing a lost passkey
 	'/api/auth/passkeys/options': 'any-session',

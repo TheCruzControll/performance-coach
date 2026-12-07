@@ -7,7 +7,10 @@
 			"**": false
 		}
 	},
-	"crons": [{ "path": "/api/cron/backup", "schedule": "41 10 * * *" }],
+	"crons": [
+		{ "path": "/api/cron/backup", "schedule": "41 10 * * *" },
+		{ "path": "/api/cron/coros", "schedule": "17 16 * * *" }
+	],
 	"headers": [
 		{
 			"source": "/offline",

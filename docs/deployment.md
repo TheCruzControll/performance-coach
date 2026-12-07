@@ -309,7 +309,7 @@ from one as private ("Evidence stays private" under "Restore drill" below).
 
 ### 1. The daily app-level backup (`/api/cron/backup`)
 
-`vercel.json` declares one cron, `41 10 * * *` (UTC). On the Hobby plan Vercel runs crons on the
+`vercel.json` declares this cron, `41 10 * * *` (UTC), and the COROS sync's, `17 16 * * *` (UTC; `/api/cron/coros`, plan/coros-fitness-sync.md). On the Hobby plan Vercel runs crons on the
 production deployment only, at most once a day, **anywhere within the scheduled hour** (so between
 10:00 and 10:59 UTC) and never retries a failed run. Vercel calls the route with `GET` and
 `Authorization: Bearer <CRON_SECRET>`; nothing else opens it (`src/lib/server/auth/cron.ts`). The

@@ -4,7 +4,8 @@ import {
 	CorosConnectError,
 	disconnectCoros,
 	getCorosStatus,
-	startCorosConnect
+	startCorosConnect,
+	syncCoros
 } from '#lib/server/services/coros/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -44,6 +45,13 @@ export const actions: Actions = {
 			return fail(503, { action: 'connect', reason: error.reason });
 		}
 		redirect(303, target);
+	},
+	sync: async ({ locals }) => {
+		const result = await syncCoros(ownerId(locals), 'button');
+		if (result.outcome === 'already_running') {
+			return fail(409, { action: 'sync', reason: 'already_running' as const });
+		}
+		return { action: 'sync', ok: true };
 	},
 	disconnect: async ({ locals }) => {
 		await disconnectCoros(ownerId(locals));

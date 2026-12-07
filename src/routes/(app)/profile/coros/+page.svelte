@@ -15,13 +15,14 @@
 	let { data, form }: PageProps = $props();
 	let busy = $state(false);
 
-	const RESULT_WORDS: Record<NonNullable<typeof data.result>, string> = {
+	const RESULT_WORDS: Record<NonNullable<typeof data.result> | 'already_running', string> = {
 		connected: 'COROS is connected.',
 		expired: 'That sign-in took too long. Connect again.',
 		state_mismatch: 'That sign-in link wasn’t this one. Connect again.',
 		denied: 'COROS didn’t allow access. Connect again to retry.',
 		coros_failed: 'COROS didn’t answer. Try again in a minute.',
-		off: 'COROS is switched off on this server.'
+		off: 'COROS is switched off on this server.',
+		already_running: 'A sync is already running. It finishes in a minute.'
 	};
 
 	const SYNC_WORDS = {
@@ -98,6 +99,19 @@
 				{#if status.lastSyncStatus === 'reauth_needed'}
 					<form method="POST" action="?/connect" use:enhance={submit}>
 						<Button type="submit" variant="primary" loading={busy}>Reconnect COROS</Button>
+					</form>
+				{/if}
+				{#if status.lastSyncStatus !== 'reauth_needed'}
+					<form method="POST" action="?/sync" use:enhance={submit}>
+						<Button
+							type="submit"
+							variant="primary"
+							loading={busy}
+							disabled={status.syncing}
+							data-testid="coros-sync"
+						>
+							Sync now
+						</Button>
 					</form>
 				{/if}
 				<form method="POST" action="?/disconnect" use:enhance={submit}>

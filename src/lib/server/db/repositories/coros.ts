@@ -101,6 +101,12 @@ export function createCorosRepository(db: Executor) {
 			return row!;
 		},
 
+		/** Owners with COROS connected, for the cron. */
+		async connectedOwners(): Promise<string[]> {
+			const rows = await db.select({ ownerId: corosConnections.ownerId }).from(corosConnections);
+			return rows.map((r) => r.ownerId);
+		},
+
 		async disconnect(ownerId: string): Promise<boolean> {
 			const gone = await db
 				.delete(corosConnections)

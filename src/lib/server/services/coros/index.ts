@@ -12,3 +12,10 @@ export {
 	type CorosDeps,
 	type CorosStatus
 } from './connection';
+export {
+	REFRESH_WITHIN_MS,
+	syncConnectedOwners,
+	syncCoros,
+	type SyncResult,
+	type SyncTrigger
+} from './sync';
