@@ -1638,7 +1638,7 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
-## Room on Progress's home — estimated 2026-12-06, CI measures
+## Room on Progress's home — measured in CI on this PR (run 47765406491)
 
 `/(app)/progress` stood at **61.7 KB** of initial JS against its 62 KB limit (main's run
 47714092949), and `v2/17h` (up to +0.6 KB) and `v2/18d` add to its precached leaf. This change takes
@@ -1648,22 +1648,32 @@ two things out of the leaf's static graph, with nothing the owner sees changed:
   so the leaf carried the boxed frame (context line, availability, its own failure words) and
   `ChartTable`, which the frame imports for its twin. `PlainChart` is that plain mode alone, in
   the leaf's own chunk. `ChartFrame` keeps the mode for /design's specimens, with their twins, and
-  `src/lib/ui/charts/plain-chart.test.ts` holds the two to the same server markup.
+  `src/lib/ui/charts/plain-chart.test.ts` holds the two alike: the server markup, and in the source
+  what only the browser draws (the loaded body's wrapper, the failed state's words and button, the
+  rules they share).
 - **Body weight's How is code-split (`InlineHow`, `inline-how.ts`).** Its method, lines and table
   twin (`ChartTable`) are drawn on one view, inside a closed disclosure. The page's load imports
   it before the server renders a view, so the page sent holds How in full, without JavaScript
-  too; the browser keeps that markup as sent (`HowInPlace`, as Today's `ServedInPlace`) and
-  imports `InlineHow` as the view is drawn, then draws it in place. A failed import is tried again
-  when How is opened.
+  too; the browser keeps that markup as sent (`HowInPlace`, as Today's `ServedInPlace`) for as long
+  as it is the screen's How, so an open table twin and the focus inside How stay, and `InlineHow`
+  is not fetched. Where there is no markup to keep (a client navigation) it is empty and
+  `aria-busy` while `InlineHow` is fetched as the view is drawn, then draws in place. A failed
+  fetch is quiet the first time; opening How tries again, and a second failure while online
+  reloads the page, as every lazy piece here does, which brings back the server's How.
 
-**Estimate, not a measurement: about −1.8 KB, to about 59.9 KB.** Method: every route node of
-`src/routes` bundled with rolldown 1.2.16 (the bundler Vite 8 runs), Svelte 5.57 compiling each
-component for the client, minified, CSS dropped, and packages, Svelte and SvelteKit left out as the
-framework chunk every route shares; each route's figure is the gzip-9 sum of the chunks its layouts
-and page reach statically, as `scripts/check-budgets.ts` counts. That app-only figure ranks the
-routes as main's CI does (`[view]/[detail]` and `/progress` first, Coach third) and sits about
-41.3 KB under each. Limits: no Vite plugins, no `codeSplitting` groups but those externals, no
-`modulePreload` deps, and chunk names whose hashes move other routes by up to 17 B of noise.
+**Measured by CI's budgets (run 47765406491, the first round's head): `/(app)/progress` initial
+JS 60.0 KB (main 61.7, −1.7 KB), so 2.0 KB of its 62 KB limit; route CSS 10.8 KB (main 11.1); the
+precache 290 files and 1,044.4 KB (main 291 and 1,048.7), against 300 and 1,100.** `v2/17h` and
+`v2/18d` plan their room from these. The review's fixes (the failure count, `HowInPlace` holding
+the served markup, Try again keeping its focus in both frames) add **about 0.3 KB** to the route
+by the same bundle estimate, so it should read about 60.3 KB; the pull request's last budgets run
+gives the figure. Every route's initial JS is the gzip-9 sum of the chunks its layouts and page
+reach statically, as `scripts/check-budgets.ts` counts.
+
+Where the bytes moved is the builder's estimate (a rolldown 1.2.16 bundle of every route node,
+Svelte 5.57 compiling each component for the client, minified, CSS dropped, packages and the
+framework left out; CI reports route totals only). It ranks the routes as CI does and sits about
+41.3 KB under each; its chunk names' hashes move other routes by up to 17 B of noise:
 
 | Part of `/(app)/progress`'s app code (gzip, estimate)           | Before |  After |
 | --------------------------------------------------------------- | -----: | -----: |
@@ -1672,8 +1682,11 @@ routes as main's CI does (`[view]/[detail]` and `/progress` first, Coach third) 
 | `ChartTable`'s chunk                                            |    998 |      – |
 | Every route chunk the leaf reaches                              | 20,350 | 18,480 |
 
-The node grows by `PlainChart`, `inline-how.ts` and `HowInPlace`, less How's markup. No other
-route moves by more than the noise. **Why no shared chunk is re-cut.** v2/15g's lazy split moved
+The node grows by `PlainChart`, `inline-how.ts` and `HowInPlace`, less How's markup. The fix round
+costs, by the same estimate: the failure count in `inline-how.ts` and the held-markup logic in
+`ProgressScreen` and `HowInPlace` about 0.2 KB, and `PlainChart`'s Try again (busy, then the focus
+on the plot) about 0.07 KB. `ChartFrame` is not in the leaf. No other route moves by more than the
+noise. **Why no shared chunk is re-cut.** v2/15g's lazy split moved
 code both its route and Progress loaded into new chunks, so each loaded more files. Here, the leaf
 stops importing `ChartFrame` and `ChartTable` outright, so the chunks it still loads only lose
 code: `ChartFrame` and `ChartTable` now serve `ExerciseTrends` (lazy), the detail and review pages
@@ -1682,10 +1695,9 @@ framework chunk (vite.config.ts BOOT): its figures are `FigureRows`, which the s
 hands it as a snippet, so the chunk `FigureRows` shares with `PeriodLine` and the detail route
 keeps its importers. `scripts/progress-leaf-imports.test.ts` holds both.
 
-Route CSS is about the same (the frame's boxed rules leave, `InlineHow`'s are one small inlined
-file). The precache should lose a file and about 5 KB decoded (the two chunks, less `bodies.ts`'s);
-`InlineHow`'s chunk is loaded on demand, which the tabs' precache leaves out. CI's `pnpm budgets`
-on the pull request gives the figures.
+The precache lost a file and 4.3 KB (the two chunks, less `bodies.ts`'s); `InlineHow`'s chunk is
+loaded on demand, which the tabs' precache leaves out. `precacheKb` and `precacheFiles` are
+unchanged.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 

@@ -20,7 +20,7 @@
  *
  * Serial: the owner and the history are shared by every browser and worker.
  */
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { addDays, mondayOf, weekdayOf, type IsoDate } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { ANALYTICS_TZ, auditBothThemes, resetAnalytics, seedAnalytics } from './analytics-support';
@@ -108,6 +108,25 @@ const LAST_ROW: Part = { at: '[data-testid="weight-rows"] li:last-child', by: 'b
 const HOW: Part = { at: '[data-testid="how-worked-out"] > summary', by: 'box' };
 const SUBJECT: Part = { at: ':scope > .label', by: 'words' };
 
+/** Every built script, and a string only InlineHow's chunk holds (its method list's hashed class). */
+const IMMUTABLE_JS = '**/_app/immutable/**/*.js';
+const HOW_CHUNK_MARK = '<dl class="method svelte-';
+
+/** Fails (as a lost connection does) the chunk that holds Body weight's How; counts the asks. */
+async function failHowChunk(page: Page, gate?: Promise<void>) {
+	const asked = { count: 0 };
+	await page.route(IMMUTABLE_JS, async (route: Route) => {
+		const response = await route.fetch().catch(() => null);
+		if (!response) return route.abort('internetdisconnected');
+		const body = await response.text();
+		if (!body.includes(HOW_CHUNK_MARK)) return route.fulfill({ response, body });
+		asked.count++;
+		await gate;
+		return route.abort('internetdisconnected');
+	});
+	return asked;
+}
+
 /** The chart's body has loaded (it is code-split): its line is drawn. */
 const chartDrawn = (page: Page) => expect(page.getByTestId('line-chart')).toBeVisible();
 
@@ -134,6 +153,51 @@ test.describe('a steady weight (A)', () => {
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
 		await expect(page).toHaveTitle('Body weight · Progress · Performance Coach');
 		await expect(page.getByTestId('progress-back')).toHaveText('Progress');
+	});
+
+	test.describe('How’s code', () => {
+		// page.route does not see requests from a page the service worker controls on WebKit.
+		test.use({ serviceWorkers: 'block' });
+
+		test('on a page from the server, How stays as sent: an open table twin stays open, and its code is not fetched', async ({
+			page
+		}) => {
+			const asked = await failHowChunk(page);
+			await gotoHydrated(page, VIEW);
+			await chartDrawn(page);
+			await openHow(page);
+			const twin = page.getByTestId('chart-weight').getByTestId('chart-table');
+			await twin.locator(':scope > summary').click();
+			await expect(twin.getByRole('table')).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			await expect(twin.getByRole('table')).toBeVisible();
+			await expect(page.getByTestId('figure-weight-trend')).toBeVisible();
+			expect(asked.count, 'asks for How’s code').toBe(0);
+		});
+
+		test('after a client navigation, How is busy until its code arrives; with the code gone, opening How reloads the page, which draws How in full', async ({
+			page
+		}) => {
+			let release!: () => void;
+			const asked = await failHowChunk(page, new Promise<void>((resolve) => (release = resolve)));
+			await gotoHydrated(page, '/progress');
+			await page.getByRole('link', { name: /^Body weight, 80\.0\skg$/ }).click();
+			await expect(page).toHaveURL(VIEW);
+			const how = page.getByTestId('how-worked-out');
+			const body = how.locator(':scope > .how-body');
+			await expect(body).toHaveAttribute('aria-busy', 'true');
+			await expect(body).toBeEmpty();
+			await expect.poll(() => asked.count).toBeGreaterThan(0);
+			// The code is gone (a deploy took it): the first miss is quiet, opening How is the second.
+			const reloaded = page.waitForEvent('load');
+			release();
+			await how.locator(':scope > summary').click();
+			await reloaded;
+			await expect(page.getByTestId('how-worked-out')).toBeVisible();
+			await openHow(page);
+			await expect(page.getByTestId('figure-weight-trend')).toHaveAttribute('data-value', '80');
+			await expect(page.getByTestId('chart-weight').locator('tbody tr')).toHaveCount(13);
+		});
 	});
 
 	test('a steady weight: one sentence, one line, the two newest weigh-ins', async ({ page }) => {

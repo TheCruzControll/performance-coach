@@ -190,8 +190,10 @@ and updates milestones.md.
 
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads
-  `ChartFrame` or `ChartTable`: about −1.8 KB of its 61.7 KB, an estimate CI's budgets job
-  replaces (docs/performance.md, "Room on Progress's home").
+  `ChartFrame` or `ChartTable`: CI measured 60.0 KB of its 62 KB, from 61.7 (−1.7 KB), with the
+  precache at 290 files and 1,044.4 KB, from 291 and 1,048.7; the review's fixes (How recovers
+  from a missing chunk, Try again keeps its focus) add about 0.3 KB (docs/performance.md, "Room on
+  Progress's home").
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being

@@ -30,9 +30,9 @@
   screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
   say (a method item, a line, a figure or a table twin): nothing yet explains nothing. What the
   disclosure holds (InlineHow, with the chart's table twin) is code-split from this precached leaf:
-  the server renders it, the browser keeps that markup as sent (HowInPlace) and InlineHow takes its
-  place once its code arrives, fetched as the view is drawn (and again on opening How, after a
-  failed fetch).
+  the server renders it, the browser keeps that markup as sent (HowInPlace) for as long as it is the
+  screen's How. Where it has none (a client navigation) InlineHow is fetched as the view is drawn, and
+  again on opening How after a failed fetch, which reloads the page the second time (inline-how.ts).
 -->
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
@@ -43,7 +43,7 @@
 	import { detailHref, detailId } from './detail.ts';
 	import FigureRows from './FigureRows.svelte';
 	import HowInPlace from './HowInPlace.svelte';
-	import { importHow, settledHow, type InlineHowProps } from './inline-how.ts';
+	import { fetchHow, settledHow, type HowBodyProps } from './inline-how.ts';
 	import type { ScreenSummary } from './screen.ts';
 
 	interface Props {
@@ -76,19 +76,32 @@
 	/**
 	 * InlineHow (inline-how.ts): on the server, imported by the page's load before it renders; in
 	 * the browser, once its code has arrived. Until then HowInPlace, which keeps the server's render
-	 * as sent.
+	 * as sent, and keeps it for as long as the How it holds is the screen's: the browser fetches
+	 * InlineHow only when it has no markup from the server (a client navigation) or the screen's How
+	 * changes (a weigh-in), so an open table twin and the focus inside How are never swapped out.
 	 */
 	let live = $state.raw(settledHow());
-	const HowBody = $derived(live ?? (HowInPlace as Component<InlineHowProps>));
+	let failed = $state(false);
+	/** The How whose server markup HowInPlace holds, or null when it holds none. */
+	let served = $state.raw<ScreenSummary['how'] | null>(null);
+	const holding = $derived(served !== null && served === inlineHow);
+	const HowBody = $derived(
+		(holding ? HowInPlace : (live ?? HowInPlace)) as Component<HowBodyProps>
+	);
 
-	/** Fetch InlineHow, unless it has arrived; a failed fetch is tried again on opening How. */
-	function fetchHow() {
-		if (!live) importHow().then((component) => (live = component));
+	/** Fetch InlineHow, unless it has arrived or there is nothing to replace; Try again on opening How. */
+	function getHow() {
+		if (live || holding) return;
+		failed = false;
+		fetchHow().then((component) => {
+			live = component;
+			failed = !component;
+		});
 	}
 
 	// Fetched as soon as the view that draws it is shown, so it is there before How is opened.
 	$effect(() => {
-		if (inlineHow) fetchHow();
+		if (inlineHow) getHow();
 	});
 </script>
 
@@ -150,10 +163,14 @@
 		</div>
 	{:else if inlineHow}
 		{#key screen.view}
-			<details class="how" data-testid="how-worked-out" ontoggle={fetchHow}>
+			<details class="how" data-testid="how-worked-out" ontoggle={getHow}>
 				<summary class="how-row">How it’s worked out</summary>
 				<!-- FigureRows is the screen's: drawn here, it stays out of InlineHow's chunk. -->
-				<HowBody how={inlineHow}>
+				<HowBody
+					how={inlineHow}
+					waiting={!failed}
+					onserved={(held) => (served = held ? inlineHow : null)}
+				>
 					{#snippet figures()}
 						{#if inlineHow.figures.length > 0}
 							<FigureRows rows={inlineHow.figures} data-testid="how-figures" />

@@ -51,14 +51,28 @@
 	let Body = $state.raw<Component<P>>();
 	let failed = $state(false);
 	let failures = 0;
+	/** Try again is on its way: its button stays, busy, so the focus stays on it. */
+	let retrying = $state(false);
+	let plot: HTMLElement;
 
 	async function load() {
-		failed = false;
 		try {
 			Body = (await body()).default;
 		} catch {
 			if (failures++ && navigator.onLine) return location.reload();
 			failed = true;
+		}
+	}
+
+	/** Try again: the button pressed goes once the body draws, so the focus moves to the plot first. */
+	async function retry() {
+		if (retrying) return;
+		retrying = true;
+		await load();
+		retrying = false;
+		if (Body) {
+			plot.tabIndex = -1;
+			plot.focus();
 		}
 	}
 
@@ -70,7 +84,13 @@
 		<h3 class="title">{title}</h3>
 		<p class="summary">{summary}</p>
 	</figcaption>
-	<div class="plot" style:block-size={height} aria-busy={!Body && !failed} data-testid="chart-plot">
+	<div
+		bind:this={plot}
+		class="plot"
+		style:block-size={height}
+		aria-busy={!Body && !failed}
+		data-testid="chart-plot"
+	>
 		{#if Body}
 			<div class="body"><Body {...props} /></div>
 		{:else if failed}
@@ -78,7 +98,7 @@
 				<Notice tone="danger"
 					>Couldn’t load this chart. The numbers are under How it’s worked out.</Notice
 				>
-				<Button variant="link" onclick={load}>Try again</Button>
+				<Button variant="link" busy={retrying} onclick={retry}>Try again</Button>
 			</div>
 		{:else}
 			<div class="grid" aria-hidden="true"></div>

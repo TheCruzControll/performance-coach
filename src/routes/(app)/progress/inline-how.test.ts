@@ -6,8 +6,7 @@
  * the same element, which Svelte hydrates as the server sent it, children included, until
  * InlineHow's code arrives. The import graph is scripts/progress-leaf-imports.test.ts's.
  */
-import { render } from 'svelte/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProgressData } from './load.ts';
 import type * as Load from './load.ts';
 import type { FigureRow, ProgressScreen as FullScreen, ScreenSummary } from './screen.ts';
@@ -17,10 +16,21 @@ vi.mock('#lib/server/env.ts', () => ({ testRoutesEnabled: () => false }));
 const loadProgress = vi.hoisted(() => vi.fn());
 vi.mock('./load.ts', async (original) => ({ ...(await original<typeof Load>()), loadProgress }));
 
-const { load } = await import('./+page.server.ts');
-const { settledHow } = await import('./inline-how.ts');
-const { default: ProgressScreen } = await import('./ProgressScreen.svelte');
-const { default: HowInPlace } = await import('./HowInPlace.svelte');
+/**
+ * The modules, fresh: inline-how.ts remembers its import (and its failures) for the document's
+ * life, so each test starts from a clean module graph and sets up its own state.
+ */
+async function fresh() {
+	vi.resetModules();
+	return {
+		// Svelte's server runtime too: a component reads the one it was loaded with.
+		...(await import('svelte/server')),
+		...(await import('./inline-how.ts')),
+		...(await import('./+page.server.ts')),
+		ProgressScreen: (await import('./ProgressScreen.svelte')).default,
+		HowInPlace: (await import('./HowInPlace.svelte')).default
+	};
+}
 
 const trend: FigureRow = {
 	key: 'trend',
@@ -69,7 +79,9 @@ const WEIGHT = {
 } as unknown as ScreenSummary;
 
 /** Body weight's screen as the server renders it, and its How disclosure's markup. */
-function how() {
+async function how() {
+	const { ProgressScreen, importHow, render } = await fresh();
+	await importHow();
 	const body = render(ProgressScreen, { props: { screen: WEIGHT, period: '12w' } }).body;
 	const details = /<details\b[^>]*data-testid="how-worked-out"[^>]*>[\s\S]*<\/details>/.exec(body);
 	expect(details, 'How’s disclosure').not.toBeNull();
@@ -81,6 +93,7 @@ const order = (html: string, ids: string[]) => ids.map((id) => html.indexOf(`dat
 
 describe('Body weight’s How, code-split from the leaf', () => {
 	it('is imported by the page’s load before the server renders a view', async () => {
+		const { load, settledHow } = await fresh();
 		expect(settledHow()).toBeUndefined();
 		loadProgress.mockResolvedValue({
 			failed: false,
@@ -100,8 +113,8 @@ describe('Body weight’s How, code-split from the leaf', () => {
 		expect(settledHow()).toBeDefined();
 	});
 
-	it('is server-rendered in full inside its disclosure: the method, the lines, the figures, the twin', () => {
-		const html = how();
+	it('is server-rendered in full inside its disclosure: the method, the lines, the figures, the twin', async () => {
+		const html = await how();
 		const at = order(html, ['method', 'how-line', 'how-figures', 'chart-weight']);
 		expect(at.every((i) => i > 0)).toBe(true);
 		expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -112,11 +125,62 @@ describe('Body weight’s How, code-split from the leaf', () => {
 		expect(html).toContain('See the numbers');
 	});
 
-	it('is held in the browser by an element of the same kind, which keeps the server’s children', () => {
+	it('is held in the browser by an element of the same kind, which keeps the server’s children', async () => {
+		const { HowInPlace, render } = await fresh();
 		const held = render(HowInPlace).body.replace(/<!--[\s\S]*?-->/g, '');
-		const served = /<div class="how-body[^"]*">/.exec(how());
+		const served = /<div class="how-body[^"]*">/.exec(await how());
 		expect(served, 'InlineHow’s root').not.toBeNull();
 		// The same tag and class; Svelte hydrates its children as sent (no dynamic content).
 		expect(held).toMatch(/^<div class="how-body[^"]*"><\/div>$/);
+	});
+});
+
+describe('a How that will not load', () => {
+	const reload = vi.fn();
+	/** inline-how.ts with an InlineHow that is gone (a deploy removed its chunk), or arrives. */
+	async function howWhere(arrives: () => boolean) {
+		vi.resetModules();
+		vi.doMock('./InlineHow.svelte', () => {
+			if (!arrives()) throw new Error('Failed to fetch dynamically imported module');
+			return { default: () => undefined };
+		});
+		return import('./inline-how.ts');
+	}
+
+	beforeEach(() => {
+		reload.mockClear();
+		vi.stubGlobal('location', { reload });
+		vi.stubGlobal('navigator', { onLine: true });
+	});
+	afterEach(() => {
+		vi.doUnmock('./InlineHow.svelte');
+		vi.unstubAllGlobals();
+	});
+
+	it('fails quietly the first time and reloads the page the second, online', async () => {
+		const { fetchHow, settledHow } = await howWhere(() => false);
+		expect(await fetchHow()).toBeUndefined();
+		expect(reload).not.toHaveBeenCalled();
+		expect(await fetchHow()).toBeUndefined();
+		expect(reload).toHaveBeenCalledTimes(1);
+		expect(settledHow()).toBeUndefined();
+	});
+
+	it('does not reload while offline, however often it fails', async () => {
+		vi.stubGlobal('navigator', { onLine: false });
+		const { fetchHow } = await howWhere(() => false);
+		for (let i = 0; i < 3; i++) expect(await fetchHow()).toBeUndefined();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('recovers in place when the second try arrives, and counts nothing after', async () => {
+		let arrives = false;
+		const { fetchHow, settledHow } = await howWhere(() => arrives);
+		expect(await fetchHow()).toBeUndefined();
+		arrives = true;
+		expect(await fetchHow()).toBeDefined();
+		expect(settledHow()).toBeDefined();
+		expect(await fetchHow()).toBeDefined();
+		expect(reload).not.toHaveBeenCalled();
 	});
 });

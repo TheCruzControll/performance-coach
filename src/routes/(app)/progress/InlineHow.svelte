@@ -5,8 +5,9 @@
   screen) and the chart's table twins, inside the screen's disclosure (ProgressScreen).
 
   Code-split from Progress's precached leaf, which draws it on one view alone and closed: the
-  server renders it in place, the browser keeps that markup as sent (HowInPlace) and this takes its
-  place once its code arrives (docs/performance.md, "Room on Progress's home").
+  server renders it in place, the browser keeps that markup as sent (HowInPlace) while it is the
+  screen's How, and this is drawn where there is none (docs/performance.md, "Room on Progress's
+  home").
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
