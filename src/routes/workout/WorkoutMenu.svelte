@@ -10,10 +10,9 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
-  Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
-  the menu) sits at the end of the title's line too, so finishing never means hunting through the
-  menu; the menu keeps Finish workout.
-  In the strength workout's focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
+  Every workout page is in focus mode since v2/13f, so only the `close` trigger is drawn; the More
+  button above and its Finish, Settings and Discard buttons are no page's now.
+  In focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
   ="close"`, 'Leave the workout'), and the sheet asks to leave (v2/11b, A6): Come back to it later (a
   link to Today), Finish here and Discard it, three plain rows, no filled button. Finish here goes
   on to Finish here? (S9: the sets still open and what finishing keeps, then Finish workout, which
@@ -27,19 +26,18 @@
   did, the rest's rows and the settings are the clock's sheet's now (ClockSheet.svelte, v2/11a,
   exported from here so it loads with the menu): the strength view's All exercises and Add an
   exercise, Pause the rest and Start the rest again, and Rest and sounds.
-  The run and class pages' More menu keeps Finish, Settings and Discard.
   ReplannedSheet.svelte (v2/11i, A5: 'The plan changed', which the Shell asks once before the first
   set) is exported from here too, so it loads with the menu.
   FocusGuards.svelte (exported from here too, as `Guards`) is the focus pages' hold on a key held
   down and on a double tap on Done.
   While a class's live screen shows (v2/13, ActiveWorkout.session, Q12) the sheet's first rows are
-  its own: Swap to a lighter session (when a lighter format exists), which closes the menu as the
-  swap opens, and Ask the coach, a link.
+  its own: Pause the clock or Resume the clock (a class has no clock in its top line, so this is
+  where its clock pauses, as its paused hint says), Swap to a lighter session (when a lighter
+  format exists), which closes the menu as the swap opens, and Ask the coach, a link.
 -->
 <script module lang="ts">
 	export { default as ClockSheet } from './ClockSheet.svelte';
 	export { default as ReplannedSheet } from './ReplannedSheet.svelte';
-	export { default as HeaderFinish } from './HeaderFinish.svelte';
 	export { default as Guards } from './FocusGuards.svelte';
 </script>
 
@@ -55,6 +53,7 @@
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { tick } from 'svelte';
 	import { openPlanned, setTally } from '#lib/domain/workout/selectors.ts';
+	import { stopwatchTap } from '#lib/domain/workout/timers.ts';
 	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import MenuRow from './MenuRow.svelte';
 	import type SettingsSheet from './SettingsSheet.svelte';
@@ -167,6 +166,27 @@
 		if (openPlanned(view) === 0) return finish();
 		early = true;
 		void focusOn('finish-early-go');
+	}
+
+	/** The class's clock is stopped (the device's own; one it never started runs from the start). */
+	const clockPaused = $derived(
+		view.device.stopwatch.startedAt !== null && view.device.stopwatch.runningSince === null
+	);
+
+	/**
+	 * Pause the clock or Resume it (the class's, v2/13f): the menu closes, and the write is the one
+	 * the clock's sheet makes. A tap on the closing sheet's row does nothing.
+	 */
+	function pauseClock() {
+		if (!open) return;
+		const at = Date.now();
+		open = false;
+		const [action, ...followUps] = stopwatchTap(
+			view,
+			clockPaused ? 'stopwatch.resume' : 'stopwatch.pause',
+			at
+		);
+		store.dispatch(action!, ...followUps);
 	}
 
 	/** Swap to a lighter session: the menu closes as the swap's sheet opens. */
@@ -306,6 +326,9 @@
 
 {#snippet sessionRows()}
 	{#if session}
+		<MenuRow onclick={pauseClock} data-testid="menu-pause"
+			>{clockPaused ? 'Resume the clock' : 'Pause the clock'}</MenuRow
+		>
 		{#each sessionMenuRows(session) as row (row.id)}
 			{#if row.href}
 				<ListRow icon="coach" title={row.label} href={row.href} data-testid={row.id} />

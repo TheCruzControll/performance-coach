@@ -765,15 +765,17 @@ test.describe('workout screen at 4× CPU', () => {
 			'other',
 			'/workout/session',
 			async (page: Page) => {
-				const entry = page.getByTestId('session-entry');
-				const duration = entry.getByTestId('session-duration');
+				// Finish on the live screen, then How was it?: the duration nudged, an effort picked, Save,
+				// which ends the class (v2/13f).
+				await page.getByTestId('class-finish').click();
+				const duration = page.getByTestId('session-after').getByTestId('session-duration');
 				await duration.getByRole('button', { name: /^Increase / }).click();
 				await duration.getByRole('button', { name: /^Decrease / }).click();
 				// Effort: a pick on the page, applied at once.
 				await page.getByTestId('effort').getByRole('radio', { name: '8', exact: true }).click();
 				await page.getByTestId('save-session').click();
-				await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
-				return 4;
+				await expect(page.getByTestId('session-after')).toBeHidden();
+				return 5;
 			}
 		]
 	] as const) {

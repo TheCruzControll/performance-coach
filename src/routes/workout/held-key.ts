@@ -6,8 +6,10 @@
 
 /**
  * The controls that move the screen: Done on a run segment, Start on a recovery or a rest, Finish
- * on Done's screen, a strength set's Done, the last set's Finish, and the effort radios. Holding Enter on one presses the
- * next screen's control, where the focus has moved. Every other button is left alone: a
+ * on Done's screen, a strength set's Done, the last set's Finish, a class's Finish, the top line's
+ * '‹ Workout' (back from Done's screen or from a class's How was it?), and the effort radios.
+ * Holding Enter on one presses the next screen's control, where the focus has moved: a held Enter
+ * on a class's Finish and on its '‹ Workout' would otherwise bounce between the two steps. Every other button is left alone: a
  * stepper's - and + repeat while their key is held, as a number field expects.
  */
 export const HELD_KEY_CONTROLS = [
@@ -16,6 +18,8 @@ export const HELD_KEY_CONTROLS = [
 	'[data-testid="finish-done"]',
 	'[data-testid="complete-set"]',
 	'[data-testid="up-next-finish"]',
+	'[data-testid="class-finish"]',
+	'[data-testid="keep-going"]',
 	'[data-testid="effort"] input[type="radio"]'
 ].join(', ');
 

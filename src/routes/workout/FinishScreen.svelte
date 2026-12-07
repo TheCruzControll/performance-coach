@@ -2,9 +2,8 @@
   @component
   The workout's finish (v2/10g, spec 9.2 and 9.3; a run's and a class's, v2/13b), the whole screen
   in focus mode, loaded by the Shell when Finish is asked for or the workout is finished (it
-  replaces FinishSheet and Summary there; both stay for the run and class pages until they take
-  focus mode, and for Fix). Anchored at the foot, as the set screen: 'Done', a line, three facts
-  and one filled button with one link. By kind (v2/13b):
+  replaced FinishSheet and Summary there; both stay for Fix only). Anchored at the foot, as the
+  set screen: 'Done', a line, three facts and one filled button with one link. By kind (v2/13b):
   - strength: the facts above, its open sets and new-best sentences, the average effort as the
     session RPE;
   - a run: its Distance, Time and Interval pace (or Pace), the open-segments sentence, and between
@@ -404,9 +403,9 @@
 {/if}
 
 <style>
-	/* The column's whole width whatever sits beside it: Done's sheets are its siblings, so the Shell's
-	   desk rule for an only child never sizes it, and the desk column's `align-items: start` would
-	   shrink it to its words. */
+	/* The column's whole width whatever sits beside it: Done's sheets are its siblings. The Shell's
+	   `.columns` is a plain flex column (v2/13f), which stretches its children; `align-self` keeps
+	   that where a rule above it would not. */
 	.finish {
 		display: flex;
 		flex: 1;
