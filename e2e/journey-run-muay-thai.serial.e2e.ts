@@ -178,7 +178,7 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		await expect(start).toHaveAttribute('href', `/workout?start=${lineageOf(RUN)}`);
 		await start.click();
 		// Before you start reads the run (v2/13g); its Start writes the workout, on the run's route.
-		await startFromOverview(page);
+		await startFromOverview(page, { path: /\/workout\/run$/ });
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(segmentHeading(page)).toHaveText('Warm-up');
 		await expect(page.getByTestId('run-xl')).toHaveText('10:00');
