@@ -1139,7 +1139,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
   1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
   sub-rows; it reached 61.7 KB, and `perf/progress-headroom` took it to 60.3 KB (CI's budgets, −1.4 KB,
-  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.4 KB (61.5 KB), so 0.5 KB is left
+  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, a local build of its fix round), so 0.2 KB is left
   for `v2/18e` and `v2/18f`. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
@@ -1385,8 +1385,10 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 - **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Written and not run here (no
   Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: Log, the replaced day, Which
   day?, An earlier day, offline, the failed chunk and its Try again, the first weigh-in, and the
-  dialog at a desk, each with axe in both themes. The budget (`/(app)/progress` 61.5 KB of 62, the
-  precache 294 files and 1,080.7 KB of 300 and 1,100) is from one local build; CI's budgets job is the
+  dialog at a desk, each with axe in both themes. The fix round's own run, on one local Node build
+  (the whole file, Chromium, 27 passed), added the × and Back and Forward and a future date. The
+  budget (`/(app)/progress` 61.8 KB of 62 on that build; CI's first head read 61.5 KB and a precache
+  of 294 files and 1,080.7 KB of 300 and 1,100, +1.7 KB on main's 1,079.0 KB) is CI's budgets job's
   figure. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
   spec's own order of tests (today already holds a weigh-in by then): the test says `today’s`.
 - **`/workout` is 0.5 KB over the budget plan's +0.3 KB for v2/11e.** The row measured 59.4 KB
@@ -1396,7 +1398,7 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
-  (CI run 47769440978; `v2/17h` took 0.8 KB and `v2/18d` 0.4 KB, so 0.5 KB is left for `v2/18e` and `v2/18f`), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on
+  (CI run 47769440978; `v2/17h` took 0.8 KB and `v2/18d` 0.7 KB, so 0.2 KB is left for `v2/18e` and `v2/18f`), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on
   Progress's home"). Not proven
   until the e2e run on the pull request, in `e2e/progress-weight.serial.e2e.ts` ("How's code") and
   `e2e/design-charts.e2e.ts`: that the browser keeps the server's How as sent (an opened table

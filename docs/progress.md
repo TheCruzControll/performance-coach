@@ -280,8 +280,8 @@ and updates milestones.md.
   `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of
   room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
   1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). `v2/17h` then took
-  0.8 KB (61.1 KB), which left `v2/18d` 0.9 KB; `v2/18d` took 0.4 KB (61.5 KB, measured locally), which
-  leaves `v2/18e` and `v2/18f` 0.5 KB between them. How is busy and empty
+  0.8 KB (61.1 KB), which left `v2/18d` 0.9 KB; `v2/18d` took 0.7 KB (61.8 KB, its fix round's local build; 61.5 KB
+  on the first head), which leaves `v2/18e` and `v2/18f` 0.2 KB between them. How is busy and empty
   after a period change until its code arrives, never the last period's figures.
 - **Instrument v2 a finished block's review is the whole screen once (`v2/17h`), the last of eight for
   `v2/17`.** Progress's home now writes the due reviews first (`loadProgress` calls the prompt with
@@ -333,9 +333,10 @@ and updates milestones.md.
 connection.` and stays open. The sheet is its own chunk, fetched on intent (`LazySheet`, tool
   `weight`, also `?tool=weight` after a second failed fetch), and a failed fetch says `Couldn’t
 open the log` above Log with Try again; without JavaScript Log says it needs it. The page adds
-  only the button and the hook: `/(app)/progress` is 61.5 KB of 62 (61.1 before, a local build), so
-  0.5 KB is left for `v2/18e` and `v2/18f`; the precache is unchanged (294 files, 1,080.7 KB
-  locally). Not here: changing or deleting an entry, Weigh-ins (`v2/18e`) and the goal (`v2/18f`).
+  only the button, the hook and what its foreground refresh and focus return need:
+  `/(app)/progress` is 61.8 KB of 62 (61.1 before; a local build of the fix round, 61.5 KB on the
+  first head), so 0.2 KB is left for `v2/18e` and `v2/18f`; the precache is 294 files and 1,080.7 KB
+  in CI against main's 1,079.0 KB (+1.7 KB, no file). Not here: changing or deleting an entry, Weigh-ins (`v2/18e`) and the goal (`v2/18f`).
   The e2e run (`e2e/progress-weight.serial.e2e.ts`) and the budgets job are CI's to prove.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body

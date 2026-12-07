@@ -457,7 +457,7 @@
 			padding-bottom: var(--space-11);
 		}
 
-		:global([data-layout='split']) .foot :global(.btn) {
+		:global([data-layout='split']) .foot > :global(.btn) {
 			width: 16.25rem; /* 260, Paper: no token */
 		}
 

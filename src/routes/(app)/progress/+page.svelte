@@ -38,6 +38,7 @@
 		beforeNavigate,
 		invalidate,
 		invalidateAll,
+		refreshAll,
 		replaceState
 	} from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -46,6 +47,7 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { isStale } from '../today/freshness';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	import { HOME_READ, readHomeAgain } from './home-read';
@@ -192,6 +194,9 @@
 	// Landed: read the home again when home-read.ts says so, now with the view's day known. Never
 	// offline, where the read would fail to the error page.
 	afterNavigate(({ from, to }) => {
+		// The log sheet's request outlives its view: Back from Body weight and Forward again must not
+		// bring it up by itself.
+		if (!data.screen?.weight) logSheet.open = false;
 		const again = readHomeAgain({
 			from,
 			to,
@@ -205,6 +210,35 @@
 		readingHome = true;
 		void invalidate(HOME_READ).finally(() => (readingHome = false));
 	});
+
+	/**
+	 * Back in the foreground after a day or the TTL (today/freshness.ts): Body weight reads again,
+	 * so the day its sheet logs for, and the rows, are not yesterday's.
+	 */
+	let loadedAt = new Date();
+	$effect.pre(() => {
+		void data;
+		loadedAt = new Date();
+	});
+	let refreshing = false;
+	async function refreshIfStale() {
+		if (document.visibilityState !== 'visible' || refreshing || !data.screen?.weight) return;
+		if (!navigator.onLine || !isStale(loadedAt, new Date())) return;
+		refreshing = true;
+		try {
+			await refreshAll();
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	/** The log sheet has closed and its opener has the focus back, or nothing has it: Log takes it. */
+	function logClosed() {
+		const at = document.activeElement;
+		if (!at || at === document.body || at.closest('dialog')) {
+			document.querySelector<HTMLElement>('[data-testid="weight-log"]')?.focus();
+		}
+	}
 
 	async function retry() {
 		retrying = true;
@@ -229,7 +263,7 @@
 	{#if logSheet.failed}
 		<div class="sheet-failed">
 			<Notice tone="danger" title="Couldn’t open the log" data-testid="weight-sheet-failed">
-				<Button variant="link" size="sm" onclick={logSheet.show}>Try again</Button>
+				<Button variant="link" onclick={logSheet.show}>Try again</Button>
 			</Notice>
 		</div>
 	{/if}
@@ -250,6 +284,7 @@
 </svelte:head>
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
+<svelte:document onvisibilitychange={refreshIfStale} />
 
 <!-- The sheet first: the root's last child takes the desk's column beside the list (layout.css),
      which a dialog must not. It renders nothing until its code has arrived (a dynamic component
@@ -276,6 +311,7 @@
 			bind:open={logSheet.open}
 			weight={data.screen.weight}
 			onclose={closeSheet}
+			onclosed={logClosed}
 			onsaved={(words) => toast.show(words)}
 		/>
 	{/if}

@@ -1294,12 +1294,16 @@ initial JS gains the Log button, the lazy hook and the notice's markup, and noth
 | ------------------------------- | --------------------: | ----------------------: | ------------------- |
 | Initial JS of `/(app)/progress` |               61.1 KB |             **61.5 KB** | 62 KB               |
 | Route CSS of the same           |               10.9 KB |                 10.9 KB | 14.5 KB             |
-| Precache                        | 295 files, 1,080.2 KB |   294 files, 1,080.7 KB | 300 files, 1,100 KB |
+| Precache                        | 294 files, 1,079.0 KB |   294 files, 1,080.7 KB | 300 files, 1,100 KB |
 
-The route is **+0.4 KB** against the 0.9 KB it had, so **0.5 KB is left for `v2/18e` and `v2/18f`**
-(entries open the same sheet, Earlier entries, Set a goal). The precache is a local figure and its
-file count differs from CI's by the one file the two builds count differently: the sheet adds none
-(a lazy import is not precached), and `precacheKb` and `precacheFiles` are not changed.
+The route is **+0.4 KB** against the 0.9 KB it had. The precache is CI's figure (run 47796741678,
+the first head) against main's 1,079.0 KB: **+1.7 KB and no file** (the sheet adds none, a lazy
+import is not precached), and `precacheKb` and `precacheFiles` are not changed.
+
+The fix round (the sheet's first open, its foreground refresh, its focus return and the day line's
+layout) adds 0.3 KB to the page: **61.8 KB on one local Node build** of the head merged with main
+(precache 294 files, 1,084.1 KB there, main's own moves included). So **0.2 KB is left for `v2/18e`
+and `v2/18f`** (entries open the same sheet, Earlier entries, Set a goal), and CI's figure decides.
 
 ## Body weight as a Progress view (v2/18c) — measured 2026-12-06
 

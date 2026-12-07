@@ -13,7 +13,7 @@
   Route-local to Progress.
 -->
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { focusFirstError, save } from '#lib/client/profile-form.ts';
 	import type { IsoDate } from '#lib/domain/calendar.ts';
@@ -27,10 +27,13 @@
 	import {
 		dayChoices,
 		dayLine,
+		futureDay,
+		logPayload,
 		saveLabel,
 		savedToast,
 		startFor,
-		useDayLabel
+		useDayLabel,
+		weightFigure
 	} from './weight-sheet-words.ts';
 
 	interface Props {
@@ -40,9 +43,11 @@
 		onsaved: (toast: string) => void;
 		/** The owner closed it, or a save did. */
 		onclose?: () => void;
+		/** It has closed and its opener has had the focus back: the page puts it somewhere if it is nowhere. */
+		onclosed?: () => void;
 	}
 
-	let { open = $bindable(), weight, onsaved, onclose }: Props = $props();
+	let { open = $bindable(), weight, onsaved, onclose, onclosed }: Props = $props();
 
 	type Step = 'log' | 'day' | 'earlier';
 	const TITLES: Record<Step, string> = {
@@ -56,8 +61,11 @@
 	// svelte-ignore state_referenced_locally
 	let snap = $state.raw(weight);
 	let step = $state<Step>('log');
-	let day = $state<IsoDate>('');
-	let value = $state(0);
+	// Set again as it opens (reset); starting from the page's own, so the first draw is a real day.
+	let day = $state<IsoDate>(untrack(() => weight.today));
+	let value = $state(
+		untrack(() => startFor(weight.today, weight.today, weight.recent, weight.unit).value)
+	);
 	/** The day the day step has under the cursor; it becomes the day when the step is left. */
 	let picked = $state<IsoDate | null>(null);
 	/** What the earlier day's field holds: 'YYYY-MM-DD', or ''. */
@@ -68,6 +76,8 @@
 	let error = $state<string | null>(null);
 	/** What to say once the sheet has closed on a saved weight. */
 	let toast: string | null = null;
+	/** Which opening a save belongs to: an answer that comes back to another one is dropped. */
+	let opening = 0;
 
 	let dayButton: HTMLButtonElement | undefined = $state();
 	let days: HTMLDivElement | undefined = $state();
@@ -79,11 +89,16 @@
 	/** The earlier day's field holds a day that can be logged. */
 	const typedDay = $derived(/^\d{4}-\d\d-\d\d$/.test(typed) ? (typed as IsoDate) : null);
 
-	$effect(() => {
+	// Before the sheet draws, so a reopen never shows the last step for a pass.
+	$effect.pre(() => {
 		if (open) untrack(reset);
+		else opening++;
 	});
 
+	onDestroy(() => opening++);
+
 	function reset() {
+		opening++;
 		snap = weight;
 		step = 'log';
 		day = weight.today;
@@ -109,10 +124,10 @@
 
 	/** The day is another: the stepper starts from what that day (or the days before it) holds. */
 	function useDay(next: IsoDate) {
+		dayError = null;
 		if (next !== day) {
 			day = next;
 			value = startFor(next, snap.today, snap.recent, unit).value;
-			dayError = null;
 		}
 		void go('log');
 	}
@@ -133,8 +148,10 @@
 	}
 
 	function useTyped() {
-		if (!typedDay) void go('log');
-		else if (typedDay > snap.today) dayError = 'That day hasn’t come yet';
+		dayError = null;
+		if (!typedDay) return void go('log');
+		const problem = futureDay(typedDay, snap.today);
+		if (problem) dayError = problem;
 		else useDay(typedDay);
 	}
 
@@ -142,19 +159,25 @@
 		if (saving) return;
 		saving = true;
 		valueError = dayError = error = null;
-		const outcome = await save<{ replaced: unknown }>('?/logWeight', {
-			value,
-			unit,
-			measuredOn: day
-		});
-		saving = false;
+		const mine = opening;
+		const outcome = await save<{ replaced: unknown }>(
+			'?/logWeight',
+			logPayload(value, unit, day, snap.today)
+		);
+		// Closed or torn down meanwhile: the weight is saved, so the page reads again, and nothing else.
+		if (mine !== opening) {
+			if (outcome.ok) void refreshAll();
+			return;
+		}
 		if (outcome.ok) {
+			// Still saving as it closes: the controls stay disabled until it opens again (reset).
 			toast = savedToast(value, unit, day, snap.today, !!outcome.data?.replaced);
 			open = false;
 			onclose?.();
 			void refreshAll();
 			return;
 		}
+		saving = false;
 		const { value: tooMuch, measuredOn, ...rest } = outcome.errors;
 		valueError = tooMuch ?? null;
 		dayError = measuredOn ?? null;
@@ -166,6 +189,7 @@
 	function closed() {
 		const words = toast;
 		toast = null;
+		onclosed?.();
 		if (words) onsaved(words);
 	}
 </script>
@@ -190,12 +214,16 @@
 				onclick={() => go('day')}
 				data-testid="weight-day">{dayLine(day, snap.today)}</button
 			>
+			{#if dayError}
+				<p class="error under" role="alert" data-testid="weight-day-error">{dayError}</p>
+			{/if}
 			<div class="stepper" class:hinted={!!start.hint}>
 				<NumberStepper
 					bind:value
 					label="Body weight"
 					hideLabel
 					size="lg"
+					format={weightFigure}
 					min={snap.range[0]}
 					max={snap.range[1]}
 					step={0.1}
@@ -208,7 +236,6 @@
 				/>
 			</div>
 		</fieldset>
-		{#if dayError}<p class="error" role="alert" data-testid="weight-day-error">{dayError}</p>{/if}
 		{#if start.hint}
 			<p class="hint" class:replaces={start.replaces} data-testid="weight-hint">{start.hint}</p>
 		{/if}
@@ -242,6 +269,7 @@
 			label="Day"
 			bind:value={typed}
 			bind:input={dateInput}
+			oninput={() => (dayError = null)}
 			max={snap.today}
 			error={dayError}
 			data-testid="weight-date"
@@ -266,7 +294,9 @@
 	.day {
 		position: relative;
 		display: block;
-		width: 100%;
+		/* Never under the ×: its 44 px hit area (40 of it inside the sheet's edge) is the corner's. */
+		width: fit-content;
+		max-width: calc(100% - 2.5rem);
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -322,6 +352,12 @@
 		padding-bottom: var(--space-3);
 		font: var(--type-secondary);
 		color: var(--color-danger);
+	}
+
+	/* Under the day line: 4 below it, and the stepper's 12 follow. */
+	.error.under {
+		padding-top: var(--space-1);
+		padding-bottom: 0;
 	}
 
 	.error.line {

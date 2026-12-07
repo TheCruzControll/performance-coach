@@ -9,12 +9,15 @@ import {
 	dayChoices,
 	dayLine,
 	FIRST_WEIGHT,
+	futureDay,
+	logPayload,
 	longDay,
 	RECENT_LIMIT,
 	saveLabel,
 	savedToast,
 	startFor,
 	useDayLabel,
+	weightFigure,
 	weightText
 } from './weight-sheet-words.ts';
 
@@ -180,5 +183,42 @@ describe('Which day?', () => {
 	it('names the earlier day to use, or any day until one is typed', () => {
 		expect(useDayLabel('2026-10-26', TODAY)).toBe('Use Monday 26 October');
 		expect(useDayLabel(null, TODAY)).toBe('Use this day');
+	});
+});
+
+describe('the stepper’s number', () => {
+	it('always shows one decimal, so a whole weight is 80.0', () => {
+		expect(weightFigure(80)).toBe('80.0');
+		expect(weightFigure(78.4)).toBe('78.4');
+		expect(weightFigure(172.04)).toBe('172.0');
+		expect(weightFigure(-0.04)).toBe('0.0');
+	});
+
+	it('starts at the stepper’s own places, whatever was stored', () => {
+		expect(startFor(TODAY, TODAY, [entry(1, TODAY, 80.04)], 'kg').value).toBe(80);
+		expect(startFor(TODAY, TODAY, [entry(1, '2026-11-17', 172.26)], 'lb').value).toBe(172.3);
+	});
+});
+
+describe('a typed day', () => {
+	it('is refused after today, and fine on it or before', () => {
+		expect(futureDay('2026-11-19', TODAY)).toBe('That day hasn’t come yet');
+		expect(futureDay(TODAY, TODAY)).toBeNull();
+		expect(futureDay('2026-10-26', TODAY)).toBeNull();
+	});
+});
+
+describe('what Save posts', () => {
+	it('names no day for the page’s today, so the server’s owner-day decides', () => {
+		expect(logPayload(80.2, 'kg', TODAY, TODAY)).toEqual({ value: 80.2, unit: 'kg' });
+		expect('measuredOn' in logPayload(80.2, 'kg', TODAY, TODAY)).toBe(false);
+	});
+
+	it('names another day', () => {
+		expect(logPayload(172, 'lb', '2026-11-16', TODAY)).toEqual({
+			value: 172,
+			unit: 'lb',
+			measuredOn: '2026-11-16'
+		});
 	});
 });

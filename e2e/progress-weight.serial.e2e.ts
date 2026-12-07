@@ -33,6 +33,7 @@ import {
 	boxOf,
 	expectGaps,
 	expectNoSideScroll,
+	layoutWidth,
 	type Part
 } from './desktop';
 import { captureScreen, gotoHydrated, profileAction, query, toastWith } from './support';
@@ -409,6 +410,32 @@ test.describe('a steady weight (A)', () => {
 		expect(await entryCount()).toBe(21);
 	});
 
+	test('the × closes the sheet, where the day line stands near it', async ({ page }) => {
+		await gotoHydrated(page, VIEW);
+		await page.getByTestId('weight-log').click();
+		const sheet = logDialog(page);
+		await expect(sheet).toBeVisible();
+		// The × is 36 px in a 44 px target; the foot of it is where the day line was laid over it.
+		await sheet.getByRole('button', { name: 'Close' }).click({ position: { x: 18, y: 34 } });
+		await expect(sheet).toBeHidden();
+		await expect(page.getByRole('dialog', { name: 'Which day?' })).toHaveCount(0);
+	});
+
+	test('the sheet does not come back by itself after Back and Forward', async ({ page }) => {
+		await gotoHydrated(page, '/progress');
+		await page.getByRole('link', { name: /^Body weight, / }).click();
+		await expect(page).toHaveURL(VIEW);
+		await page.getByTestId('weight-log').click();
+		await expect(logDialog(page)).toBeVisible();
+		await page.goBack();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'overview');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.goForward();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
+		await expect(page.getByTestId('weight-log')).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
+
 	test('an earlier day takes a date, and Save logs it there', async ({ page }) => {
 		const far = addDays(T, -30);
 		await gotoHydrated(page, VIEW);
@@ -419,16 +446,26 @@ test.describe('a steady weight (A)', () => {
 			.getByRole('dialog', { name: 'Which day?' })
 			.getByTestId('weight-earlier-day')
 			.click();
-		await expect(page.getByRole('dialog', { name: 'An earlier day' })).toBeVisible();
-		const field = sheet.getByLabel('Day', { exact: true });
+		// The one dialog is named for the step it is on: this one is An earlier day.
+		const earlier = page.getByRole('dialog', { name: 'An earlier day' });
+		await expect(earlier).toBeVisible();
+		const field = earlier.getByLabel('Day', { exact: true });
 		await expect(field).toBeFocused();
 		await expect(field).toHaveAttribute('max', T);
-		const use = sheet.getByTestId('weight-date-use');
+		const use = earlier.getByTestId('weight-date-use');
 		await expect(use).toHaveText('Use this day');
+		// A day that has not come is refused where it was typed, and the refusal goes with the typing.
+		await field.fill(addDays(T, 1));
+		await use.click();
+		await expect(earlier.getByText('That day hasn’t come yet')).toBeVisible();
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(earlier).toBeVisible();
 		await field.fill(far);
+		await expect(earlier.getByText('That day hasn’t come yet')).toHaveCount(0);
 		await expect(use).toHaveText(`Use ${longDay(far)}`);
 		await auditBothThemes(page, 'An earlier day');
 		await use.click();
+		await expect(sheet.getByTestId('weight-day-error')).toHaveCount(0);
 		await expect(sheet.getByTestId('weight-day')).toHaveText(longDay(far));
 		await expect(sheet.getByTestId('weight-day')).toBeFocused();
 		// Older than every weigh-in: the stepper starts from the newest, today's.
@@ -751,7 +788,8 @@ test.describe('in a desktop window', () => {
 		// The sheet has finished coming in before it is measured.
 		await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
 		const box = await boxOf(sheet);
-		const window = page.viewportSize()!;
+		// The window less the scrollbar's gutter, which headless Chromium reserves without drawing.
+		const window = { width: await layoutWidth(page), height: page.viewportSize()!.height };
 		expect(Math.abs(box.width - 480), 'the dialog is 480 wide').toBeLessThanOrEqual(1);
 		expect(
 			Math.abs(box.x + box.width / 2 - window.width / 2),
