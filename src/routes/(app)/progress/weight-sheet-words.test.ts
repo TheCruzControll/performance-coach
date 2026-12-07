@@ -1,20 +1,28 @@
 /**
- * The log sheet's words (weight-sheet-words.ts, spec v2/18 5.2, 5.3 and 5.9): one case per
+ * The weight sheet's words (weight-sheet-words.ts, spec v2/18 5.2 to 5.4 and 5.9): one case per
  * template, kg and lb. 2026-11-18 is a Wednesday.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import type { WeighIn } from './screen.ts';
 import {
+	changedToast,
+	changeLabel,
+	changePayload,
 	dayChoices,
 	dayLine,
+	DELETED_TOAST,
 	FIRST_WEIGHT,
 	futureDay,
+	GONE,
 	logPayload,
 	longDay,
 	RECENT_LIMIT,
 	saveLabel,
 	savedToast,
+	SERVER_GONE,
 	startFor,
 	useDayLabel,
 	weightFigure,
@@ -220,5 +228,40 @@ describe('what Save posts', () => {
 			unit: 'lb',
 			measuredOn: '2026-11-16'
 		});
+	});
+});
+
+describe('changing a weigh-in', () => {
+	it('names the weight the button changes it to, in the owner’s unit', () => {
+		expect(changeLabel(78.5, 'kg')).toBe(`Change to 78.5${NB}kg`);
+		expect(changeLabel(80, 'kg')).toBe(`Change to 80.0${NB}kg`);
+		expect(changeLabel(172.4, 'lb')).toBe(`Change to 172.4${NB}lb`);
+	});
+
+	it('says what was changed and for which day, as the coach’s card does', () => {
+		expect(changedToast(80.1, 'kg', '2026-11-17', TODAY)).toBe(
+			`Changed to 80.1${NB}kg for yesterday`
+		);
+		expect(changedToast(78.5, 'kg', TODAY, TODAY)).toBe(`Changed to 78.5${NB}kg for today`);
+		expect(changedToast(78.5, 'kg', '2026-11-14', TODAY)).toBe(
+			`Changed to 78.5${NB}kg for Sat 14 Nov`
+		);
+		expect(changedToast(172.4, 'lb', '2025-11-14', TODAY)).toBe(
+			`Changed to 172.4${NB}lb for Fri 14 Nov 2025`
+		);
+	});
+
+	it('posts the entry, its weight and its unit, and no day, so it keeps its own', () => {
+		const payload = changePayload(7, 78.5, 'kg');
+		expect(payload).toEqual({ id: 7, value: 78.5, unit: 'kg' });
+		expect('measuredOn' in payload).toBe(false);
+	});
+
+	it('says a delete, and a weigh-in that is already gone', () => {
+		expect(DELETED_TOAST).toBe('Weigh-in deleted');
+		expect(GONE).toBe('That weigh-in is already gone.');
+		// What the server answers a 404 with (forms/profile.ts `attempt`), which GONE replaces.
+		const forms = readFileSync(resolve('src/lib/server/forms/profile.ts'), 'utf8');
+		expect(forms).toContain(`'${SERVER_GONE}'`);
 	});
 });

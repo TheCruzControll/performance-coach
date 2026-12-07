@@ -16,9 +16,10 @@
  *   D, stale:       80.0 kg on T−30 … T−10
  *   E, empty period: 80.0 kg on T−50 … T−40, visited over 4 weeks
  *   F, behind:      A, and a goal from T−21 at 79.0 to 78.0 by T+70 (the line today is 78.77)
+ *   H, five months: 80.0 kg on every third day from T−150 to T−3
  * Logging a weight (v2/18d): Log opens one sheet, a stepper for a day, with Which day? and An
- * earlier day as its other steps. Changing a weigh-in and Weigh-ins (18e) and the goal's sheet
- * (18f) are not here yet.
+ * earlier day as its other steps. Changing a weigh-in, deleting it (asks once) and Weigh-ins, the
+ * page of every weigh-in by month (v2/18e). The goal's sheet (18f) is not here yet.
  *
  * Serial: the owner and the history are shared by every browser and worker.
  */
@@ -32,11 +33,13 @@ import {
 	DESKTOP_WIDTHS,
 	boxOf,
 	expectGaps,
+	expectMainCentred,
 	expectNoSideScroll,
 	layoutWidth,
+	tokenPx,
 	type Part
 } from './desktop';
-import { captureScreen, gotoHydrated, profileAction, query, toastWith } from './support';
+import { captureScreen, gotoHydrated, ORIGIN, profileAction, query, toastWith } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -77,6 +80,15 @@ const shortDay = (day: IsoDate, today: IsoDate) =>
 
 /** The log sheet, by its name as a dialog (the title is for assistive tech only on this step). */
 const logDialog = (page: Page) => page.getByRole('dialog', { name: 'Log your weight' });
+/** The same sheet on a weigh-in, and the step where Delete asks once: each step names the dialog. */
+const changeDialog = (page: Page) => page.getByRole('dialog', { name: 'Change this weigh-in' });
+const askDialog = (page: Page) => page.getByRole('dialog', { name: 'Delete this weigh-in?' });
+
+/** The first day of the month `back` months before `day`'s month. */
+function monthStart(day: IsoDate, back: number): IsoDate {
+	const index = Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1 - back;
+	return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+}
 
 /** What a day holds, from the database: its weight and where it came from. */
 const entryOn = (day: IsoDate) =>
@@ -89,6 +101,8 @@ const entryCount = async () =>
 
 /** The view's address, over the default period unless one is given. */
 const VIEW = '/progress?view=weight';
+/** Weigh-ins' address. */
+const WEIGH_INS = '/progress/weight';
 
 /**
  * Start from a blank owner and say the owner's day: a weigh-in makes the profile whose zone fixes
@@ -114,6 +128,14 @@ async function weighIns(request: APIRequestContext, day: IsoDate, from: number, 
 		});
 }
 
+/** H: 80.0 kg on every third day from `T − 150` to `T − 3`, the days (newest first) it returns. */
+async function everyThirdDay(request: APIRequestContext, day: IsoDate): Promise<IsoDate[]> {
+	const days = Array.from({ length: 50 }, (_, k) => addDays(day, -150 + 3 * k));
+	for (const measuredOn of days)
+		await profileAction(request, '/progress?/logWeight', { value: 80, unit: 'kg', measuredOn });
+	return days.reverse();
+}
+
 /** F's goal: a loss from 79.0 kg 21 days ago to 78.0 kg in 70 days, active, for the one owner. */
 async function behindGoal(day: IsoDate) {
 	await query(
@@ -128,7 +150,8 @@ const SENTENCE: Part = { at: '[data-testid="progress-statement"]', by: 'words' }
 const PLOT: Part = { at: '[data-testid="progress-chart"] [data-testid="chart-plot"]', by: 'box' };
 const ENDS: Part = { at: '[data-testid="chart-ends"]', by: 'box' };
 const FIRST_ENTRY: Part = { at: '[data-testid="weigh-in"]', by: 'box' };
-const LAST_ROW: Part = { at: '[data-testid="weight-rows"] li:last-child', by: 'box' };
+// The last row of the list is Earlier entries once there are more than two weigh-ins (v2/18e).
+const LAST_ROW: Part = { at: '[data-testid="weight-earlier"]', by: 'box' };
 const HOW: Part = { at: '[data-testid="how-worked-out"] > summary', by: 'box' };
 const SUBJECT: Part = { at: ':scope > .label', by: 'words' };
 
@@ -239,14 +262,16 @@ test.describe('a steady weight (A)', () => {
 		await expect(ends.locator('.to')).toHaveText(`${kg(80)} now`);
 		// No goal, so no goal's line under the trend.
 		await expect(page.getByTestId('line-guide')).toHaveCount(0);
-		// Two entries (until Earlier entries lands with v2/18e), newest first.
+		// Two entries, newest first, and Earlier entries under them to the rest.
 		const rows = page.getByTestId('weigh-in');
 		await expect(rows).toHaveCount(2);
 		for (const [i, n] of [-1, -2].entries()) {
 			await expect(rows.nth(i)).toContainText(longDay(addDays(T, n)));
 			await expect(rows.nth(i)).toContainText(kg(80));
 		}
-		await expect(page.getByTestId('weight-earlier')).toHaveCount(0);
+		const earlier = page.getByTestId('weight-earlier');
+		await expect(earlier).toHaveText(/^\s*Earlier entries\s*$/);
+		await expect(earlier).toHaveAttribute('href', WEIGH_INS);
 		// A phone has no period of its own here: the home changes it.
 		await expect(page.getByTestId('progress-period')).toBeHidden();
 		// Under How: the trend today, and the table twin, one row a week over twelve weeks.
@@ -545,6 +570,256 @@ test.describe('a steady weight (A)', () => {
 	});
 });
 
+test.describe('changing a weigh-in (A)', () => {
+	let T: IsoDate;
+	test.beforeAll(async ({ request }) => {
+		T = await ownersDay(request);
+		await weighIns(request, T, -20, -1);
+	});
+
+	test('an entry opens the same sheet with its day, and Change saves its new weight', async ({
+		page
+	}) => {
+		const yesterday = addDays(T, -1);
+		const [kept] = await query<{ id: number }>(
+			'select id from body_weight_entries where measured_on = $1',
+			[yesterday]
+		);
+		const id = kept!.id;
+		await gotoHydrated(page, VIEW);
+		const first = page.getByTestId('weigh-in').first();
+		await expect(first).toHaveAttribute('aria-haspopup', 'dialog');
+		await expect(first).toHaveAccessibleName(
+			new RegExp(`^${longDay(yesterday)}, 80\\.0\\skg\\s*$`)
+		);
+		// Focused as a keyboard or a mouse would have it: the sheet gives the focus back to it.
+		await first.focus();
+		await first.click();
+		const sheet = changeDialog(page);
+		await expect(sheet).toBeVisible();
+		// The entry keeps its day: words, not a button.
+		const day = sheet.getByTestId('weight-day');
+		await expect(day).toHaveText(`Yesterday, ${longDay(yesterday)}`);
+		await expect(sheet.getByRole('button', { name: /^Day:/ })).toHaveCount(0);
+		await expect(sheet.getByRole('spinbutton', { name: 'Body weight' })).toHaveValue('80.0');
+		const save = sheet.getByTestId('weight-save');
+		await expect(save).toHaveText(`Change to ${kg(80)}`);
+		await sheet.getByRole('button', { name: 'Increase Body weight' }).click();
+		await expect(save).toHaveText(`Change to ${kg(80.1)}`);
+		await expect(sheet.getByTestId('weight-delete')).toHaveText(/^\s*Delete this entry\s*$/);
+		await auditBothThemes(page, 'Change a weigh-in');
+		await save.click();
+		await expect(sheet).toBeHidden();
+		await expect(toastWith(page, `Changed to ${kg(80.1)} for yesterday`)).toBeVisible();
+		await expect(first).toContainText(kg(80.1));
+		await expect(first).toBeFocused();
+		expect(await entryCount()).toBe(20);
+		const rows = await query<{ id: number; value: number }>(
+			'select id, value::float8 as value from body_weight_entries where measured_on = $1',
+			[yesterday]
+		);
+		expect(rows).toEqual([{ id, value: 80.1 }]);
+	});
+
+	test('Delete this entry asks once: Keep it goes back, Delete for good deletes it', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		const first = page.getByTestId('weigh-in').first();
+		await first.focus();
+		await first.click();
+		const sheet = changeDialog(page);
+		await sheet.getByTestId('weight-delete').click();
+		// The same sheet asks: one dialog, named for the question, the focus on the safe answer.
+		const ask = askDialog(page);
+		await expect(ask).toBeVisible();
+		await expect(changeDialog(page)).toHaveCount(0);
+		await expect(ask.getByText('It can’t be undone.')).toBeVisible();
+		await expect(ask.getByTestId('weight-delete-confirm')).toHaveText(/^\s*Delete for good\s*$/);
+		await expect(ask.getByTestId('weight-delete-keep')).toBeFocused();
+		await auditBothThemes(page, 'Delete a weigh-in asks once');
+		await ask.getByTestId('weight-delete-keep').click();
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByTestId('weight-delete')).toBeFocused();
+		expect(await entryCount()).toBe(20);
+		// Again, and for good.
+		await sheet.getByTestId('weight-delete').click();
+		await askDialog(page).getByTestId('weight-delete-confirm').click();
+		await expect(askDialog(page)).toBeHidden();
+		await expect(toastWith(page, 'Weigh-in deleted')).toBeVisible();
+		await expect(page.getByTestId('weigh-in').first()).toContainText(longDay(addDays(T, -2)));
+		// Its row is gone: the focus is on the first.
+		await expect(page.getByTestId('weigh-in').first()).toBeFocused();
+		expect(await entryCount()).toBe(19);
+	});
+
+	test('a weigh-in deleted elsewhere says it is already gone', async ({ page }) => {
+		const day = addDays(T, -2);
+		await gotoHydrated(page, VIEW);
+		const first = page.getByTestId('weigh-in').first();
+		await expect(first).toContainText(longDay(day));
+		await first.focus();
+		await first.click();
+		const sheet = changeDialog(page);
+		await expect(sheet).toBeVisible();
+		await query('delete from body_weight_entries where measured_on = $1', [day]);
+		await sheet.getByTestId('weight-save').click();
+		const error = sheet.getByTestId('weight-error');
+		await expect(error).toHaveText('That weigh-in is already gone.');
+		await expect(error).toHaveAttribute('role', 'alert');
+		await expect(sheet).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		// Closing reads the page again: the row is gone.
+		await expect(page.getByTestId('weigh-in').first()).toContainText(longDay(addDays(T, -3)));
+	});
+});
+
+test.describe('Weigh-ins (H)', () => {
+	let T: IsoDate;
+	let days: IsoDate[];
+	/** The calendar months (newest first) that hold a weigh-in in the last `months` months. */
+	const monthsShown = (months: number) => [
+		...new Set(days.filter((d) => d >= monthStart(T, months - 1)).map((d) => d.slice(0, 7)))
+	];
+	test.beforeAll(async ({ request }) => {
+		T = await ownersDay(request);
+		days = await everyThirdDay(request, T);
+	});
+
+	test('Earlier entries opens Weigh-ins: each day and its weight by month, newest first', async ({
+		page
+	}) => {
+		await gotoHydrated(page, VIEW);
+		const earlier = page.getByTestId('weight-earlier');
+		await expect(earlier).toHaveText(/^\s*Earlier entries\s*$/);
+		await earlier.click();
+		await expect(page).toHaveURL(WEIGH_INS);
+		await expect(page).toHaveTitle('Weigh-ins · Progress · Performance Coach');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weigh-ins');
+		const back = page.getByTestId('back-to-weight');
+		await expect(back).toHaveText(/^\s*Body weight\s*$/);
+		await expect(back).toHaveAttribute('href', VIEW);
+
+		// Three calendar months, the month of today and the two before it (the 1st to 3rd has none of
+		// its own: the newest weigh-in is three days back), newest first.
+		const months = page.getByTestId('weigh-ins-month');
+		const expected = monthsShown(3);
+		await expect(months).toHaveCount(expected.length);
+		await expect(
+			months.evaluateAll((els) => els.map((el) => el.getAttribute('data-month')))
+		).resolves.toEqual(expected);
+		for (const [i, month] of expected.entries()) {
+			const mine = days.filter((d) => d.startsWith(month) && d >= monthStart(T, 2));
+			const group = months.nth(i);
+			await expect(group.locator('.label')).toHaveText(
+				new RegExp(`^${MONTHS[Number(month.slice(5)) - 1]}(\\s\\d{4})?$`)
+			);
+			const rows = group.getByTestId('weigh-in');
+			await expect(rows).toHaveCount(mine.length);
+			// Newest first, each a weekday and a date, and its weight.
+			await expect(rows.first()).toContainText(weekdayDate(mine[0]!));
+			await expect(rows.first()).toContainText(kg(80));
+			await expect(rows.last()).toContainText(weekdayDate(mine.at(-1)!));
+		}
+
+		// Show older ends the last month's list: quiet, no chevron, three months further.
+		const older = page.getByTestId('weigh-ins-older');
+		await expect(older).toHaveText(/^\s*Show older\s*$/);
+		await expect(months.last().locator('li').last().getByTestId('weigh-ins-older')).toBeVisible();
+		await expect(older.locator('svg')).toHaveCount(0);
+		await auditBothThemes(page, 'Weigh-ins');
+		const before = await page.getByTestId('weigh-in').count();
+		await older.click();
+		await expect(page).toHaveURL(`${WEIGH_INS}?months=6`);
+		await expect(months).toHaveCount(monthsShown(6).length);
+		// The first row it brought has the focus.
+		await expect(page.getByTestId('weigh-in').nth(before)).toBeFocused();
+		// Nothing is older than T−150: six months reach it, so there is no Show older.
+		await expect(page.getByTestId('weigh-in')).toHaveCount(days.length);
+		await expect(page.getByTestId('weigh-ins-older')).toHaveCount(0);
+		// The way back to Body weight.
+		await back.click();
+		await expect(page).toHaveURL(VIEW);
+	});
+
+	test('a weigh-in on Weigh-ins opens the same sheet, and its change shows at once', async ({
+		page
+	}) => {
+		const newest = days[0]!;
+		await gotoHydrated(page, WEIGH_INS);
+		const first = page.getByTestId('weigh-in').first();
+		await expect(first).toHaveAttribute('aria-haspopup', 'dialog');
+		await first.focus();
+		await first.click();
+		const sheet = changeDialog(page);
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByTestId('weight-day')).toHaveText(longDay(newest));
+		const save = sheet.getByTestId('weight-save');
+		await expect(save).toHaveText(`Change to ${kg(80)}`);
+		await sheet.getByRole('button', { name: 'Increase Body weight' }).click();
+		await expect(save).toHaveText(`Change to ${kg(80.1)}`);
+		await auditBothThemes(page, 'Weigh-ins, change a weigh-in');
+		await save.click();
+		await expect(sheet).toBeHidden();
+		await expect(
+			toastWith(page, `Changed to ${kg(80.1)} for ${shortDay(newest, T)}`)
+		).toBeVisible();
+		await expect(first).toContainText(kg(80.1));
+		await expect(first).toBeFocused();
+		expect(await entryOn(newest)).toEqual([{ value: 80.1, source: 'log' }]);
+		// Delete asks once here too, and the focus goes to the first row that is left.
+		await first.click();
+		await changeDialog(page).getByTestId('weight-delete').click();
+		await askDialog(page).getByTestId('weight-delete-confirm').click();
+		await expect(toastWith(page, 'Weigh-in deleted')).toBeVisible();
+		await expect(page.getByTestId('weigh-in').first()).toContainText(weekdayDate(days[1]!));
+		await expect(page.getByTestId('weigh-in').first()).toBeFocused();
+		expect(await entryCount()).toBe(days.length - 1);
+	});
+
+	test('Weigh-ins that did not load say so, and Try again recovers', async ({ page, context }) => {
+		await context.addCookies([{ name: 'pc-test-fail', value: 'progress-weigh-ins', url: ORIGIN }]);
+		try {
+			await gotoHydrated(page, WEIGH_INS);
+			const failed = page.getByTestId('weigh-ins-failed');
+			await expect(failed).toContainText('Your weigh-ins didn’t load');
+			await expect(failed).toContainText('They’re safe. Try again in a moment.');
+			await expect(page.getByTestId('weigh-ins-month')).toHaveCount(0);
+			await expect(page.getByTestId('back-to-weight')).toBeVisible();
+			await auditBothThemes(page, 'Weigh-ins, did not load');
+		} finally {
+			await context.clearCookies({ name: 'pc-test-fail' });
+		}
+		await page.getByTestId('weigh-ins-retry').click();
+		await expect(page.getByTestId('weigh-ins-failed')).toHaveCount(0);
+		await expect(page.getByTestId('weigh-in').first()).toBeVisible();
+	});
+
+	test.describe('the sheet’s code', () => {
+		// page.route does not see requests the service worker answers.
+		test.use({ serviceWorkers: 'block' });
+
+		test('the sheet’s code failing to load says so above the list', async ({ page }) => {
+			// Only the sheet's chunk carries its words.
+			await page.route(IMMUTABLE_JS, async (route: Route) => {
+				const response = await route.fetch().catch(() => null);
+				if (!response) return route.abort('internetdisconnected');
+				const body = await response.text();
+				if (body.includes('Change this weigh-in')) return route.abort('internetdisconnected');
+				return route.fulfill({ response, body });
+			});
+			await gotoHydrated(page, WEIGH_INS);
+			await page.getByTestId('weigh-in').first().click();
+			const failed = page.getByTestId('weight-sheet-failed');
+			await expect(failed).toContainText('Couldn’t open that weigh-in');
+			await expect(failed).toHaveAttribute('role', 'alert');
+			await expect(changeDialog(page)).toHaveCount(0);
+			await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
+		});
+	});
+});
+
 test.describe('nothing logged (B)', () => {
 	test.beforeAll(async ({ request }) => {
 		await ownersDay(request);
@@ -819,5 +1094,28 @@ test.describe('in a desktop window', () => {
 		// The column is as tall as the list beside it: pushed to its foot the sentence would be far
 		// lower than the name, the 40 gap and the padding above it.
 		expect(sentence.y - column.y, 'the sentence is at the top of the column').toBeLessThan(200);
+	});
+});
+
+test.describe('Weigh-ins at a desk (H)', () => {
+	test.use({ ...DESKTOP });
+	test.beforeAll(async ({ request }) => {
+		const T = await ownersDay(request);
+		await everyThirdDay(request, T);
+	});
+
+	test('at a desk Weigh-ins is one readable column with its back link', async ({ page }) => {
+		await gotoHydrated(page, WEIGH_INS);
+		await expect(page.getByTestId('weigh-ins')).toBeVisible();
+		// No list beside it: one column, with no split layout anywhere in it.
+		await expect(page.locator('main#main [data-layout]')).toHaveCount(0);
+		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+		await expect(page.getByTestId('back-to-weight')).toBeVisible();
+		for (const width of DESKTOP_WIDTHS) {
+			await page.setViewportSize({ width, height: 900 });
+			await expectNoSideScroll(page);
+		}
+		await page.setViewportSize(DESKTOP.viewport);
+		await auditBothThemes(page, 'Weigh-ins, desktop');
 	});
 });

@@ -21,7 +21,7 @@ import type { WeightUnit } from '#lib/domain/units.ts';
 import type { WeightView } from '#lib/server/services/weight/read.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableRow } from '#lib/ui/charts/table.ts';
-import { weightHref, weightScreen, weightSlots, slotPoints } from './weight.ts';
+import { weighInsHref, weightHref, weightScreen, weightSlots, slotPoints } from './weight.ts';
 
 const NBSP = ' ';
 const kg = (text: string) => `${text}${NBSP}kg`;
@@ -268,7 +268,7 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 		expect('guide' in lineOf(view)).toBe(false);
 	});
 
-	it('lists the two newest weigh-ins as rows, with their words', () => {
+	it('lists the two newest weigh-ins as rows, with their words, then Earlier entries', () => {
 		expect(screen.weight!.rows).toEqual([
 			{
 				kind: 'entry',
@@ -285,7 +285,30 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 				weight: 80,
 				name: 'Monday 16 November',
 				value: kg('80.0')
-			}
+			},
+			{ kind: 'link', key: 'earlier', name: 'Earlier entries', href: '/progress/weight' }
+		]);
+	});
+
+	it('draws the two newest as the home’s button rows: a day, a weight, the entry’s id as key', () => {
+		expect(screen.weight!.entries).toEqual([
+			expect.objectContaining({
+				key: '20',
+				testid: 'weigh-in',
+				name: 'Tuesday 17 November',
+				value: kg('80.0'),
+				change: null,
+				label: `Tuesday 17 November, ${kg('80.0')}`,
+				href: null,
+				dataValue: 80,
+				data: { day: day(-1) }
+			}),
+			expect.objectContaining({
+				key: '19',
+				testid: 'weigh-in',
+				label: `Monday 16 November, ${kg('80.0')}`,
+				data: { day: day(-2) }
+			})
 		]);
 	});
 
@@ -349,7 +372,7 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 	});
 });
 
-describe('two weigh-ins are two rows in any period', () => {
+describe('two weigh-ins are two rows in any period, and Earlier entries leads to the rest', () => {
 	it('shows the two newest even when the period holds one or none', () => {
 		const weighIns: [IsoDate, number][] = [
 			[day(-60), 82],
@@ -359,10 +382,33 @@ describe('two weigh-ins are two rows in any period', () => {
 		];
 		for (const period of ['4w', '12w', '26w', 'all'] as const) {
 			const rows = weightScreen(viewOf({ weighIns, period })).weight!.rows;
-			expect(rows.map((r) => (r.kind === 'entry' ? r.day : null))).toEqual([day(-3), day(-40)]);
+			expect(rows.map((r) => (r.kind === 'entry' ? r.day : r.kind))).toEqual([
+				day(-3),
+				day(-40),
+				'link'
+			]);
 		}
 		const empty = weightScreen(viewOf({ weighIns: E, period: '4w' })).weight!.rows;
-		expect(empty.map((r) => r.kind)).toEqual(['entry', 'entry']);
+		expect(empty.map((r) => r.kind)).toEqual(['entry', 'entry', 'link']);
+	});
+
+	it('leads to Weigh-ins over the period, the default left out, only past two weigh-ins', () => {
+		const three: [IsoDate, number][] = [
+			[day(-9), 81],
+			[day(-5), 80.5],
+			[day(-1), 80]
+		];
+		const link = (period: Period) =>
+			weightScreen(viewOf({ weighIns: three, period })).weight!.rows.find((r) => r.kind === 'link');
+		expect(link('12w')).toMatchObject({ href: '/progress/weight', name: 'Earlier entries' });
+		expect(link('4w')).toMatchObject({ href: '/progress/weight?period=4w' });
+		expect(link('all')).toMatchObject({ href: '/progress/weight?period=all' });
+		expect(weighInsHref('26w')).toBe('/progress/weight?period=26w');
+		// Two weigh-ins are both shown: there is nothing earlier.
+		const two = weightScreen(viewOf({ weighIns: three.slice(1) })).weight!;
+		expect(two.rows.map((r) => r.kind)).toEqual(['entry', 'entry']);
+		expect(two.entries).toHaveLength(2);
+		expect(weightScreen(viewOf({ weighIns: [] })).weight!.entries).toEqual([]);
 	});
 
 	it('shows one row for one weigh-in, and names a day of another year with its year', () => {
@@ -447,7 +493,7 @@ describe('no weigh-in in the period, some before (S3)', () => {
 	});
 
 	it('keeps the rows, and the trend today for the sheets', () => {
-		expect(screen.weight!.rows).toHaveLength(2);
+		expect(screen.weight!.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'link']);
 		expect(screen.weight!.trend).toBe(80);
 		expect(screen.weight!.log).toBe('Log today’s weight');
 	});

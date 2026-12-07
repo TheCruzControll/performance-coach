@@ -1,7 +1,10 @@
 /**
- * WeightSheet mounted open, as the server renders it (spec v2/18 5.1): the first draw of an open
- * sheet has a real day and a real start, which a sheet that fills them in an effect does not
- * (the day `''` threw "Not a calendar date" the first time Log was tapped, v2/18d).
+ * WeightSheet rendered open with svelte/server (spec v2/18 5.1). This pins only that the sheet's
+ * initial state is computed without throwing, for each mode, and which step names its dialog. The
+ * server render runs no effects, so BottomSheet draws no step's body (its `mounted` stays false):
+ * a DOM mount, which this repo's unit project does not have, would be needed to read a step, and
+ * the first-open crash the sheet once had (the day `''` threw "Not a calendar date" the first time
+ * Log was tapped, v2/18d) is proved by e2e/progress-weight.serial.e2e.ts, which taps Log.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +18,7 @@ const weight: WeightParts = {
 	tolerance: 0.5,
 	recent: [{ id: 1, day: '2026-11-17', weight: 80 }],
 	rows: [],
+	entries: [],
 	trend: 80,
 	goal: null,
 	goalName: null,
@@ -29,6 +33,19 @@ describe('WeightSheet, opened', () => {
 		});
 		expect(body).toContain('Log your weight');
 		expect(body).toContain('data-testid="weight-sheet"');
+	});
+
+	it('renders open to change a weigh-in, named by its step', () => {
+		const { body } = render(WeightSheet, {
+			props: {
+				open: true,
+				weight,
+				mode: { kind: 'edit', entry: { id: 1, day: '2026-11-17', weight: 80 } },
+				onsaved: () => {}
+			}
+		});
+		expect(body).toContain('Change this weigh-in');
+		expect(body).not.toContain('Log your weight');
 	});
 
 	it('renders open for a first weigh-in, with no weigh-in to start from', () => {
