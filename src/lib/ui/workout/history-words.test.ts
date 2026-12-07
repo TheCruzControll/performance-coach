@@ -249,18 +249,37 @@ describe('deviceRowWords', () => {
 
 describe('repMaxWords', () => {
 	it('is the reps, the weight lifted in the unit it was logged in, and the day', () => {
-		expect(repMaxWords({ reps: 5, weightKg: 100, set: SET }, 'UTC')).toEqual({
+		expect(repMaxWords({ reps: 5, weightKg: 100, set: SET }, undefined, 'UTC')).toEqual({
 			date: '5 reps',
 			top: '100 kg',
 			amounts: 'Wed 4 Nov'
 		});
 		expect(
-			repMaxWords({ reps: 1, weightKg: 102.058, set: { ...SET, weight: 225, unit: 'lb' } }, 'UTC')
+			repMaxWords(
+				{ reps: 1, weightKg: 102.058, set: { ...SET, weight: 225, unit: 'lb' } },
+				undefined,
+				'UTC'
+			)
 		).toEqual({
 			date: '1 rep',
 			top: '225 lb',
 			amounts: 'Wed 4 Nov'
 		});
+	});
+
+	it('signs a load as the session lines do: an added weight with a plus, a barbell weight bare', () => {
+		const added = { measure: 'reps', loadType: 'bodyweight' } as const;
+		const barbell = { measure: 'reps', loadType: 'external' } as const;
+		const max = { reps: 8, weightKg: 10, set: { ...SET, weight: 10 } };
+		expect(repMaxWords(max, added, 'UTC').top).toBe('+10 kg');
+		expect(repMaxWords(max, barbell, 'UTC').top).toBe('10 kg');
+		// The same words as the session line says for the same set.
+		const session = historyRowWords(
+			{ at: SET.performedAt, sets: [{ ...SET, weight: 10 }] },
+			added,
+			'UTC'
+		);
+		expect(repMaxWords(max, added, 'UTC').top).toBe(session.top);
 	});
 });
 

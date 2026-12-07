@@ -203,8 +203,8 @@ export interface PainDetails {
 const sent = (d: PainDetails): PainDetails => ({ ...d, note: d.note?.trim() || null });
 
 /**
- * This hurts at `position`: the pain report, after what the owner chose (substitution.ts
- * painChoices), in one dispatch.
+ * This hurts at `position`: the pain report, after what the owner chose (a PainChoice), in one
+ * dispatch.
  * - Stop this exercise: Skip exercise's skipped sets and its move on, then the report (stopped).
  * - A gentler option: today's swap to it, reason pain, then the report naming the swap.
  * - End the workout here: the report alone (ended_workout); the page then opens the finish.

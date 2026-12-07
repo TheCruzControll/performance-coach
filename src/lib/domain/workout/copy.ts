@@ -123,17 +123,22 @@ export const PAIN_COPY = {
  * Something hurts in the strength workout (v2/11h, Paper S7): one choice, Stop. The title says
  * stopping is always fine; `sentence` says what Stop does, in names in sentence case ('leg press',
  * which this module cannot lower itself: the UI's `inSentence` does), naming the exercise it goes
- * to or that it was the last; `footnote` points a lasting problem to Profile → Injuries (the
- * link's words are `link`) and sharp or lasting pain to a doctor or physio. The details (where,
- * how bad, a note) are Profile's; the run, the class and Fix keep PAIN_COPY.
+ * to or that it was the last (with `left` false, every set is done and there is nothing to skip);
+ * `footnote` points a lasting problem to Profile → Injuries (the link's words are `link`) and
+ * sharp or lasting pain to a doctor or physio. The details (where, how bad, a note) are Profile's;
+ * the run, the class and Fix keep PAIN_COPY.
  */
 export const PAIN_STOP = {
 	title: 'Stopping is always fine',
 	stop: (name: string) => `Stop ${name}`,
-	sentence: (name: string, next: string | null) =>
-		next === null
-			? `I’ll mark the rest of ${name} as skipped. That was the last exercise.`
-			: `I’ll mark the rest of ${name} as skipped and take you to ${next}.`,
+	sentence: (name: string, next: string | null, left = true) =>
+		left
+			? next === null
+				? `I’ll mark the rest of ${name} as skipped. That was the last exercise.`
+				: `I’ll mark the rest of ${name} as skipped and take you to ${next}.`
+			: next === null
+				? `Nothing is left to skip in ${name}. That was the last exercise.`
+				: `Nothing is left to skip in ${name}. I’ll take you to ${next}.`,
 	footnote: {
 		before: 'If it keeps coming back, ',
 		link: 'add it to your injuries in Profile',
@@ -166,9 +171,4 @@ const AREA_WORDS: Record<BodyArea, string> = {
 /** The heading over the gentler options for an area. */
 export function gentlerHeading(area: BodyArea): string {
 	return `Gentler on ${AREA_WORDS[area]}`;
-}
-
-/** Said in their place when the kit has no gentler option for the area. */
-export function noGentler(area: BodyArea): string {
-	return `Nothing gentler on ${AREA_WORDS[area]} today, so stopping is the safe choice.`;
 }

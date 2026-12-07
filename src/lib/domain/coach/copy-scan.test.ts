@@ -39,7 +39,13 @@ const SAMPLES: Record<string, unknown[][]> = {
 		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
-	noGentler: BODY_AREAS.map((area) => [area])
+	'PAIN_STOP.stop': [['leg press']],
+	'PAIN_STOP.sentence': [
+		['leg press', 'romanian deadlift'],
+		['leg press', null],
+		['leg press', 'romanian deadlift', false],
+		['leg press', null, false]
+	]
 };
 
 /** Every string a value holds or renders; a function without samples fails the test. */
@@ -62,7 +68,7 @@ describe("M4's workout copy under the coach's rules", () => {
 	it('scans something real', () => {
 		expect(strings.length).toBeGreaterThan(80);
 		expect(strings).toContain(copy.PAIN_COPY.professional);
-		expect(strings).toContain(copy.noGentler('knee'));
+		expect(strings).toContain(copy.gentlerHeading('knee'));
 	});
 
 	it('every string it writes or renders passes scanAdvice in pain context', () => {

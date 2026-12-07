@@ -2235,18 +2235,21 @@ back under it. The fix round's changes (two rows and a freeze of the sheet's vie
 chunks too; CI's `pnpm budgets` on the final head has the last figure.
 
 v2/11h (something hurts is one choice, and exercise history is a line a session) was planned at no
-more than +1 file, +1.5 KB of precache and +0.3 KB on `/workout`. It adds no file. The base column
-is CI's run 47804023303 on v2/11f's head; the head column is the builder's own Node build of this
-head (`pnpm build && pnpm budgets`), whose precache figure has read about 3 KB above CI's on the
-same code (v2/11f's base, 1,081.8 KB here, was 1,078.8 KB on CI), so CI's figure for this head
-should be near 1,079.5 KB. CI's `pnpm budgets` on the pull request's head has the real one.
+more than +1 file, +1.5 KB of precache and +0.3 KB on `/workout`. It adds no file. Both columns are
+CI's `pnpm budgets`: the base is main's run 47813305819 at the merge base (`e69975e7`), the head is
+the pull request's run 47814602785 (head `119a5e18`):
 
-| Measure                   | base       | head (local) | Change |
-| ------------------------- | ---------- | ------------ | ------ |
-| `/workout` initial JS     | 58.9 KB    | 58.9 KB      | 0      |
-| `/workout` route CSS      | 8.7 KB     | 8.7 KB       | 0      |
-| `/workout/run` initial JS | 58.5 KB    | 58.5 KB      | 0      |
-| precache (294 files)      | 1,079.6 KB | 1,082.4 KB   | n/a    |
+| Measure                   | base       | head       | Change  |
+| ------------------------- | ---------- | ---------- | ------- |
+| `/workout` initial JS     | 58.0 KB    | 58.0 KB    | 0       |
+| `/workout` route CSS      | 9.0 KB     | 9.0 KB     | 0       |
+| `/workout/run` initial JS | 57.7 KB    | 57.7 KB    | 0       |
+| precache (290 files)      | 1,085.8 KB | 1,086.3 KB | +0.5 KB |
+
+CI's precache line is "290 files, 1086.3 KB decoded (456.6 KB gzip); budget ≤ 300 files, ≤ 1100 KB
+decoded: pass". The fix round changes a sentence's words and a guard in the pain sheet (a lazy
+chunk) and a sign in the history sheet's rep bests (another), so CI's `pnpm budgets` on the final
+head has the last figure.
 
 The pain sheet (a lazy chunk) lost its details fold, its gentler options and its `AlternativeList`
 import, and `copy.ts` lost `QUICK_ACTION_COPY`; the history sheet's lines and rep bests are in its

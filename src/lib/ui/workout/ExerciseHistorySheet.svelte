@@ -150,7 +150,9 @@
 	);
 	/** The heaviest weight for each rep count, fewest reps first. */
 	const bests = $derived(
-		(history?.records.repMaxes ?? []).toSorted((a, b) => a.reps - b.reps).map((m) => repMaxWords(m))
+		(history?.records.repMaxes ?? [])
+			.toSorted((a, b) => a.reps - b.reps)
+			.map((m) => repMaxWords(m, history?.exercise))
 	);
 	/** The sheet's line under its title: the estimate, once the history is here and has a best. */
 	const bestLine = $derived(

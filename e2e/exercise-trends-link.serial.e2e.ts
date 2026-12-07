@@ -1,5 +1,5 @@
 /**
- * The history sheet's 'See this lift in Progress' link (src/lib/ui/workout/ExerciseHistorySheet.svelte): from an
+ * The history sheet's 'See trends' link (src/lib/ui/workout/ExerciseHistorySheet.svelte): from an
  * exercise's name in a History workout's detail, the sheet links to the exercise's Progress
  * detail (/progress/exercises/[id]), whose best e1RM equals the SQL oracle (e2e/oracles/) on the
  * twelve-weeks history. Back returns to the workout's detail. The link is a 44 px target, axe is
@@ -31,8 +31,7 @@ const DEFAULT_WEEKS = 12;
 const MIN_TARGET_PX = 44;
 
 const sheet = (page: Page) => page.getByTestId('exercise-history-sheet');
-const trendsLink = (page: Page) =>
-	sheet(page).getByRole('link', { name: /^See this lift in Progress\s*$/ });
+const trendsLink = (page: Page) => sheet(page).getByRole('link', { name: /^See trends\s*$/ });
 
 let seeded: SeededAnalytics;
 let detail: string;
@@ -78,7 +77,7 @@ async function expectExerciseDetail(page: Page) {
 	expect(Number(await tile.getAttribute('data-value')), 'best e1RM').toBeCloseTo(best!, 1);
 }
 
-test('the sheet’s See this lift in Progress opens the exercise detail at the oracle’s best e1RM; Back returns to the workout', async ({
+test('the sheet’s See trends opens the exercise detail at the oracle’s best e1RM; Back returns to the workout', async ({
 	page
 }) => {
 	const errors = trackConsoleErrors(page);
@@ -104,7 +103,7 @@ test('the link is a 44 px target, and the open sheet is axe-clean in both themes
 	expect(box, 'the link is laid out').not.toBeNull();
 	expect(box!.height, 'tall enough to tap').toBeGreaterThanOrEqual(MIN_TARGET_PX);
 	expect(box!.width, 'wide enough to tap').toBeGreaterThanOrEqual(MIN_TARGET_PX);
-	await auditBothThemes(page, 'history sheet with See this lift in Progress');
+	await auditBothThemes(page, 'history sheet with See trends');
 });
 
 test.describe('on a desktop window', () => {

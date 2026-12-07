@@ -218,7 +218,10 @@ and updates milestones.md.
   added to the session no longer has them twice; Stop from the exercise sheet leaves the focus on
   the next exercise's name; PlateSheet's header and `docs/testing.md` say the Plates row; the
   plates fallback is proven by an e2e over a substituted exercise; and the precache figure is CI's
-  (1,079.6 KB, not 1,078.8 KB). The e2e, integration and budget runs are CI's to prove.
+  (1,079.6 KB, not 1,078.8 KB). Its fix round: the words scanner knows `PAIN_STOP`, the history
+  sheet's link is found as 'See trends', Stop acts once and says 'Nothing is left to skip' for an
+  exercise with every set done, the rep bests carry an added load's '+', and `painChoices` and
+  `noGentler` (no caller left) are gone. The e2e, integration and budget runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

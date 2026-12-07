@@ -1837,9 +1837,10 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		await detail.getByTestId('exercise-history-open').filter({ hasText: main!.name }).click();
 		const sheet = page.getByTestId('exercise-history-sheet');
 		await expect(sheet.getByRole('heading', { name: main!.name })).toBeVisible();
-		// The session as one line: each working set's reps, and the heaviest load.
+		// The session as one line: the heaviest load, then each working set's reps, and no more of them
+		// (the reps follow the load's unit, so a line with more sets does not match).
 		await expect(sheet.getByTestId('history-session').first()).toHaveText(
-			new RegExp(`(\\d+, ){${sets.length - 1}}\\d+\\s*$`)
+			new RegExp(`(?:kg|lb)\\s+(\\d+, ){${sets.length - 1}}\\d+\\s*$`)
 		);
 		await expect(sheet.getByTestId('history-session').first()).toContainText(
 			`${Math.max(...sets.map((set) => set.weight))} kg`

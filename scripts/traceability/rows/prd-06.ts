@@ -56,12 +56,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '6.3',
 		quote: 'this hurts',
 		surface: 'screen',
-		meets: [...PAIN_SHEET, 'src/lib/domain/workout/substitution.ts'],
+		meets: [...PAIN_SHEET, 'src/routes/workout/actions.ts'],
 		proof: [
 			{
 				kind: 'e2e',
 				file: PAIN,
-				title: 'Stop: the exercise reads Stopped, and the report is stored with what was said'
+				title:
+					'Stop: the exercise reads Stopped, its sets are skipped, and the report is stored as stopped with no details'
 			},
 			{ kind: 'e2e', file: PAIN, title: PAIN_ONE_CHOICE }
 		]
@@ -179,7 +180,11 @@ export const ROWS: readonly Requirement[] = [
 		id: '6.10',
 		quote: 'offer a safer alternative or stopping the movement',
 		surface: 'screen',
-		meets: [...PAIN_SHEET, 'src/lib/domain/programming/pain.ts'],
+		meets: [
+			...PAIN_SHEET,
+			'src/routes/workout/ExerciseActionsSheet.svelte',
+			'src/lib/domain/programming/eligibility.ts'
+		],
 		proof: [
 			{ kind: 'e2e', file: PAIN, title: PAIN_ONE_CHOICE },
 			{ kind: 'e2e', file: SUBSTITUTE, title: SWAP_INJURY },

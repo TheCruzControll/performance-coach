@@ -162,7 +162,7 @@ test.describe('reach mid-set', () => {
 });
 
 test.describe('stopping', () => {
-	test('Stop: the exercise reads Stopped, and the report is stored with what was said', async ({
+	test('Stop: the exercise reads Stopped, its sets are skipped, and the report is stored as stopped with no details', async ({
 		page,
 		request
 	}) => {

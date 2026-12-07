@@ -38,11 +38,12 @@ const SAMPLES: Record<string, unknown[][]> = {
 		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
-	noGentler: BODY_AREAS.map((area) => [area]),
 	'PAIN_STOP.stop': [['leg press']],
 	'PAIN_STOP.sentence': [
 		['leg press', 'romanian deadlift'],
-		['leg press', null]
+		['leg press', null],
+		['leg press', 'romanian deadlift', false],
+		['leg press', null, false]
 	]
 };
 
@@ -67,7 +68,7 @@ const PAIN = [
 	...rendered(copy.PAIN_COPY, 'PAIN_COPY'),
 	...rendered({ PAIN_STOP: copy.PAIN_STOP }, ''),
 	...rendered(copy.SEVERITY_COPY, 'SEVERITY_COPY'),
-	...rendered({ gentlerHeading: copy.gentlerHeading, noGentler: copy.noGentler }, '')
+	...rendered({ gentlerHeading: copy.gentlerHeading }, '')
 ];
 
 describe('the quick-action copy', () => {
@@ -129,6 +130,13 @@ describe('the quick-action copy', () => {
 		);
 		expect(sentence('leg press', null)).toBe(
 			'I’ll mark the rest of leg press as skipped. That was the last exercise.'
+		);
+		// Every set done: nothing to skip, so it does not say it will skip the rest.
+		expect(sentence('leg press', 'romanian deadlift', false)).toBe(
+			'Nothing is left to skip in leg press. I’ll take you to romanian deadlift.'
+		);
+		expect(sentence('leg press', null, false)).toBe(
+			'Nothing is left to skip in leg press. That was the last exercise.'
 		);
 		// The footnote keeps the safety intent: a lasting problem to Profile, sharp pain to a professional.
 		const words = `${footnote.before}${footnote.link}${footnote.after}`;

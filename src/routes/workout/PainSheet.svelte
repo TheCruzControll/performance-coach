@@ -25,6 +25,7 @@
 	import type { FieldErrors } from '#lib/domain/validation.ts';
 	import { PAIN_COPY, PAIN_STOP, SEVERITY_COPY } from '#lib/domain/workout/copy.ts';
 	import type { Mutation, WorkoutView } from '#lib/domain/workout/index.ts';
+	import { toDo } from '#lib/domain/workout/flow.ts';
 	import { slotAt } from '#lib/domain/workout/selectors.ts';
 	import { SESSION_PAIN_CHOICES } from '#lib/domain/workout/substitution.ts';
 	import type { PainChoice } from '#lib/domain/workout/substitution.ts';
@@ -85,6 +86,11 @@
 		return target ? (view.exercises[target.exerciseId]?.name ?? 'Exercise') : null;
 	});
 
+	/** Whether any set of the exercise is still to do; with none, Stop has nothing to skip. */
+	const left = $derived(slot ? toDo(slot) !== null : true);
+	/** Set when a choice is made, so a second tap while the sheet slides out does nothing. */
+	let acted = false;
+
 	// Each time it opens: empty for the run's and class's flow, the refused report's for Fix.
 	let area = $state<BodyArea | Unsure | null>(null);
 	let severity = $state<Severity | Unsure | null>(null);
@@ -98,6 +104,7 @@
 			severity = refused?.payload.severity ?? null;
 			note = refused?.payload.note ?? '';
 			more = false;
+			acted = false;
 		});
 	});
 
@@ -125,6 +132,8 @@
 	const fieldError = (field: keyof PainDetails) => errors?.[`payload.${field}`] ?? null;
 
 	function choose(choice: PainChoice) {
+		if (acted) return;
+		acted = true;
 		open = false;
 		onreport?.(choice, details());
 	}
@@ -144,7 +153,7 @@
 >
 	{#if stopping}
 		<p class="sentence" data-testid="pain-stop-sentence">
-			{PAIN_STOP.sentence(inSentence(name), next === null ? null : inSentence(next))}
+			{PAIN_STOP.sentence(inSentence(name), next === null ? null : inSentence(next), left)}
 		</p>
 		<div class="action">
 			<Button size="lg" block onclick={() => choose({ action: 'stopped' })} data-testid="pain-stop"

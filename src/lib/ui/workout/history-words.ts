@@ -16,6 +16,7 @@ import {
 } from '#lib/domain/units.ts';
 import type { Instant, LoggedSet, PreviousPerformance } from '#lib/domain/workout/index.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
+import type { LoadField } from '#lib/domain/workout/logging.ts';
 import type {
 	ExerciseHistory,
 	HistoryBest,
@@ -66,6 +67,10 @@ export interface HistoryRowWords {
 }
 
 const MINUS = '−';
+
+/** A load as its exercise says it: an added '+10 kg', the help '−20 kg', a weight as it is. */
+const signedLoad = (load: LoadField, words: string) =>
+	`${load === 'assistance' ? MINUS : load === 'added' ? '+' : ''}${words}`;
 
 /**
  * A session's working sets (neither a warm-up nor skipped) as a line: its top is the heaviest
@@ -125,7 +130,7 @@ function rowWords(
 	const top =
 		load === null || !pick || !(pick.value > 0)
 			? 'Bodyweight'
-			: `${load === 'assistance' ? MINUS : load === 'added' ? '+' : ''}${formatWeight(pick.value, pick.unit)}`;
+			: signedLoad(load, formatWeight(pick.value, pick.unit));
 	return { date, top, amounts: counted };
 }
 
@@ -143,12 +148,21 @@ export const historyRowWords = (
 export const deviceRowWords = (previous: PreviousPerformance, exercise?: HistoryExercise) =>
 	rowWords(shortDate(previous.date), previous.sets, exercise);
 
-/** A rep PR as a line in the sessions' shape: '5 reps', the weight lifted, the day it was. */
-export function repMaxWords({ reps, weightKg, set }: HistoryRepMax, timeZone?: string) {
+/**
+ * A rep PR as a line in the sessions' shape: '5 reps', the weight lifted (an added load '+10 kg',
+ * as the sessions' lines sign it, given the `exercise`), the day it was.
+ */
+export function repMaxWords(
+	{ reps, weightKg, set }: HistoryRepMax,
+	exercise?: HistoryExercise,
+	timeZone?: string
+) {
 	const weight = set.weight ?? convertWeight(weightKg, 'kg', set.unit);
+	const load = exercise ? setFields(exercise.measure, exercise.loadType).load : null;
+	const words = formatWeight(weight, set.unit);
 	return {
 		date: `${reps} ${reps === 1 ? 'rep' : 'reps'}`,
-		top: formatWeight(weight, set.unit),
+		top: load === null ? words : signedLoad(load, words),
 		amounts: dayOf(set.performedAt, timeZone)
 	} satisfies HistoryRowWords;
 }
