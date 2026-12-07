@@ -796,22 +796,27 @@ test.describe('Weigh-ins (H)', () => {
 		await expect(page.getByTestId('weigh-in').first()).toBeVisible();
 	});
 
-	test('the sheet’s code failing to load says so above the list', async ({ page }) => {
-		// Only the sheet's chunk carries its words.
-		await page.route(IMMUTABLE_JS, async (route: Route) => {
-			const response = await route.fetch().catch(() => null);
-			if (!response) return route.abort('internetdisconnected');
-			const body = await response.text();
-			if (body.includes('Change this weigh-in')) return route.abort('internetdisconnected');
-			return route.fulfill({ response, body });
+	test.describe('the sheet’s code', () => {
+		// page.route does not see requests the service worker answers.
+		test.use({ serviceWorkers: 'block' });
+
+		test('the sheet’s code failing to load says so above the list', async ({ page }) => {
+			// Only the sheet's chunk carries its words.
+			await page.route(IMMUTABLE_JS, async (route: Route) => {
+				const response = await route.fetch().catch(() => null);
+				if (!response) return route.abort('internetdisconnected');
+				const body = await response.text();
+				if (body.includes('Change this weigh-in')) return route.abort('internetdisconnected');
+				return route.fulfill({ response, body });
+			});
+			await gotoHydrated(page, WEIGH_INS);
+			await page.getByTestId('weigh-in').first().click();
+			const failed = page.getByTestId('weight-sheet-failed');
+			await expect(failed).toContainText('Couldn’t open that weigh-in');
+			await expect(failed).toHaveAttribute('role', 'alert');
+			await expect(changeDialog(page)).toHaveCount(0);
+			await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
 		});
-		await gotoHydrated(page, WEIGH_INS);
-		await page.getByTestId('weigh-in').first().click();
-		const failed = page.getByTestId('weight-sheet-failed');
-		await expect(failed).toContainText('Couldn’t open that weigh-in');
-		await expect(failed).toHaveAttribute('role', 'alert');
-		await expect(changeDialog(page)).toHaveCount(0);
-		await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
 	});
 });
 

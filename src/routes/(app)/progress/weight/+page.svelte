@@ -8,7 +8,7 @@
   Progress.
 -->
 <script lang="ts">
-	import type { ComponentProps } from 'svelte';
+	import { onMount, tick, type ComponentProps } from 'svelte';
 	import { afterNavigate, beforeNavigate, invalidateAll } from '$app/navigation';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -36,6 +36,9 @@
 	/** The page says what it holds in a statement: nothing yet, or it did not load. */
 	const stated = $derived(data.failed || empty);
 
+	// A late failure of the sheet's code must not replace the address of a page the owner went to.
+	onMount(() => () => sheet.leave());
+
 	let reloading = $state(false);
 	async function reload() {
 		reloading = true;
@@ -43,6 +46,13 @@
 			await invalidateAll();
 		} finally {
 			reloading = false;
+		}
+		// The Try again that held the focus is gone with the failure: the focus goes to the first row.
+		await tick();
+		if (!data.failed) {
+			document
+				.querySelector<HTMLElement>('[data-testid="weigh-in"], [data-testid="back-to-weight"]')
+				?.focus();
 		}
 	}
 
@@ -129,6 +139,8 @@
 						? [...group.rows, data.older]
 						: group.rows}
 					onentry={open}
+					onintent={sheet.prefetch}
+					busy={sheet.busy && mode.kind === 'edit' ? mode.entry.id : null}
 				/>
 			</section>
 		{/each}

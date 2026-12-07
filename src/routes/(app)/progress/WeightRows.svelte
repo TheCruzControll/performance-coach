@@ -9,20 +9,26 @@
   that starts with its drawn words ("Monday 16, 78.4 kg": hidden words inside a name are read with
   a space before them). Progress's home draws its two
   newest weigh-ins with FigureRows instead, for the 62 KB it may ship; this component is Weigh-ins'
-  (its own route). Route-local to Progress.
+  (its own route). An entry's pointerdown is its sheet's intent (`onintent`), and the entry whose
+  sheet is on its way shows a spinner and aria-busy (`busy`, its id). Route-local to Progress.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
+	import Spinner from '#lib/ui/components/Spinner.svelte';
 	import type { WeightEntryRow, WeightRow } from './screen.ts';
 
 	interface Props {
 		rows: WeightRow[];
 		/** An entry was pressed: it opens its sheet. Without it an entry is a plain row. */
 		onentry?: (entry: WeightEntryRow) => void;
+		/** An entry is about to be pressed (pointerdown): the page fetches its sheet's code. */
+		onintent?: () => void;
+		/** The entry whose sheet's code is on its way: it shows a spinner and says it is busy. */
+		busy?: number | null;
 		'data-testid'?: string;
 	}
 
-	let { rows, onentry, 'data-testid': testId }: Props = $props();
+	let { rows, onentry, onintent, busy = null, 'data-testid': testId }: Props = $props();
 </script>
 
 <ul class="weight-rows" data-testid={testId}>
@@ -36,12 +42,15 @@
 						class="row"
 						aria-haspopup="dialog"
 						aria-label="{row.name}, {row.value}"
+						aria-busy={busy === row.id || undefined}
+						onpointerdown={onintent}
 						onclick={() => onentry(row)}
 						data-testid="weigh-in"
 						data-day={row.day}
 						data-value={row.weight}
 					>
 						<span class="name">{row.name}</span>
+						{#if busy === row.id}<span class="busy"><Spinner size={16} /></span>{/if}
 						<span class="value">{row.value}</span>
 					</button>
 				{:else}
@@ -123,6 +132,18 @@
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}
+	}
+
+	/* Its sheet's code is on its way: the press stays tinted, with a spinner before the weight. */
+	button.row[aria-busy='true'] {
+		background: var(--color-surface-2);
+		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
+	}
+
+	.busy {
+		display: grid;
+		flex: none;
+		color: var(--color-text-tertiary);
 	}
 
 	button.row:focus-visible,

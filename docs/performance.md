@@ -1302,7 +1302,7 @@ The route is **+0.7 KB** against the 0.9 KB it had, so **0.2 KB was left for `v2
 precached), and `precacheKb` and `precacheFiles` are not changed. (The first head read 61.5 KB and
 294 files, 1,080.7 KB against an older main, 1,079.0 KB.)
 
-## Change or delete a weigh-in, and Weigh-ins (v2/18e) — measured on a local Node build 2026-12-07, CI decides
+## Change or delete a weigh-in, and Weigh-ins (v2/18e) — measured by CI (run 47814457341) 2026-12-07
 
 With 0.2 KB left, the row takes spec 13.4's fallback: the home's two entries are `FigureRows`
 (`onopen`, `onintent`: a button row, named by its label as a link is) and Earlier entries is a
@@ -1310,21 +1310,26 @@ With 0.2 KB left, the row takes spec 13.4's fallback: the home's two entries are
 loaded by the home. The edit and delete steps are in `WeightSheet`, the lazy chunk. Weigh-ins
 (`/progress/weight`) is a route of its own, with `WeightRows`.
 
-| Measure                                | Before (`v2/18d`, CI) |   After (local build) | Budget              |
+| Measure                                | Before (`v2/18d`, CI) |            After (CI) | Budget              |
 | -------------------------------------- | --------------------: | --------------------: | ------------------- |
 | Initial JS of `/(app)/progress`        |               61.8 KB |           **61.8 KB** | 62 KB               |
 | Route CSS of the same                  |               11.0 KB |               10.9 KB | 14.5 KB             |
 | Initial JS of `/(app)/progress/weight` |                     – |               52.9 KB | 62 KB               |
 | Route CSS of the same                  |                     – |                7.4 KB | 14.5 KB             |
-| Precache                               | 294 files, 1,084.1 KB | 294 files, 1,083.9 KB | 300 files, 1,100 KB |
+| Precache                               | 294 files, 1,084.1 KB | 290 files, 1,085.7 KB | 300 files, 1,100 KB |
 
-The page is 61.84 KB on that build (the first build of the head read 61.89 KB, with the entries'
-pointer hook on a wrapper element and each row found by its id; a row's index and a hook on the
-button itself took 0.04 KB back). Replacing `WeightRows` on the home with `FigureRows` took the CSS
-down 0.1 KB. `/progress/weight` is a new route of the shell (spec 13.4's estimate: 52 KB JS, 8 KB
-CSS) and is not a tab, so the precache gains no file for it. `pnpm db:explain` gains `/progress/weight,
-3 months` (the same query a Show older repeats for three more months, over two years of weigh-ins);
-its median and page data are CI's.
+CI's line for the head, after main (`e69975e7`) was merged in: `/(app)/progress` 61.8 KB JS and
+10.9 KB CSS, `/(app)/progress/weight` 52.9 KB and 7.4 KB, and "290 files, 1085.7 KB decoded (456.5
+KB gzip)" for the precache, against main's 290 files and 1,085.8 KB (the table's 294 files were an older base's). The page was 61.84 KB on the builder's local build (the
+first build of the head read 61.89 KB, with the entries' pointer hook on a wrapper element and each
+row found by its id; a row's index and a hook on the button itself took 0.04 KB back). Replacing
+`WeightRows` on the home with `FigureRows` took the CSS down 0.1 KB. `/progress/weight` is a new
+route of the shell (spec 13.4's estimate: 52 KB JS, 8 KB CSS) and is not a tab, so the precache
+gains no file for it. The fix round added nothing to the home's chunk: Weigh-ins' own fixes
+(the sheet's `leave()`, the rows' pointerdown prefetch and busy row, the focus after Try again) are
+in `/progress/weight` and `WeightSheet`'s lazy chunk. About 0.15 KB is left on `/(app)/progress`
+for `v2/18f`. `pnpm db:explain` gains `/progress/weight, 3 months` (the same query a Show older
+repeats for three more months, over two years of weigh-ins); its median and page data are CI's.
 
 ## Body weight as a Progress view (v2/18c) — measured 2026-12-06
 

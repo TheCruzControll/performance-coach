@@ -130,8 +130,10 @@
 
 	// The owner's day turned while it was open (the page read again as the app came back): the day
 	// line, Which day? and the stepper's start are yesterday's, so it starts again from the new day.
+	// Not while a save is in flight (that would drop its answer): it starts again once the save has
+	// landed and said no (`saving` goes false); a save that is kept closes the sheet.
 	$effect.pre(() => {
-		if (open && weight.today !== untrack(() => snap.today)) untrack(reset);
+		if (open && !saving && weight.today !== untrack(() => snap.today)) untrack(reset);
 	});
 
 	onDestroy(() => opening++);
@@ -280,8 +282,9 @@
 		const words = toast;
 		toast = null;
 		if (gone) refreshing = refreshAll().catch(() => {});
-		// A deleted weigh-in's row is gone once the page has read again.
-		if (deleted) {
+		// A deleted weigh-in's row, or one gone elsewhere, is gone once the page has read again: the
+		// focus the dialog gave back to it would fall to the page with it.
+		if (deleted || gone) {
 			await refreshing;
 			await tick();
 		}

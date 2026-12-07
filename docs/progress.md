@@ -372,11 +372,15 @@ weigh-in is already gone.` and the page reads again as the sheet closes. `Earlie
   months and `Show older` for three more (`?months=`, 1 to 120), each a button into the same sheet;
   nothing yet and a failed read (`pc-test-fail=progress-weigh-ins`) are statements. The home's budget
   is why the entries are `FigureRows` button rows (`onopen`, `onintent`) and Earlier entries a
-  `ListRow` under its own hairline, as spec 13.4 plans: `/(app)/progress` is 61.8 KB (61.84 on a
-  local build; CI decides) of 62, and `/(app)/progress/weight` 52.9 KB, with the precache at 294
-  files and 1,083.9 KB (docs/performance.md). The sheet restarts from the new day when the page's day
+  `ListRow` under its own hairline, as spec 13.4 plans: `/(app)/progress` is 61.8 KB (CI run
+  47814457341; 61.84 on a local build) of 62, with 10.9 KB CSS, and `/(app)/progress/weight`
+  52.9 KB and 7.4 KB, with the precache at 290 files and 1,085.7 KB (docs/performance.md); about
+  0.15 KB is left for `v2/18f`. The sheet restarts from the new day when the page's day
   turns under it, and its focus return moved into it (the page's `logClosed` is gone). Not here: the
-  goal (`v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`), db:explain (`/progress/weight,
+  goal (`v2/18f`). Fix round 1: Weigh-ins lets go of its sheet when left (`leave()`), its rows
+  prefetch the sheet on pointerdown and show the tapped row busy, the focus lands after Try again
+  and after a weigh-in deleted elsewhere closes, and a save in flight is not dropped by the midnight
+  restart; the e2e of the sheet's chunk blocks the service worker. The e2e run (`e2e/progress-weight.serial.e2e.ts`), db:explain (`/progress/weight,
 3 months`) and the budgets job are CI's to prove.
 - **Instrument v2 log a weight for today or another day, from one stepper (`v2/18d`), the fourth of
   six for `v2/18`.** Body weight's foot is Log: `Log today’s weight` (`Log your first weight` with

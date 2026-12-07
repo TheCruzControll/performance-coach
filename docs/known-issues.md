@@ -1418,8 +1418,15 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   sheet's focus return); a second failed fetch of the sheet reloads with `?tool=weight`, which
   Weigh-ins ignores (the owner taps the weigh-in again) and which opens the log, not a weigh-in,
   on Body weight. `db:explain`'s `/progress/weight, 3 months` and the budgets job are CI's
-  (`/(app)/progress` 61.8 KB of 62 on a local build, `/progress/weight` 52.9 KB, the precache 294
-  files and 1,083.9 KB).
+  (CI run 47814457341: `/(app)/progress` 61.8 KB of 62, `/progress/weight` 52.9 KB, the precache
+  290 files and 1,085.7 KB). Open, from the review: `/(app)/progress` has about 0.15 KB of room, so
+  `v2/18f` must keep its page-side code (the Goal button, the aside, the goal row's handler and its
+  sheet's wiring) in `FigureRows` or `ListRow` form and its logic in the lazy chunk. When an entry
+  is tapped on the home and the sheet's code is still on its way, the spinner shows on Log, not on
+  the entry (`busy={logSheet.busy}`): a fix would add bytes to the home's chunk. The home's entry
+  buttons (`FigureRows`) have no press tint (spec 3.5 asks for the `ListRow` tint on press; spec
+  13.4's fallback allows `FigureRows`, which only changes the name's colour on a fine pointer's
+  hover); Weigh-ins' rows have it.
 - **v2/11e is over the budget plan on `/workout` and on the precache.** CI on its fixed head (run 47790093376) against main at `231807da` (run 47783481199): `/workout` 58.5 to 59.3 KB (+0.8 KB,
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB

@@ -76,6 +76,17 @@ describe('WeightRows, the weigh-ins as one list', () => {
 		expect(body).not.toContain('<div class="row');
 	});
 
+	it('draws the entry whose sheet is on its way busy, with a spinner, and no other', () => {
+		const body = html({ rows: ENTRIES, onentry: () => {}, onintent: () => {}, busy: 2 });
+		const buttons = body.match(/<button\b[^>]*data-testid="weigh-in"[^>]*>/g) ?? [];
+		expect(buttons[0]).toContain('aria-busy="true"');
+		expect(buttons[1]).not.toContain('aria-busy');
+		expect(body.match(/<svg\b/g)).toHaveLength(1);
+		expect(body.indexOf('<svg')).toBeLessThan(body.indexOf(`78.4${NBSP}kg</span>`));
+		expect(body.indexOf('<svg')).toBeLessThan(body.indexOf('data-day="2026-11-14"'));
+		expect(html({ rows: ENTRIES, onentry: () => {} })).not.toContain('aria-busy');
+	});
+
 	it('draws a list of no rows as an empty list', () => {
 		expect(html({ rows: [] })).not.toContain('<li');
 	});
