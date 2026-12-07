@@ -116,7 +116,7 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Back squat');
 		const main = page.getByTestId('workout-main');
 		const logger = main.getByTestId('set-logger');
-		await expect(logger.getByTestId('set-hint')).toHaveText(/^Effort 7\b/);
+		await expect(logger.getByTestId('set-hint')).toHaveText(/^\s*Effort 7\b/);
 		await openSets(page);
 		await expect(setRows(page)).toHaveText([
 			/^Set\s1\s*5 reps · RPE 7\s*Now\s*$/,

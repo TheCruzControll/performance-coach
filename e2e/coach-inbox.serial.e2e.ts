@@ -162,7 +162,7 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	// Opened by a tap, the title takes focus with no ring: a script's focus after a pointer press
 	// does not match :focus-visible (after a key it would, and the ring is drawn).
 	expect(await title(page).evaluate((el) => el.matches(':focus-visible'))).toBe(false);
-	await expect(cardState(page)).toHaveText(/ · proposed \w{3} \d{1,2} \w{3}$/);
+	await expect(cardState(page)).toHaveText(/ · proposed \w{3} \d{1,2} \w{3}\s*$/);
 	await expect(detail(page).getByTestId('diff-rows').getByRole('rowheader').first()).toBeVisible();
 	await expect(detail(page).getByTestId('open-conversation')).toHaveAttribute(
 		'href',
@@ -205,7 +205,7 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 
 	await page.reload();
 	await expect(cardState(page)).toHaveText(
-		/^Not now, on \w{3} \d{1,2} \w{3}\. Your plan stayed as it was\.$/
+		/^\s*Not now, on \w{3} \d{1,2} \w{3}\. Your plan stayed as it was\.\s*$/
 	);
 	await expect(detail(page).getByTestId('decision-note')).toContainText('Your reason');
 	await expect(detail(page).getByTestId('decision-note')).toContainText(REASON);

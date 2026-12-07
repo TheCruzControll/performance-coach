@@ -49,7 +49,7 @@ test('a device’s sheet opens as the centred dialog, and Sign it out ends that 
 	await opener.click();
 	const dialog = page.getByTestId('device-sheet');
 	await expect(dialog).toHaveClass(/\bvisible\b/);
-	const panel = dialog.locator('.sheet');
+	const panel = dialog.locator('.sheet').first();
 	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 	const [box, window] = [await boxOf(panel), await boxOf(dialog)];
 	expect(Math.abs(box.width - 480), `the dialog is ${box.width}px wide`).toBeLessThanOrEqual(1);

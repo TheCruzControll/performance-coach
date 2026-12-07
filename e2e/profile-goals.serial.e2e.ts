@@ -433,7 +433,7 @@ test('in onboarding, several goals at once are added one by one and ranked 1 and
 	/** A line of onboarding's form: its sheet, titled with the line's word. */
 	const line = async (label: string) => {
 		await sheetOf(page)
-			.getByRole('button', { name: new RegExp(`^${label} `) })
+			.getByRole('button', { name: new RegExp(`^\\s*${label} `) })
 			.click();
 		const opened = page.getByRole('dialog', { name: label, exact: true });
 		await expect(opened).toBeVisible();

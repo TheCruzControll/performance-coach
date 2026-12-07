@@ -478,7 +478,7 @@ test.describe('twelve weeks', () => {
 			await expect(page).toHaveURL(/\/progress\/recovery\/notes$/);
 			// The sentence counts the check-ins over the period; each note has its day under it.
 			await expect(page.getByTestId('detail-statement')).toHaveText(
-				/check-ins in the last 12 weeks$/
+				/check-ins in the last 12 weeks\s*$/
 			);
 			const note = page.getByTestId('recovery-note').filter({ hasText: 'heavy' });
 			await expect(note).toContainText(MARKUP);

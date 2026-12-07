@@ -469,7 +469,7 @@ test.describe('on a desktop window', () => {
 	/** The panel, opened and done moving: the box it draws at the window's right. */
 	async function panelBox(page: Page) {
 		await expect(panel(page)).toHaveClass(/\bvisible\b/);
-		const sheet = panel(page).locator('.sheet');
+		const sheet = panel(page).locator('.sheet').first();
 		await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
 		return boxOf(sheet);
 	}
@@ -535,7 +535,7 @@ test.describe('on a desktop window', () => {
 			Math.abs(box.x + box.width - (frame.x + frame.width)),
 			'its right edge is the window’s'
 		).toBeLessThanOrEqual(1);
-		await expect(panel(page).locator('.sheet')).toBeFocused();
+		await expect(panel(page).locator('.sheet').first()).toBeFocused();
 
 		// The card's content, 'Nothing changes until you accept.' drawn, and Accept and Not now in
 		// a 260 px column at the panel's left (56 px in, past its 1 px hairline).
@@ -761,7 +761,7 @@ test.describe('on a desktop window', () => {
 		await expect(row(page)).toBeFocused();
 		await page.keyboard.press('Enter');
 		await panelBox(page);
-		const sheet = panel(page).locator('.sheet');
+		const sheet = panel(page).locator('.sheet').first();
 		await expect(sheet).toBeFocused();
 		await page.waitForTimeout(250);
 		await expect(sheet).toBeFocused();

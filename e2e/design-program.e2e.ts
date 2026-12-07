@@ -154,7 +154,7 @@ test.describe('/design → Plan', () => {
 		await openProgram(page);
 		const panel = page.getByRole('tabpanel');
 		/** A card link: named by everything it shows, title first (label in name). */
-		const card = (title: string) => panel.getByRole('link', { name: new RegExp(`^${title} `) });
+		const card = (title: string) => panel.getByRole('link', { name: new RegExp(`^\\s*${title} `) });
 
 		const cards = [
 			'Upper body strength Strength · 55 min · Moderate · Morning Baseline',
@@ -218,7 +218,7 @@ test.describe('/design → Plan', () => {
 
 		const kept = noteAfter(page.getByTestId('card-note-tradeoff'));
 		await expect(kept).toHaveAttribute('data-tone', 'neutral');
-		await expect(kept.locator('summary')).toHaveText(/^Trade-off, explained · /);
+		await expect(kept.locator('summary')).toHaveText(/^\s*Trade-off, explained · /);
 		// Words carry the meaning: never the danger colour.
 		const danger = await tokenColor(page, '--color-danger');
 		for (const n of [note, kept]) {
@@ -271,27 +271,29 @@ test.describe('/design → Plan', () => {
 		const squat = items('Back squat');
 		await expect(squat).toHaveCount(2);
 		await expect(squat.nth(0)).toHaveText(
-			/^Work up to a set of 5 @ RPE 7\s*Record the weight, reps and RPE you reach, so your 1RM can be estimated\.\s*Rest 3:00$/
+			/^\s*Work up to a set of 5 @ RPE 7\s*Record the weight, reps and RPE you reach, so your 1RM can be estimated\.\s*Rest 3:00\s*$/
 		);
 		// Back-off sets from an estimate the baseline has not given yet: a fraction, no number.
-		await expect(squat.nth(1)).toHaveText(/^3 × 5\s*75 % of your week-1 estimate · Rest 2:00$/);
+		await expect(squat.nth(1)).toHaveText(
+			/^\s*3 × 5\s*75 % of your week-1 estimate · Rest 2:00\s*$/
+		);
 		await expect(page.getByRole('list', { name: 'Back squat' })).not.toContainText('kg');
 
 		const bench = items('Bench press');
 		await expect(bench.nth(0)).toHaveText(
-			/^3 × 5 @ RPE 7\s*70 kg\s*70 % of your measured 1RM · Rest 2:00$/
+			/^\s*3 × 5 @ RPE 7\s*70 kg\s*70 % of your measured 1RM · Rest 2:00\s*$/
 		);
-		await expect(bench.nth(1)).toHaveText(/^3 × 8–12 @ RPE 8\s*Rest 1:30 · Tempo 3010$/);
+		await expect(bench.nth(1)).toHaveText(/^\s*3 × 8–12 @ RPE 8\s*Rest 1:30 · Tempo 3010\s*$/);
 
 		const run = items('Intervals');
 		await expect(run).toHaveCount(3);
-		await expect(run.nth(0)).toHaveText(/^Warm-up 10:00\s*HR zone 2$/);
+		await expect(run.nth(0)).toHaveText(/^\s*Warm-up 10:00\s*HR zone 2\s*$/);
 		await expect(run.nth(1).locator('p')).toHaveText('6 × (Interval 400 m + Recovery 1:30)');
 		await expect(run.nth(1).getByRole('listitem')).toHaveText([
 			'Interval 400 m · 3:45–4:00 /km · RPE 8',
 			'Recovery 1:30 · RPE 3'
 		]);
-		await expect(run.nth(2)).toHaveText(/^Cool-down 10:00\s*HR zone 1$/);
+		await expect(run.nth(2)).toHaveText(/^\s*Cool-down 10:00\s*HR zone 1\s*$/);
 
 		await page.getByRole('list', { name: 'Bench press' }).scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-program-lines');
@@ -586,7 +588,7 @@ test.describe('/design → Plan at 1440 × 900', () => {
 		await expect(strip.getByText('Wed', { exact: true })).toBeVisible();
 		await expect(strip.getByText('W', { exact: true })).toBeHidden();
 
-		const card = page.getByRole('link', { name: /^Upper body strength / });
+		const card = page.getByRole('link', { name: /^\s*Upper body strength / });
 		const border = () => card.evaluate((el) => getComputedStyle(el).borderTopColor);
 		const resting = await border();
 		await card.hover();

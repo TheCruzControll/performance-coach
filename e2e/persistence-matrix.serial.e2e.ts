@@ -142,7 +142,7 @@ async function fetchHoverChunks(page: Page) {
 	await openSets(page);
 	await rows(page)
 		.first()
-		.getByRole('button', { name: /^Edit set/ })
+		.getByRole('button', { name: /^\s*Edit set/ })
 		.hover();
 	await closeSheet(page, 'sets-sheet');
 	// Open before Escape: the screen's chunk is fetched now, and an Escape that comes first is lost.

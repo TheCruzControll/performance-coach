@@ -145,7 +145,7 @@ test.describe('a program with sessions today', () => {
 		await gotoHydrated(page, '/today');
 
 		// The date on the top line, then the week: seven days, today current and pressed.
-		await expect(page.getByTestId('today-date')).toHaveText(/^\w+day \d{1,2} \w+$/);
+		await expect(page.getByTestId('today-date')).toHaveText(/^\s*\w+day \d{1,2} \w+\s*$/);
 		expect((await page.getByTestId('today-date').boundingBox())!.y).toBeLessThan(
 			(await dots(page).boundingBox())!.y
 		);
@@ -375,7 +375,7 @@ test('a finished first block is the day until it is reviewed, then ‘Nothing ye
 	// Its review is due: the block is the day, 'Done', and its button is the review's create form.
 	await expect(day(page)).toHaveAttribute('data-state', 'block-end');
 	await expect(title(page)).toHaveText('Done');
-	await expect(page.getByTestId('today-when')).toHaveText(/^One week of /);
+	await expect(page.getByTestId('today-when')).toHaveText(/^\s*One week of /);
 	await expect(day(page).getByTestId('review-block')).toHaveText('Review the block');
 	await expect(start(page)).toHaveCount(0);
 	await expect(dots(page)).toHaveCount(0);

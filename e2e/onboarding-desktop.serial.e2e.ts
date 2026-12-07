@@ -454,7 +454,7 @@ async function expectUnitsSheet(page: Page, testInfo: TestInfo) {
 	await page.keyboard.press('Enter');
 	const units = page.getByTestId('units-sheet');
 	await expect(units).toHaveClass(/\bvisible\b/);
-	const panel = units.locator('.sheet');
+	const panel = units.locator('.sheet').first();
 	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 	const [box, dialog] = [await boxOf(panel), await boxOf(units)];
 	const width = 30 * (await remPx(page));

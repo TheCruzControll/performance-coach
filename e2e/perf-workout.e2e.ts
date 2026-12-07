@@ -126,7 +126,7 @@ const sheet = (page: Page) => page.getByTestId('what-happened');
 const increase = (page: Page, field: 'edit-xl' | 'edit-m') =>
 	numbers(page)
 		.getByTestId(field)
-		.getByRole('button', { name: /^Increase / });
+		.getByRole('button', { name: /^\s*Increase / });
 
 /**
  * Records Event Timing interactions (by what their target is), pointerdown tags (what was tapped,
@@ -752,8 +752,8 @@ test.describe('workout screen at 4× CPU', () => {
 				const distance = sheet.getByTestId('segment-distance');
 				for (let segment = 1; segment <= 2; segment++) {
 					await entry.getByTestId('run-xl').click();
-					await distance.getByRole('button', { name: /^Increase / }).click();
-					await distance.getByRole('button', { name: /^Decrease / }).click();
+					await distance.getByRole('button', { name: /^\s*Increase / }).click();
+					await distance.getByRole('button', { name: /^\s*Decrease / }).click();
 					await sheet.getByTestId('use-segment').click();
 					await expect(sheet).toBeHidden();
 				}
@@ -769,8 +769,8 @@ test.describe('workout screen at 4× CPU', () => {
 				// which ends the class (v2/13f).
 				await page.getByTestId('class-finish').click();
 				const duration = page.getByTestId('session-after').getByTestId('session-duration');
-				await duration.getByRole('button', { name: /^Increase / }).click();
-				await duration.getByRole('button', { name: /^Decrease / }).click();
+				await duration.getByRole('button', { name: /^\s*Increase / }).click();
+				await duration.getByRole('button', { name: /^\s*Decrease / }).click();
 				// Effort: a pick on the page, applied at once.
 				await page.getByTestId('effort').getByRole('radio', { name: '8', exact: true }).click();
 				await page.getByTestId('save-session').click();

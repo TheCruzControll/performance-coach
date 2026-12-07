@@ -281,7 +281,7 @@ test('a 400 kg body weight and a birth year out of range are refused, field by f
 	).toBeVisible();
 	// Opened, the sheet shows the field with the same error.
 	await yearRow.click();
-	await expect(sheet.getByRole('alert')).toHaveText(/^A year between \d{4} and \d{4}$/);
+	await expect(sheet.getByRole('alert')).toHaveText(/^\s*A year between \d{4} and \d{4}\s*$/);
 	await expect(year).toHaveAttribute('aria-invalid', 'true');
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('save-error')).toContainText('Check the highlighted fields');

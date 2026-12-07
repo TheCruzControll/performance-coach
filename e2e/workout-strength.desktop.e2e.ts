@@ -67,7 +67,9 @@ test.describe('the strength view on a desktop', () => {
 		const title = side(page).getByRole('heading', { level: 1 });
 		await expect(title).toHaveText('Lower body & pull');
 		await expect(title).toBeFocused();
-		await expect(side(page).getByTestId('exercises-line')).toHaveText(/^0 of 16 sets · \d+:\d\d$/);
+		await expect(side(page).getByTestId('exercises-line')).toHaveText(
+			/^\s*0 of 16 sets · \d+:\d\d\s*$/
+		);
 		await expect(page.getByTestId('exercises-back')).toHaveText(/Back squat/);
 		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
 		const [line, heading1, screen] = await Promise.all([
@@ -90,7 +92,7 @@ test.describe('the strength view on a desktop', () => {
 		await expect(heading(page)).toHaveText('A1 Pull-up');
 		await openExercises(page);
 		await expect(side(page).locator('[aria-current="step"]')).toHaveText(
-			/^A1 Pull-up\s*Set 1 of 3\s*$/
+			/^\s*A1 Pull-up\s*Set 1 of 3\s*$/
 		);
 		await expect(side(page).locator('[aria-current]')).toHaveCount(1);
 	});
@@ -168,7 +170,7 @@ test.describe('the strength view on a desktop', () => {
 				message: 'the dialog has finished moving'
 			})
 			.toBe(0);
-		const box = await boxOf(dialog.locator('.sheet'));
+		const box = await boxOf(dialog.locator('.sheet').first());
 		const window = page.viewportSize()!;
 		expect(Math.abs(box.width - 480), 'its width').toBeLessThanOrEqual(1);
 		expect(

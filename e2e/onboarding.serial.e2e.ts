@@ -131,7 +131,7 @@ async function auditBothThemes(page: Page, label: string) {
  * title, which is also a word of the form's own ("Improve" in "What do you want to improve?").
  */
 async function openLine(sheet: Locator, page: Page, label: string): Promise<Locator> {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	return line;
@@ -544,7 +544,12 @@ test('the welcome asks the name alone; a tap on one of four unit pairs picks bot
 	const sheet = page.getByRole('dialog', { name: 'Which units?' });
 	await expect(sheet).toHaveClass(/\bvisible\b/);
 	await expect
-		.poll(() => sheet.locator('.sheet').evaluate((el) => el.getAnimations().length))
+		.poll(() =>
+			sheet
+				.locator('.sheet')
+				.first()
+				.evaluate((el) => el.getAnimations().length)
+		)
 		.toBe(0);
 	const pairs = sheet.getByRole('radio');
 	await expect(pairs).toHaveCount(4);

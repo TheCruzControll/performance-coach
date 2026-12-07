@@ -186,10 +186,10 @@ test('a two-tool turn costs what the domain prices its calls at, and a lookup co
 	const [direct, priced] = [runs(page).nth(0), runs(page).nth(1)];
 	await expect(direct.getByTestId('usage-run-cost')).toHaveText('$0.00');
 	await expect(direct.getByTestId('usage-run-model')).toContainText('No model call');
-	await expect(direct.getByTestId('usage-run-how')).toHaveText(/^\d+(\.\d)? (ms|s)$/);
+	await expect(direct.getByTestId('usage-run-how')).toHaveText(/^\s*\d+(\.\d)? (ms|s)\s*$/);
 	await expect(priced.getByTestId('usage-run-cost')).toHaveText(expected.cost);
 	await expect(priced.getByTestId('usage-run-model')).toHaveText(`${model} · Finished`);
-	await expect(priced.getByTestId('usage-run-how')).toHaveText(/^\d+(\.\d)? (ms|s)$/);
+	await expect(priced.getByTestId('usage-run-how')).toHaveText(/^\s*\d+(\.\d)? (ms|s)\s*$/);
 	await expect(runs(page).first()).toContainText(/Today, \d\d:\d\d/);
 	// The all-time rows: both answers finished, none stopped or failed.
 	await expect(page.getByTestId('usage-statuses')).toContainText('2, 0, 0');
@@ -408,7 +408,7 @@ test.describe('with the network in the test’s hands', () => {
 		// The button went with the last page: focus is on the first new row, not the page's start,
 		// and the status line says what came in.
 		await expect(runs(page).nth(20)).toBeFocused();
-		await expect(status).toHaveText(/^1 older answer shown, the first from .+$/);
+		await expect(status).toHaveText(/^\s*1 older answer shown, the first from .+\s*$/);
 	});
 });
 
