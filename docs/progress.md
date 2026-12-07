@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-06, from `main` at the merge of #790.
+Last updated: 2026-12-07, from `main` at the merge of #903.
 
 ## Milestones
 
@@ -354,17 +354,12 @@ and updates milestones.md.
   `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
   'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
   to prove.
-- **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
-  PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
-  `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
-  built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
-  is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
-- **Instrument v2 rows open or being built.** Open pull requests: `v2/11i` (PR 882), `v2/12d`
-  (PR 879, the last of `v2/12`), `v2/13e` (PR 881) and `perf/progress-headroom` (PR 875, room on
-  Progress's home for `v2/17h` and `v2/18d`). `v2/15g` (PR 842) is parked over the lift route's
-  JS budget and `v2/15h` waits on it. Still to build: `v2/11e` to `v2/11h` and `v2/11k`, `v2/13f`
-  and `v2/13g`, `v2/17h` and `v2/18d` to `v2/18f`. `v2/05`, `v2/08`, `v2/10`, `v2/14`, `v2/16`,
-  `v2/19` and `v2/20` are complete (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** On a train (PR 904): `v2/11g` (PR 898) and `v2/11h`
+  (PR 900). `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
+  Still to build: `v2/11k` and `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress`
+  and needs the goal's code kept out of the home's initial JS, or an owner decision). `v2/05`,
+  `v2/08`, `v2/10`, `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
+  (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
   found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
   set or an effort chip, and one on Start next set landed on the next set's Done and logged a set
