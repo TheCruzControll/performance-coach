@@ -221,6 +221,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   px inside that column (`workout-run.serial` measures it so). Filling the width would change
   strength's `/workout` from 640 to 1023 px too. Closed by: the owner's answer, a Shell change for
   both views if the full width is wanted.
+- **The class's How was it? keeps three things Paper's F8 does not draw (v2/13e).** The plan's line
+  (`Class · 90 min · RPE 7`), the status word above Save and the Session options row stay, because
+  until `v2/13f` the class has no live screen to say the plan or take Something hurts, and its Save
+  only logs (the header's Finish ends the class). Closed by: `v2/13f`, which gives the plan to the
+  live hint, ends the class in Save and moves the rows to the × menu.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch

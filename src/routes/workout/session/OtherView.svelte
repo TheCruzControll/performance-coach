@@ -1,21 +1,22 @@
 <!--
   @component
-  An other session (PRD §7, §8; Instrument v2, Paper 4 · Train "How long, how hard"): what the
-  plan asked for, or "Today · your own session"; the duration's stepper (the stopwatch's minutes
-  until changed) at the foot of the room; then What kind, Effort, Notes, More to keep and Session
-  options as rows, each opening its sheet over the page (PickRow, SheetRow): the type as a pick,
-  1 to 10 with its word (EffortScale), the notes, and the plan's metrics or the owner's own
-  (KeepRows); Save at the foot. The title is the workout header's.
+  An other session's "How was it?" (PRD §7, §8; Instrument v2, Paper F8 "A class, after", v2/13e):
+  the heading, the duration's stepper (the stopwatch's minutes until changed, 60 px), the effort
+  question inline (EffortRow, 1 to 10 in two rows, Leave it out), then What kind and the plan's
+  metrics or the owner's own as rows (KeepRows, inline; "Add something to track" on a session of
+  your own), and Save at the foot with "Add a note" under it, a sheet for the one note. The title
+  is still the workout header's (v2/13f takes the header away and gives the class its live screen).
   - Every change is a draft on this device (session.draft), so a reload restores it; nothing is
     sent until Save. Save sends one other.log with every value and clears the draft
     (session-log.ts); saving again after a change sends another, which edits the one record, after
-    it synced too.
+    it synced too. Its words are Save class, Save session, or Save changes once one is saved.
   - A value Save cannot send is marked at its row (and in its sheet), and the first such row takes
     the focus; a change this device could not save says so, with Retry.
-  - Session options opens the session's quick actions, What happened? (SessionActionsSheet.svelte,
-    loaded on its first intent): Something hurts, which ends the session, Swap to a lighter
-    session, where Muay Thai has a lighter format (the type it picks sets What kind here, a draft
-    as any change, and Save sends it), and Ask the coach.
+  - Session options (until 13f's live screen carries its words) opens the session's quick
+    actions, What happened? (SessionActionsSheet.svelte, loaded on its first intent): Something
+    hurts, which ends the session, Swap to a lighter session, where Muay Thai has a lighter format
+    (the type it picks sets What kind here, a draft as any change, and Save sends it), and Ask the
+    coach.
   One column at every width: from 1024 px the Shell centres it at the readable width. Every control
   has hover and :focus-visible states (the primitives').
 -->
@@ -28,17 +29,16 @@
 	} from '#lib/client/workout/active.svelte.ts';
 	import type { OtherFields } from '#lib/domain/workout/index.ts';
 	import Button from '#lib/ui/components/Button.svelte';
+	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import NumberStepper from '#lib/ui/components/NumberStepper.svelte';
 	import PickRow from '#lib/ui/components/PickRow.svelte';
-	import SheetRow from '#lib/ui/components/SheetRow.svelte';
 	import TextArea from '#lib/ui/components/TextArea.svelte';
-	import EffortScale from './EffortScale.svelte';
+	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import KeepRows from './KeepRows.svelte';
 	import {
 		KIND_WORDS,
-		metricField,
 		saveActions,
 		SESSION_MINUTES,
 		shownValues,
@@ -47,11 +47,11 @@
 		type SessionErrors
 	} from './session-log.ts';
 	import {
-		effortWord,
-		keptSummary,
+		AFTER_WORDS,
 		KIND_CHOICES,
-		notesValue,
-		ownSessionLine
+		noteLink,
+		ownSessionLine,
+		saveWords
 	} from './session-words.ts';
 	import type SessionActionsSheet from '../SessionActionsSheet.svelte';
 
@@ -102,16 +102,6 @@
 		persist();
 	}
 
-	/** A refused metric marks More to keep: which one, and why. */
-	const keepError = $derived.by(() => {
-		const marked = values.metrics.find((m) => errors[metricField(m.key)]);
-		if (marked) return `${marked.label}: ${errors[metricField(marked.key)]}`;
-		return errors.metrics ?? null;
-	});
-
-	/** A value not given yet is its row's placeholder ('Add', in tertiary). */
-	const shown = (value: string) => (value === 'Add' ? undefined : value);
-
 	let main: HTMLElement | undefined = $state();
 
 	async function save() {
@@ -142,6 +132,31 @@
 					: 'Saved'
 	);
 
+	// The note: its sheet edits a copy, and Save note sets the value (a draft, as any change).
+	let noting = $state(false);
+	let noteDraft = $state('');
+	function openNote(event: MouseEvent) {
+		(event.currentTarget as HTMLElement).focus();
+		noteDraft = values.notes ?? '';
+		noting = true;
+	}
+	function saveNote() {
+		edit({ notes: noteDraft });
+		noting = false;
+	}
+
+	// The page's title is the screen's while it shows. Not a <title> element: Svelte never puts a
+	// page's title back, so finishing through the header would leave this one in the tab.
+	$effect(() => {
+		const before = document.title;
+		const mine = `${AFTER_WORDS.title} · Session · Performance Coach`;
+		document.title = mine;
+		return () => {
+			// Whatever took the screen's place may have set its own title already.
+			if (document.title === mine) document.title = before;
+		};
+	});
+
 	// The quick actions: fetched on the row's first intent, opened on each tap.
 	let Actions = $state.raw<typeof SessionActionsSheet | null>(null);
 	let acting = $state.raw<object | null>(null);
@@ -157,39 +172,59 @@
 	}
 </script>
 
-<section class="main" aria-label={view.workout.title} bind:this={main} data-testid="session-main">
+<section
+	class="main"
+	aria-labelledby="session-after-title"
+	bind:this={main}
+	data-testid="session-after"
+>
 	<div class="entry" data-testid="session-entry">
-		{#if plan && view.workout.plannedSessionId}
-			<p class="line" data-testid="session-plan">
-				{[
-					KIND_WORDS[plan.kind],
-					`${plan.durationMinutes} min`,
-					plan.targetRpe !== null && `RPE ${plan.targetRpe}`
-				]
-					.filter(Boolean)
-					.join(' · ')}
-			</p>
-		{:else}
-			<p class="line" data-testid="session-line">
-				{ownSessionLine(view.workout.startedAt, now)}
-			</p>
-		{/if}
-		<div class="room"></div>
-		<NumberStepper
-			label="Duration"
-			size="md"
-			hideLabel
-			value={values.durationMinutes}
-			min={SESSION_MINUTES[0]}
-			max={SESSION_MINUTES[1]}
-			step={1}
-			bigStep={5}
-			unit="min"
-			error={errors.durationMinutes}
-			onchange={(durationMinutes) => edit({ durationMinutes })}
-			ondraft={(durationMinutes) => durationMinutes !== null && edit({ durationMinutes })}
-			data-testid="session-duration"
-		/>
+		<div class="head">
+			<h2 id="session-after-title" class="title">{AFTER_WORDS.title}</h2>
+			{#if plan && view.workout.plannedSessionId}
+				<p class="line" data-testid="session-plan">
+					{[
+						KIND_WORDS[plan.kind],
+						`${plan.durationMinutes} min`,
+						plan.targetRpe !== null && `RPE ${plan.targetRpe}`
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				</p>
+			{:else}
+				<p class="line" data-testid="session-line">
+					{ownSessionLine(view.workout.startedAt, now)}
+				</p>
+			{/if}
+		</div>
+		<div class="duration">
+			<NumberStepper
+				label="Duration"
+				size="lg"
+				value={values.durationMinutes}
+				min={SESSION_MINUTES[0]}
+				max={SESSION_MINUTES[1]}
+				step={1}
+				bigStep={5}
+				chars={3}
+				unit="min"
+				error={errors.durationMinutes}
+				onchange={(durationMinutes) => edit({ durationMinutes })}
+				ondraft={(durationMinutes) => durationMinutes !== null && edit({ durationMinutes })}
+				data-testid="session-duration"
+			/>
+		</div>
+		<div class="effort">
+			<EffortRow
+				scale="ten"
+				clearable
+				legend={AFTER_WORDS.effort}
+				value={values.rpe}
+				error={errors.rpe}
+				onpick={(rpe) => edit({ rpe })}
+				onclear={() => edit({ rpe: null })}
+			/>
+		</div>
 		<div class="rows">
 			<PickRow
 				label="What kind"
@@ -198,44 +233,12 @@
 				error={errors.kind}
 				data-testid="session-kind"
 			/>
-			<SheetRow
-				label="Effort"
-				title="How hard was it"
-				value={values.rpe === null ? undefined : effortWord(values.rpe)}
-				error={errors.rpe}
-				data-testid="session-effort"
-			>
-				<EffortScale value={values.rpe} onpick={(rpe) => edit({ rpe })} />
-			</SheetRow>
-			<SheetRow
-				label="Notes"
-				value={shown(notesValue(values.notes))}
-				error={errors.notes}
-				data-testid="session-notes-row"
-			>
-				<TextArea
-					label="Notes"
-					maxlength={500}
-					error={errors.notes}
-					bind:value={() => values.notes ?? '', (notes) => edit({ notes })}
-					data-testid="session-notes"
-				/>
-			</SheetRow>
-			{#if template === null || values.metrics.length > 0}
-				<SheetRow
-					label="More to keep"
-					value={shown(keptSummary(values.metrics))}
-					error={keepError}
-					data-testid="session-keep"
-				>
-					<KeepRows
-						metrics={values.metrics}
-						{template}
-						{errors}
-						onchange={(metrics) => edit({ metrics })}
-					/>
-				</SheetRow>
-			{/if}
+			<KeepRows
+				metrics={values.metrics}
+				{template}
+				{errors}
+				onchange={(metrics) => edit({ metrics })}
+			/>
 			<ListRow
 				title="Session options"
 				aria-haspopup="dialog"
@@ -244,6 +247,7 @@
 				data-testid="session-actions"
 			/>
 		</div>
+		<div class="room"></div>
 	</div>
 
 	<div class="save" data-testid="session-save">
@@ -261,9 +265,28 @@
 			onclick={save}
 			data-testid="save-session"
 		>
-			{view.other ? 'Save changes' : 'Save session'}
+			{view.other ? 'Save changes' : saveWords(values.kind)}
 		</Button>
+		<button
+			type="button"
+			class="link"
+			aria-haspopup="dialog"
+			onclick={openNote}
+			data-testid="session-note">{noteLink(values.notes)}</button
+		>
 	</div>
+	<BottomSheet bind:open={noting} title={AFTER_WORDS.noteTitle} data-testid="session-note-sheet">
+		<TextArea
+			label="Note"
+			maxlength={500}
+			error={errors.notes}
+			bind:value={noteDraft}
+			data-testid="session-notes"
+		/>
+		{#snippet footer()}
+			<Button size="lg" block onclick={saveNote} data-testid="save-note">Save note</Button>
+		{/snippet}
+	</BottomSheet>
 </section>
 
 {#if Actions && acting && active.store}
@@ -288,11 +311,24 @@
 		min-width: 0;
 	}
 
-	/* Paper: the line at the top, the room, then the duration and the rows at the foot. */
 	.entry {
 		display: flex;
 		flex: 1;
 		flex-direction: column;
+	}
+
+	/* Paper F8: the statement 32/38 in Hubot, 28 above the duration; the plan's line (kept until
+	   13f's live screen has its hint) quiet under it. */
+	.head {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-10);
+	}
+
+	.title {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
 	}
 
 	.line {
@@ -300,15 +336,24 @@
 		color: var(--color-text-secondary);
 	}
 
-	.room {
-		flex: 1;
-		min-height: var(--space-8);
+	.duration {
+		padding-top: var(--space-7);
+	}
+
+	/* The scale's legend 17/26 with 16 under it; 24 under the scale, then the rows' hairline. */
+	.effort {
+		padding-top: var(--space-8);
+		padding-bottom: var(--space-6);
 	}
 
 	.rows {
 		display: grid;
-		margin-top: var(--space-7);
 		border-top: 1px solid var(--color-hairline);
+	}
+
+	.room {
+		flex: 1;
+		min-height: var(--space-8);
 	}
 
 	/* Save stays in the thumb zone, stuck to the screen's foot above the home indicator; the rows
@@ -331,6 +376,28 @@
 		font: var(--type-secondary);
 		color: var(--color-text-tertiary);
 		text-align: center;
+	}
+
+	/* The one link under Save, centred: its box the 44 px target. */
+	.link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		justify-self: center;
+		min-height: var(--touch-target);
+		padding: 0 var(--space-2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-text-secondary);
+		font: var(--type-secondary);
+		cursor: pointer;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.link:hover {
+			color: var(--color-text);
+		}
 	}
 
 	@media (width >= 64rem) {

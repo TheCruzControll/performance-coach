@@ -769,15 +769,11 @@ test.describe('workout screen at 4× CPU', () => {
 				const duration = entry.getByTestId('session-duration');
 				await duration.getByRole('button', { name: /^Increase / }).click();
 				await duration.getByRole('button', { name: /^Decrease / }).click();
-				// Effort: its row opens its sheet, a pick applies at once, and Close shuts it.
-				await page.getByTestId('session-effort').click();
-				const effort = page.getByRole('dialog', { name: 'How hard was it', exact: true });
-				await effort.getByRole('radio', { name: '8', exact: true }).click();
-				await effort.getByRole('button', { name: 'Close' }).click();
-				await expect(effort).toBeHidden();
+				// Effort: a pick on the page, applied at once.
+				await page.getByTestId('effort').getByRole('radio', { name: '8', exact: true }).click();
 				await page.getByTestId('save-session').click();
 				await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
-				return 6;
+				return 4;
 			}
 		]
 	] as const) {
