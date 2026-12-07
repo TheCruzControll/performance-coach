@@ -12,6 +12,7 @@ import { dependantsOf } from '#lib/client/workout/outbox-rules.ts';
 import type { OutboxEntry } from '#lib/client/workout/outbox-rules.ts';
 import { discardAbandons, loggedIn } from '#lib/client/workout/store.ts';
 import type { FieldErrors } from '#lib/domain/validation.ts';
+import type { DiscardOffer } from '#lib/domain/workout/discard.ts';
 import type { Mutation } from '#lib/domain/workout/index.ts';
 import type { FamilyFixes } from './registry.ts';
 
@@ -44,19 +45,6 @@ export const HELD_END_WORDS = {
 	refused:
 		'The server still has this workout in progress and did not take this change. It stays until it goes through. Try again to send it once more.'
 } as const;
-
-/**
- * What the sync sheet offers for a parked change, from the outbox and the store's heldEnds:
- * - held: the end of a workout the server holds. No Discard, only these words, and Try again:
- *   `resend` when it was refused, so Try again re-queues it through Fix (sentAgain), since the
- *   outbox's own Try again only re-queues a stuck change.
- * - abandon: a stuck start, whose Discard ends the workout as abandoned; `n` changes logged in it go.
- * - discard: `n` changes go, this one and those that depend on it, less any end held for the server.
- */
-export type DiscardOffer =
-	| { kind: 'held'; words: string; resend: boolean }
-	| { kind: 'abandon'; n: number; words: string }
-	| { kind: 'discard'; n: number };
 
 export function discardOffer(
 	entries: readonly OutboxEntry[],

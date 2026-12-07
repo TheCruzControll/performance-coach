@@ -365,8 +365,10 @@ test.describe('logging an other session', () => {
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
 		const issue = page.getByTestId('sync-sheet').getByTestId('sync-issue');
-		await expect(issue).toContainText('Session details');
-		await expect(issue).toContainText('Metric: Kicks is not one of this session’s metrics');
+		// The change and why are the dialog's sentence (v2/12c).
+		await expect(page.getByTestId('sync-sheet')).toHaveAccessibleDescription(
+			/^Session details\. .*Metric: Kicks is not one of this session’s metrics/
+		);
 		await issue.getByTestId('fix-change').click();
 
 		const fix = page.getByTestId('other-fix');
