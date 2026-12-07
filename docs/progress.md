@@ -38,6 +38,25 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 Sets so far and the set editor in rows (`v2/11g`), the seventh of eleven for
+  `v2/11`.** Sets so far (`SetsSheet.svelte`, `SetRow.svelte`, C2): 'Set n' follows the row's
+  colour (tertiary on a to-do row, which draws no state word but keeps it in its name), the current
+  row's numbers are 600, every row keeps the chevron's 14 px lane so the state words end on one
+  line, and the last set keeps its hairline above Add a set, which sits alone in its own
+  container. The editor (`SetEditSheet.svelte`, C3, C4) is titled 'Set n' ('Fix set n' from the
+  sync sheet) with the load and the amount as the 60 px steppers of Changing a number, then rows:
+  Missed reps ('None' for 0; `StepperRow`, 'How many reps did you miss?'), RPE ('None' or the
+  number; `PickRow`, 6 to 10 in halves and 'No RPE') and Warm-up (On, Off; `SwitchRow`), then Save
+  and the link Delete this set. Delete is a step of the sheet: 'Delete set n?', 'There’s no undo.
+  You can log it again after.', a red 'Delete it' and 'Keep it', which has the focus and goes back
+  to the editor; a skipped set opens on 'Undo skipping set n?' with 'Undo the skip' and 'Keep it
+  skipped'. `deletable`, `saving` and `saveError`, the fix line and its `role="alert"` are kept.
+  The 56 px pin, its container-query sizes and the chips in the editor are gone (`RpeChips` stays
+  for a run's and a class's Summary and Fix). Not drawn any more: the warm-up sentence, the
+  missed-reps hint and the exercise's name under the title. e2e written, CI's to run:
+  `workout-sets` (and `.desktop`, whose keyboard walk now goes through the rows' sheets),
+  `workout-sync.serial`, `history-fix.serial`, `design-workout`. `precacheKb` and `precacheFiles`
+  are not changed.
 - **Instrument v2 a class's "How was it?" (`v2/13e`), the fifth of seven for `v2/13`.**
   `/workout/session` draws Paper's F8 in the page, still under the workout header (`v2/13f` takes
   the header away): the heading, the duration as a 60 px stepper, the effort question inline

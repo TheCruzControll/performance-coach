@@ -71,6 +71,9 @@ const editButton = (page: Page, index: number) =>
 		.getByRole('button', { name: /^Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 const stepper = (page: Page, id: string) => page.getByTestId(id).getByRole('spinbutton');
+/** A row of the editor that answers in a sheet of its own (RPE, Missed reps): that sheet. */
+const answerSheet = (page: Page, question: 'RPE' | 'How many reps did you miss?') =>
+	page.getByRole('dialog', { name: question });
 /** What happened? (M1), from the set's link. */
 async function happened(page: Page) {
 	await logger(page).getByTestId('set-more').click();
@@ -125,19 +128,37 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(1);
 
 		await editButton(page, 0).click();
-		await expect(editor(page).getByRole('heading', { name: 'Edit set 1' })).toBeVisible();
-		await expect(editor(page)).toContainText('Back squat');
+		await expect(editor(page).getByRole('heading', { name: 'Set 1' })).toBeVisible();
 		await expect(stepper(page, 'edit-load')).toHaveAttribute('aria-valuenow', '100');
 		await expect(stepper(page, 'edit-amount')).toHaveAttribute('aria-valuenow', '5');
-		await expect(editor(page).getByRole('radio', { name: 'No RPE', exact: true })).toBeChecked();
-		// Editing a logged set keeps its controls at 56 px until v2/11 (only Fix has the 60 px).
+		// The answers are rows, each with its value at its end (C3): the set was logged with no
+		// effort and no misses, and is not a warm-up.
+		await expect(editor(page).getByTestId('edit-missed')).toContainText('None');
+		await expect(editor(page).getByTestId('edit-rpe')).toContainText('None');
+		await expect(editor(page).getByTestId('edit-warmup')).toContainText('Off');
+		await expect(editor(page).getByTestId('save-set')).toHaveText(/^\s*Save\s*$/);
+		await expect(editor(page).getByTestId('delete-set')).toHaveText(/^\s*Delete this set\s*$/);
+		// RPE opens its own sheet over the editor, on the set's answer.
+		await editor(page).getByTestId('edit-rpe').click();
+		await expect(
+			answerSheet(page, 'RPE').getByRole('radio', { name: 'No RPE', exact: true })
+		).toBeChecked();
+		await page.keyboard.press('Escape');
+		await expect(answerSheet(page, 'RPE')).toBeHidden();
+		await editor(page).getByTestId('edit-missed').click();
+		await expect(
+			answerSheet(page, 'How many reps did you miss?').getByRole('spinbutton')
+		).toHaveAttribute('aria-valuenow', '0');
+		await page.keyboard.press('Escape');
+		await expect(answerSheet(page, 'How many reps did you miss?')).toBeHidden();
+		// Editing a logged set has the steppers of Changing a number: 60 px circles (v2/11g).
 		for (const name of [/^Decrease /, /^Increase /]) {
 			const box = await editor(page)
 				.getByTestId('edit-load')
 				.getByRole('button', { name })
 				.boundingBox();
-			expect(Math.abs(box!.width - 56), 'a control is 56 px wide').toBeLessThanOrEqual(1);
-			expect(Math.abs(box!.height - 56), 'a control is 56 px tall').toBeLessThanOrEqual(1);
+			expect(Math.abs(box!.width - 60), 'a control is 60 px wide').toBeLessThanOrEqual(1);
+			expect(Math.abs(box!.height - 60), 'a control is 60 px tall').toBeLessThanOrEqual(1);
 		}
 		await captureScreen(page, testInfo, 'workout-set-edit');
 		await enter(page, 'edit-amount', '4');
@@ -212,14 +233,27 @@ test.describe('set actions (IndexedDB only)', () => {
 		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
 
-		// A skipped set has nothing to edit: its sheet offers Delete skip, after a confirmation.
+		// A skipped set has nothing to edit: it opens on the undo step, whose safe row has the focus.
 		await editButton(page, 0).click();
-		await expect(editor(page).getByRole('heading', { name: 'Set 1 · Skipped' })).toBeVisible();
+		await expect(editor(page).getByRole('heading', { name: 'Undo skipping set 1?' })).toBeVisible();
 		await expect(editor(page).getByTestId('save-set')).toHaveCount(0);
-		await editor(page).getByTestId('delete-set').click();
-		await expect(editor(page).getByRole('alert')).toHaveText(
-			"Delete the skip of set 1? There's no undo."
-		);
+		await expect(editor(page).getByTestId('delete-set')).toHaveCount(0);
+		await expect(editor(page).getByText('It becomes a set to do again.')).toBeVisible();
+		await expect(editor(page).getByTestId('keep-set')).toHaveText(/^\s*Keep it skipped\s*$/);
+		await expect(editor(page).getByTestId('keep-set')).toBeFocused();
+		// Undoing is not a loss: the row is plain, not red.
+		await expect(editor(page).getByTestId('confirm-delete')).toHaveText(/^\s*Undo the skip\s*$/);
+		const colour = (id: string) =>
+			editor(page)
+				.getByTestId(id)
+				.evaluate((el) => getComputedStyle(el).color);
+		expect(await colour('confirm-delete')).toBe(await colour('keep-set'));
+		// Keep it skipped closes, and nothing was sent.
+		await editor(page).getByTestId('keep-set').click();
+		await expect(editor(page)).toBeHidden();
+		expect(await outboxOf(page, 'set.delete')).toEqual([]);
+		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
+		await editButton(page, 0).click();
 		await editor(page).getByTestId('confirm-delete').click();
 		await expect(editor(page)).toBeHidden();
 		await openSets(page);
@@ -312,14 +346,27 @@ test.describe('set actions (IndexedDB only)', () => {
 		expect(extra.payload).toMatchObject({ setIndex: 4, isExtra: true, weight: 100, reps: 10 });
 
 		await editButton(page, 3).click();
-		await expect(editor(page).getByRole('heading', { name: 'Edit set 4' })).toBeVisible();
+		await expect(editor(page).getByRole('heading', { name: 'Set 4' })).toBeVisible();
 		await editor(page).getByTestId('delete-set').click();
-		await expect(editor(page).getByRole('alert')).toHaveText("Delete set 4? There's no undo.");
+		await expect(editor(page).getByRole('heading', { name: 'Delete set 4?' })).toBeVisible();
+		await expect(
+			editor(page).getByText('There’s no undo. You can log it again after.')
+		).toBeVisible();
+		await expect(editor(page).getByTestId('confirm-delete')).toHaveText(/^\s*Delete it\s*$/);
+		// Red, where Keep it is the text colour: the one that cannot be taken back.
+		const delColour = await editor(page)
+			.getByTestId('confirm-delete')
+			.evaluate((el) => getComputedStyle(el).color);
+		const keepColour = await editor(page)
+			.getByTestId('keep-set')
+			.evaluate((el) => getComputedStyle(el).color);
+		expect(delColour).not.toBe(keepColour);
 		await expect(editor(page).getByTestId('keep-set')).toBeFocused();
 		expect(await outboxOf(page, 'set.delete')).toEqual([]);
-		// Keep it goes back to the editor; the second ask deletes.
+		// Keep it goes back to the editor, on Delete this set; the second ask deletes.
 		await editor(page).getByTestId('keep-set').click();
-		await expect(editor(page).getByRole('alert')).toHaveCount(0);
+		await expect(editor(page).getByRole('heading', { name: 'Set 4' })).toBeVisible();
+		await expect(editor(page).getByTestId('delete-set')).toBeFocused();
 		await editor(page).getByTestId('delete-set').click();
 		await editor(page).getByTestId('confirm-delete').click();
 		await expect(editor(page)).toBeHidden();
@@ -435,7 +482,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await editButton(page, 0).hover();
 		await expect.poll(() => fetched.length).toBe(1);
 		await editButton(page, 0).click();
-		await expect(editor(page).getByRole('heading', { name: 'Edit set 1' })).toBeVisible();
+		await expect(editor(page).getByRole('heading', { name: 'Set 1' })).toBeVisible();
 		await editor(page).getByRole('button', { name: 'Close' }).click();
 		await expect(editor(page)).toBeHidden();
 		await expect(editButton(page, 0)).toBeFocused();
@@ -457,7 +504,7 @@ test.describe('set actions (IndexedDB only)', () => {
 			await complete(page);
 			await openSets(page);
 			await editButton(page, 0).click();
-			await expect(editor(page).getByRole('heading', { name: 'Edit set 1' })).toBeVisible();
+			await expect(editor(page).getByRole('heading', { name: 'Set 1' })).toBeVisible();
 			expect(await audit(page), 'editor').toEqual([]);
 			await editor(page).getByTestId('delete-set').click();
 			expect(await audit(page), 'confirmation').toEqual([]);

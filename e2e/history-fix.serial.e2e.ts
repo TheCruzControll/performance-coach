@@ -160,7 +160,7 @@ async function openWhichSet(page: Page) {
 async function openEditor(page: Page) {
 	await openWhichSet(page);
 	await page.getByTestId('fix-set').filter({ hasText: 'Set 2' }).click();
-	await expect(editor(page).getByRole('heading', { name: 'Edit set 2' })).toBeVisible();
+	await expect(editor(page).getByRole('heading', { name: 'Set 2' })).toBeVisible();
 }
 
 /** Types a value into a stepper, as the owner does by tapping it. */
@@ -256,7 +256,7 @@ test.describe('Fix on a strength session', () => {
 
 		// Set 2: today's editor with its values, and no way to delete the set.
 		await sets.nth(1).click();
-		await expect(editor(page).getByRole('heading', { name: 'Edit set 2' })).toBeVisible();
+		await expect(editor(page).getByRole('heading', { name: 'Set 2' })).toBeVisible();
 		await expect(editor(page)).toContainText(squat.name);
 		await expect(stepper(page, 'edit-load')).toHaveAttribute('aria-valuenow', '100');
 		await expect(stepper(page, 'edit-amount')).toHaveAttribute('aria-valuenow', '5');

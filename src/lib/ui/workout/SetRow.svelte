@@ -3,13 +3,16 @@
   One set of the exercise, as a list item (set-words.ts's setRows), as Sets so far draws it (v2/10d,
   Paper "C2 Sets so far"): 'Set 2' in its column, what it asks for (or what was done), and its
   state in words at the end, never by colour alone.
-  - to do: quiet; current: 'Now' in 600, marked aria-current
+  - to do: quiet, with no state word drawn (its name keeps it); current: its numbers and 'Now' in
+    600, marked aria-current (v2/11g, Paper C2: 'Set 2' follows the row's colour)
   - done ('Done'), missed ('2 missed'), skipped, extra: said in words; 'Not saved on this device'
     in the danger tone
   A logged or skipped set given `onedit` is a button that opens its editor, named 'Edit set 2 …',
   with a chevron; its first hover or touch (a touch enters it first) calls `onintent`, so the
   editor's code is on its way before the tap lands. From a desktop pointer it tints on hover; the
-  keyboard gets the amber ring. Rows are 60 px, a hairline under each but the last. The plate
+  keyboard gets the amber ring. Every row reserves the chevron's lane (14 px), so the state words
+  of editable and display-only rows end on one line. Rows are 60 px, a hairline under each but the
+  last. The plate
   calculator is the exercise sheet's row now (v2/11f), no longer a button beside each set.
 -->
 <script lang="ts">
@@ -45,7 +48,7 @@
 			><span aria-hidden={onedit ? 'true' : undefined}>Set&nbsp;</span>{row.setIndex}</span
 		>
 		<span class="text">{row.text}</span>
-		<span class="state">{row.word}</span>
+		<span class="state" class:visually-hidden={row.state === 'todo'}>{row.word}</span>
 		{#if onedit}<span class="chevron" aria-hidden="true"
 				><Icon name="chevron-right" size={14} /></span
 			>{/if}
@@ -69,7 +72,8 @@
 		flex: 1;
 		min-width: 0;
 		display: grid;
-		grid-template-columns: 4.5rem minmax(0, 1fr) auto; /* 72, Paper's Set column */
+		/* 72, Paper's Set column; the last, the 14 px chevron's lane, kept in every row (no token) */
+		grid-template-columns: 4.5rem minmax(0, 1fr) auto 0.875rem;
 		align-items: center;
 		column-gap: var(--space-3);
 		min-height: 3.75rem;
@@ -84,7 +88,6 @@
 	}
 
 	button.set {
-		grid-template-columns: 4.5rem minmax(0, 1fr) auto auto;
 		cursor: pointer;
 	}
 
@@ -110,11 +113,20 @@
 		font: var(--type-row);
 		/* After the shorthand, which resets the numerals' variant. */
 		font-variant-numeric: lining-nums tabular-nums;
-		color: var(--color-text-secondary);
+		color: var(--color-text);
+	}
+
+	/* What is still to come reads quiet: its number too. */
+	[data-state='todo'] .index {
+		color: var(--color-text-tertiary);
 	}
 
 	.text {
 		overflow-wrap: anywhere;
+	}
+
+	[data-state='current'] .text {
+		font-weight: var(--weight-semibold);
 	}
 
 	/* What is still to come reads quiet. */

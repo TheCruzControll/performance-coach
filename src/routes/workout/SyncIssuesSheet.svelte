@@ -583,7 +583,6 @@
 		editKey={String(editing.seq)}
 		setIndex={editing.setIndex}
 		exercise={{
-			name: exercise?.name ?? 'Exercise',
 			measure: exercise?.measure ?? 'reps',
 			loadType: exercise?.loadType ?? 'external'
 		}}

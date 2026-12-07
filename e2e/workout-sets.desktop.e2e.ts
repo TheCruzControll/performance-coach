@@ -33,7 +33,8 @@ async function open(page: Page) {
 const row = (page: Page) => setRows(page).first();
 const rowButton = (page: Page) => row(page).getByRole('button', { name: /^Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
-const sheet = (page: Page) => editor(page).locator('.sheet');
+/** The editor's own sheet: the answers' sheets (RPE, Missed reps) sit inside its dialog too. */
+const sheet = (page: Page) => editor(page).locator(':scope > .sheet');
 const edits = async (page: Page) =>
 	(await readOutbox(page))
 		.map((entry) => entry.envelope)
@@ -61,7 +62,7 @@ test.describe('set actions on a desktop', () => {
 		await open(page);
 		await tabTo(page, rowButton(page));
 		await page.keyboard.press('Enter');
-		await expect(editor(page).getByRole('heading', { name: 'Edit set 1' })).toBeVisible();
+		await expect(editor(page).getByRole('heading', { name: 'Set 1' })).toBeVisible();
 		await expect
 			.poll(() => editor(page).evaluate((dialog) => dialog.contains(document.activeElement)))
 			.toBe(true);
@@ -92,7 +93,6 @@ test.describe('set actions on a desktop', () => {
 		await page.keyboard.press('Enter');
 		const load = editor(page).getByTestId('edit-load').getByRole('spinbutton');
 		const amount = editor(page).getByTestId('edit-amount').getByRole('spinbutton');
-		const missed = editor(page).getByTestId('edit-missed').getByRole('spinbutton');
 		await expect(load).toBeVisible();
 
 		await tabTo(page, load);
@@ -101,20 +101,44 @@ test.describe('set actions on a desktop', () => {
 		await tabTo(page, amount);
 		await page.keyboard.press('ArrowDown');
 		await expect(amount).toHaveAttribute('aria-valuenow', '4');
+
+		// Missed reps is a row that opens its number (v2/11g): Enter opens it, the arrow adds one,
+		// Enter on Use takes it, and the row says 1.
+		const missed = editor(page).getByTestId('edit-missed');
+		await expect(missed).toContainText('None');
 		await tabTo(page, missed);
+		await page.keyboard.press('Enter');
+		const misses = page.getByRole('dialog', { name: 'How many reps did you miss?' });
+		const count = misses.getByRole('spinbutton');
+		await tabTo(page, count);
 		await page.keyboard.press('ArrowUp');
-		await expect(missed).toHaveAttribute('aria-valuenow', '1');
-		// The set was logged with no RPE (v2/10b), so the group's one tab stop is its checked 'No RPE',
-		// after 10: the arrows move the pick back to 8 (10, 9.5, 9, 8.5, 8).
-		const none = editor(page).getByRole('radio', { name: 'No RPE', exact: true });
+		await expect(count).toHaveAttribute('aria-valuenow', '1');
+		await tabTo(page, misses.getByRole('button', { name: 'Use 1' }));
+		await page.keyboard.press('Enter');
+		await expect(misses).toBeHidden();
+		await expect(missed).toContainText('1');
+
+		// The set was logged with no RPE (v2/10b), so the sheet's one tab stop is its checked 'No RPE',
+		// after 10: the arrows move the pick back to 8 (10, 9.5, 9, 8.5, 8), and Enter takes it.
+		const rpe = editor(page).getByTestId('edit-rpe');
+		await expect(rpe).toContainText('None');
+		await tabTo(page, rpe);
+		await page.keyboard.press('Enter');
+		const efforts = page.getByRole('dialog', { name: 'RPE' });
+		const none = efforts.getByRole('radio', { name: 'No RPE', exact: true });
 		await expect(none).toBeChecked();
 		await tabTo(page, none);
 		for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowLeft');
-		await expect(editor(page).getByRole('radio', { name: '8', exact: true })).toBeChecked();
+		await expect(efforts.getByRole('radio', { name: '8', exact: true })).toBeChecked();
+		await page.keyboard.press('Enter');
+		await expect(efforts).toBeHidden();
+		await expect(rpe).toContainText('8');
+
 		const warmUp = editor(page).getByRole('switch', { name: 'Warm-up' });
 		await tabTo(page, warmUp);
 		await page.keyboard.press('Space');
 		await expect(warmUp).toBeChecked();
+		await expect(warmUp).toContainText('On');
 		await tabTo(page, editor(page).getByTestId('save-set'));
 		await page.keyboard.press('Enter');
 

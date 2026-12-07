@@ -447,13 +447,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The set edit sheet keeps 56 px controls (v2 is 60) in its edit mode until v2/11.** Button and
-  IconButton `lg` are 60 px everywhere else, and the set screen's numbers sheet has them since
-  v2/10d (its test is "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in
-  `e2e/workout-log.e2e.ts`). Editing a logged set (`src/routes/workout/SetEditSheet.svelte`) pins
-  its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
-  56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
-  v2/11 restyles the editor (C3) and removes the pin.
 - **`v2/12d` is 0.5 KB over its precache share.** CI measured its first head at 292 files and
   1,054.8 KB decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, where the row's
   share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
