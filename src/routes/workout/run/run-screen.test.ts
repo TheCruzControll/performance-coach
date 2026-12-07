@@ -9,6 +9,8 @@ import { initialDevice } from '#lib/domain/workout/reducers/device.ts';
 import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { freeItem, segmentItems, type SegmentItem } from './run-log.ts';
 import {
+	beforeLines,
+	beforeSubline,
 	FREE_HINT,
 	intensityWords,
 	KEPT_MAX_SECONDS,
@@ -18,6 +20,7 @@ import {
 	NOT_SAVED_SEGMENT,
 	paceRangeWords,
 	paceWords,
+	plannedItems,
 	recoveryWords,
 	runStopwatch,
 	segmentScreen,
@@ -631,5 +634,105 @@ describe('Segments', () => {
 			['Interval 2', '400 m'],
 			['Intervals 1 to 2', '800 m each']
 		]);
+	});
+});
+
+describe('Before you start', () => {
+	const planned = KIT.run.segments;
+	const lines = (segments: RunSegment[], unit: 'km' | 'mi' = 'km') => beforeLines(segments, unit);
+	const subline = (segments: RunSegment[], unit: 'km' | 'mi' = 'km') =>
+		beforeSubline(plannedItems(segments), unit);
+
+	it('says the workout-day run as three lines: the warm-up, the repeat group, the cool-down', () => {
+		expect(lines(planned)).toEqual([
+			{ title: 'Warm-up', detail: '10 min, Zone 2' },
+			{ title: '6 × 400 m', detail: '3:45 to 4:00 per km, 1:30 recovery' },
+			{ title: 'Cool-down', detail: '10 min, Zone 2' }
+		]);
+		expect(subline(planned)).toBe('About 38 min');
+	});
+
+	it('reads the pace and the distance in the owner’s unit', () => {
+		const [, group] = lines(planned, 'mi');
+		expect(group).toEqual({ title: '6 × 0.25 mi', detail: '6:02 to 6:26 per mi, 1:30 recovery' });
+	});
+
+	it('says a run of one segment as its size and kind, with its pace target', () => {
+		const long = [
+			seg('easy', { distanceMetres: 14_000, paceMinSecondsPerKm: 345, paceMaxSecondsPerKm: 357 })
+		];
+		expect(lines(long)).toEqual([{ title: '14 km easy', detail: '5:45 to 5:57 per km' }]);
+		// Every segment has a distance, so the line says it, with the minutes the pace makes.
+		expect(subline(long)).toBe('14 km · about 82 min');
+	});
+
+	it('falls back to the intensity for a lone segment with no pace, and to nothing with neither', () => {
+		expect(lines([seg('steady', { durationSeconds: 1800, hrZone: 3 })])).toEqual([
+			{ title: '30 min steady', detail: 'Zone 3' }
+		]);
+		expect(lines([seg('easy')])).toEqual([{ title: 'easy', detail: '' }]);
+		expect(subline([seg('easy')])).toBe('');
+	});
+
+	it('writes a time that is not whole minutes as m:ss, and a distance in the unit', () => {
+		expect(
+			lines([seg('warm_up', { durationSeconds: 450 }), seg('steady', { distanceMetres: 1600 })])
+		).toEqual([
+			{ title: 'Warm-up', detail: '7:30' },
+			{ title: 'Steady', detail: '1.6 km' }
+		]);
+	});
+
+	it('names every other segment by its kind with its size, pace and intensity', () => {
+		expect(
+			lines([
+				seg('warm_up', { durationSeconds: 600, hrZone: 2 }),
+				seg('tempo', {
+					distanceMetres: 5000,
+					paceMinSecondsPerKm: 270,
+					paceMaxSecondsPerKm: 285,
+					hrZone: 4,
+					targetRpe: 8
+				})
+			])[1]
+		).toEqual({ title: 'Tempo', detail: '5 km, 4:30 to 4:45 per km, Zone 4 · effort 8' });
+	});
+
+	it('says a repeat group with no recovery by its work alone, and a group of two work segments by both', () => {
+		const repeat = { repeatGroup: 1, repeats: 4 };
+		expect(
+			lines([
+				seg('interval', {
+					...repeat,
+					distanceMetres: 800,
+					paceMinSecondsPerKm: 220,
+					paceMaxSecondsPerKm: 220
+				})
+			])
+		).toEqual([{ title: '4 × 800 m', detail: '3:40 per km' }]);
+		expect(
+			lines([
+				seg('interval', { ...repeat, distanceMetres: 400, paceMinSecondsPerKm: 220 }),
+				seg('interval', { ...repeat, distanceMetres: 200, paceMinSecondsPerKm: 200 }),
+				seg('recovery', { ...repeat, durationSeconds: 60 })
+			])
+		).toEqual([{ title: '4 × 400 m + 200 m', detail: '1 min recovery' }]);
+	});
+
+	it('counts the distance only when every segment but a recovery has one', () => {
+		const repeat = { repeatGroup: 1, repeats: 6 };
+		const track = [
+			seg('interval', {
+				...repeat,
+				distanceMetres: 400,
+				paceMinSecondsPerKm: 225,
+				paceMaxSecondsPerKm: 240
+			}),
+			seg('recovery', { ...repeat, durationSeconds: 90 })
+		];
+		expect(subline(track)).toBe('2.4 km · about 18 min');
+		expect(subline([...track, seg('cool_down', { durationSeconds: 600 })])).toBe('About 28 min');
+		// No minutes to say (no pace, no time): the distance stands alone.
+		expect(subline([seg('long', { distanceMetres: 20_000 })])).toBe('20 km');
 	});
 });

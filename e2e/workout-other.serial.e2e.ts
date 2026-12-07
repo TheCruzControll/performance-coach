@@ -647,13 +647,21 @@ test.describe('on a desktop window', () => {
 			`the column starts ${live.x}px in, not at the centre less half its width`
 		).toBeLessThanOrEqual(1);
 		expect(Math.abs(live.width - 390), 'the column is 390 px wide').toBeLessThanOrEqual(1);
-		const topLine = await boxOf(page.getByTestId('workout-header'));
-		const room = page.viewportSize()!.height - 40 - (topLine.y + topLine.height);
 		const finish = await boxOf(page.getByTestId('class-finish'));
-		const top = topLine.y + topLine.height + (room - live.height) / 2;
+		// Paper's Finish y 522 is for a hint of two lines; each more line makes the column taller by
+		// its height and moves Finish down by half of it (the column stays centred, Finish keeps its
+		// distance from the foot). The lines are the text's own boxes, not a computed line-height.
+		const hint = await page.getByTestId('session-hint').evaluate((el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+			return { lines: tops.size, height: el.getBoundingClientRect().height };
+		});
+		expect(hint.lines, 'the hint is on at least one line').toBeGreaterThanOrEqual(1);
+		const paper = 522 + ((hint.lines - 2) * (hint.height / hint.lines)) / 2;
 		expect(
-			Math.abs(live.y - top),
-			`the column starts ${live.y}px down, not ${top}`
+			Math.abs(finish.y - paper),
+			`Finish is ${finish.y}px down, not ${paper} (Paper's 522 for a hint of two lines; ${hint.lines} here)`
 		).toBeLessThanOrEqual(1);
 		const footer = live.y + live.height - (finish.y + finish.height);
 		expect(

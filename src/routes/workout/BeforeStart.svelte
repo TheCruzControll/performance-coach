@@ -9,6 +9,11 @@
     moving live (it needs the network: offline, the app's offline page).
   - The title, a line under it (`Five exercises · about 60 min`), then one 60 px row per exercise:
     its name, its sets and its load, in the words of the session page (overviewWords).
+  - A planned run (v2/13g, Paper R1 and F1) is the same screen with the run's lines in place of the
+    rows: a repeat group of work and recovery is one line (`6 × 400 m`, its pace and recovery
+    under it), the other segments one line each, and the title's line is its distance and time
+    (run-screen.ts's beforeLines and beforeSubline). Its words are the run's: the owner's unit
+    from the kit.
   - The heading takes the focus as the overview replaces the skeleton, which a screen reader reads
     out; while Start writes, Back and Change are inert, as Start is.
   - Start, the one filled button, stands at the foot of the window on a phone, Paper's 60 px; at a
@@ -23,14 +28,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import type { StrengthKit } from '#lib/domain/workout/types.ts';
+	import type { RunKit, StrengthKit } from '#lib/domain/workout/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { overviewWords } from '#lib/ui/workout/set-screen-words.ts';
+	import { beforeLines, beforeSubline, plannedItems } from './run/run-screen.ts';
 
 	interface Props {
-		kit: StrengthKit;
+		kit: StrengthKit | RunKit;
 		/** Start is writing the workout: the button is busy and disabled. */
 		busy?: boolean;
 		/** Arrived from another page of the app: Back goes back there. */
@@ -40,7 +46,16 @@
 
 	let { kit, busy = false, inApp = false, onstart }: Props = $props();
 
-	const words = $derived(overviewWords(kit));
+	const strength = $derived(kit.kind === 'strength' ? overviewWords(kit) : null);
+	const run = $derived(
+		kit.kind === 'run'
+			? {
+					subline: beforeSubline(plannedItems(kit.run.segments), kit.units.distance),
+					lines: beforeLines(kit.run.segments, kit.units.distance)
+				}
+			: null
+	);
+	const subline = $derived(strength?.subline ?? run?.subline ?? '');
 
 	let heading: HTMLElement;
 	onMount(() => heading.focus({ preventScroll: true }));
@@ -68,17 +83,32 @@
 		{/if}
 	</div>
 	<h1 tabindex="-1" bind:this={heading}>{kit.title}</h1>
-	<p>{words.subline}</p>
-	<ol role="list">
-		{#each words.rows as row, i (i)}
-			<li>
-				<ListRow static title={row.label ? `${row.label} ${row.name}` : row.name} value={row.sets}>
-					{#snippet trailing()}<span class="load" class:quiet={row.quiet}>{row.load}</span
-						>{/snippet}
-				</ListRow>
-			</li>
-		{/each}
-	</ol>
+	{#if subline}<p>{subline}</p>{/if}
+	{#if run}
+		<ol class="lines" role="list">
+			{#each run.lines as line, i (i)}
+				<li>
+					<span class="line-title">{line.title}</span>
+					{#if line.detail}<span class="line-detail">{line.detail}</span>{/if}
+				</li>
+			{/each}
+		</ol>
+	{:else if strength}
+		<ol role="list">
+			{#each strength.rows as row, i (i)}
+				<li>
+					<ListRow
+						static
+						title={row.label ? `${row.label} ${row.name}` : row.name}
+						value={row.sets}
+					>
+						{#snippet trailing()}<span class="load" class:quiet={row.quiet}>{row.load}</span
+							>{/snippet}
+					</ListRow>
+				</li>
+			{/each}
+		</ol>
+	{/if}
 	<div class="room"></div>
 	<div class="action">
 		<Button size="lg" block loading={busy} onclick={onstart} data-testid="start-workout"
@@ -152,6 +182,33 @@
 		.before-start ol {
 			padding: var(--space-9) 0 0;
 			list-style: none;
+		}
+
+		/* A run's lines (Paper R1): 84 px, the title and what it asks for stacked and centred in the
+		   height, a hairline under each but the last. */
+		.before-start .lines li {
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			gap: var(--space-1);
+			min-height: 5.25rem; /* 84 */
+		}
+
+		.before-start .lines li:not(:last-child) {
+			border-bottom: 1px solid var(--color-hairline);
+		}
+
+		.before-start .line-title {
+			font: var(--type-row);
+			line-height: 1.4118; /* 17/24 */
+			font-variant-numeric: tabular-nums;
+			color: var(--color-text);
+		}
+
+		.before-start .line-detail {
+			font: var(--type-secondary);
+			font-variant-numeric: tabular-nums;
+			color: var(--color-text-secondary);
 		}
 
 		.before-start .value {
