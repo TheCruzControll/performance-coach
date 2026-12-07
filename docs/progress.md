@@ -49,6 +49,35 @@ and updates milestones.md.
   'Note on Back squat' and can only be discarded. No screen: the sheet is `v2/11k`.
   `verification/workout-sync/check.sh` passes, and the sync commit moves (ADR 0012, the skill).
   The integration, e2e and budget runs are CI's to prove.
+- **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
+  seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
+  (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal
+  behind a hairline, at the x of Profile's own page (the tests read `/profile`, not numbers), the proposal's
+  title the page's one `h1`. A proposal the conversation opened (`?from=chat`) has the list's `‹ Coach`
+  lead back to that conversation. The page's load reads History's first page after the proposal (`history`), so a phone
+  reads it too and hides it. `InboxList`, `Pending`, the filters, `PageHeader` and the inbox's list
+  paging (`INBOX_PAGE`, `?more=`, `?show=`) are gone; `inbox.server.ts` keeps the detail. While the
+  proposal's code loads the pane says 'Opening {title}' (one quiet line, no skeleton); a failed
+  import, or a failed read of the proposal, is 'This proposal didn’t load' with Try again, and a
+  failed list is 'Your conversations didn’t load' in its column. A row of the list opens another
+  proposal without moving the list or its focus (`data-sveltekit-reset="false"`). Follow-ups from
+  `v2/20d` to `v2/20f` closed: a late archive answered on History navigates in place with
+  `reset: false` and only when no row is opening and no line is there already (else the toast), and
+  a Bring it back answered while the owner is on the way to Archived loads that page again once it
+  is open. Precache: `precacheKb` and `precacheFiles` are unchanged; the row adds no file and, by
+  CI measured 291 files and 1,048.8 KB decoded of 1,100 KB. The proposal route's initial script is
+  **57.9 KB** against main's 54.8 KB (+3.1 KB, under the 62 KB limit; the spec expected about flat)
+  and `/coach/history` is 57.0 KB against 56.4: `HistoryList` is about 4.9 KB gzip compiled, with
+  `OlderPages` and the Manage client, against about 2 KB for `InboxList` and `Pending`, not the 1.5
+  KB the spec counted (docs/performance.md). Loading the list lazily would give that back at the cost
+  of a server-rendered list at a desk, so it is not done. The e2e run, axe and the budgets after the
+  review's fixes are CI's to prove.
+- **Today's skipped day holds on a Monday too.** `today-plan`'s 'then the day reads Skipped'
+  failed on Mondays: the `today` fixture's week 1, the baseline block, held only today's two
+  sessions then, so skipping both finished the block's last week, the block was to review early,
+  and a block to review is Today's day (`block-end`). The fixture now keeps an easy run in week 1
+  besides today's on any weekday (Wednesday's on a Monday); `program-fixtures.test.ts` proves all
+  seven weekdays. The product is unchanged. The e2e run is CI's to prove.
 - **Instrument v2 History holds the conversations, the proposals and what to know about your coach
   (`v2/20f`), the sixth of seven for `v2/20`.** `/coach/history` is one list under `‹ Coach` and New
   chat: Waiting for you (the proposals waiting, each day proposed, semibold), Conversations (each its
@@ -67,7 +96,7 @@ and updates milestones.md.
   'Your conversations didn’t load' with Try again. From 1024 px it is Profile's measure with an
   empty pane (`v2/20g` puts the picked proposal there). `/coach/proposals` goes to History (the
   filter nav is gone); a proposal's page keeps its address and, at a desk, its old list until
-  `v2/20g`. `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
+  `v2/20g` (which put History's list there). `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
   specimen); Manage's Archive raises a toast only for an answer that lands off its page and History. `coach-screens.ts` loses `inbox-empty` and
   `inbox-filter-empty` (52 states). The integration tests, the e2e run, axe and the budgets are CI's
   to prove.
@@ -217,7 +246,7 @@ and updates milestones.md.
   Unit: `settle.test.ts`. e2e: three tests in `workout-log.e2e.ts` (a double tap on Done, one on
   Start next set, a tap after the window, read in the page's own time) and one in
   `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
-  on the run's Log segment is not covered (`docs/known-issues.md`). `precacheKb` and
+  on the run's Log segment was left open, and `v2/13d` closed it. `precacheKb` and
   `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
@@ -341,8 +370,7 @@ and updates milestones.md.
   one out-of-date line (no Refresh: it shows the block as it was), and the facts as static rows
   (Sessions, the lift with the most sessions, 'Up 5 kg') over a row to 'The block in detail', whose eight
   lines (Sessions, Goals, Strength, Running, Fatigue, Hard sets, Exercises, Easier week) each open
-  a page of the same route (`?part=`, `Parts.svelte`; `next` is `v2/17g`'s and is the 404 page
-  until then). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
+  a page of the same route (`?part=`, `Parts.svelte`; `next` came with `v2/17g`). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
   for cable curl'), then those that stay, with no keep taps yet; every other section is its
   statement, its items with their figures and each chart's numbers under 'See the numbers'. No
   chart is drawn. Once the next block is decided the facts say it ('Next block' 'Planned, version
@@ -352,6 +380,35 @@ and updates milestones.md.
   cycles' list is the reviews list's rows. `ReviewSections` and `ChartBlock` are deleted, and
   `sections.ts` loses its chart heights. Nothing stored changes. The e2e specs, the budgets and the
   axe runs are CI's to prove.
+- **Instrument v2 one Start, its sheet, and what changes next block (`v2/17g`), the seventh of eight
+  for `v2/17`.** A block review that still has its next block to decide gains one row in its facts,
+  'What changes in Build' (a page of its own, `?part=next`, `WhatChanges.svelte`, a chunk apart from `Parts` so the biggest page is not in the others' way: how long the block is and when it starts,
+  each significant change a row that opens its why, the head's targets, the easier week as a row that
+  opens its sheet, the starting loads and week 1 behind two disclosures), and its foot is the amber
+  'Start Build on Monday' (or 'today') with 'Not now' under it (`NextBlock.svelte`, which replaces
+  `NextCycleCard`). With two starts on offer the amber opens 'When should Build start?' whose row
+  starts that block (`NextBlockSheets.svelte`); with one, or without JavaScript, it starts the one the
+  rules chose, from the server's own form, which stands in the foot until `NextBlock`'s code arrives
+  (lazy as the card was, so its styles stay out of the route's CSS; a focus the server's button had
+  moves to the live one). The owner's picks travel in the address (`review-links.ts`): on the
+  Exercises page a swap is a row that keeps it anyway ('Stays, your pick'; a link, no scroll, the
+  focus stays) and the easier week's sheet is three links; `+page.ts` reads `?keep` and `?deload`
+  as far as the review offers them, every link between a review and its pages carries them, and the
+  Start form posts them as the hidden inputs `decideCycle` always read. Pending is busy, not
+  loading, until the review has reloaded; a stale preview is a tertiary line and Try again. Carried
+  from the reviews of 17e, 17f and PR 857: a Keep that failed after its sheet closed leaves Keep
+  reading Try again (the line says to), `titleWhenFree` sits after its interface, the block's
+  words in the docs say 'the lift with the most sessions', and `next-cycle.serial` refuses a Start
+  after a full load of the review. Nothing stored changes. The e2e specs, the budgets and the axe
+  runs are CI's to prove. CI's first run (47712823410) read 60.9 KB initial JS, 4.3 KB awaited and
+  13.9 KB route CSS, and failed on padded Button text in three specs, the starting loads' closed
+  disclosure in the season story, and a 404 test that the new page made false; the fix round
+  repairs those, shows what Start will post above it (the Back button drops a pick, which lives in the
+  URL), proves the easier week's sheet and the offline Start on an advanced lifter's block (its next block ends on an easier week on any date), and
+  trims the shell `WhatChanges` shared with `Parts` from the route's CSS. CI's second run
+  (47716904172) read 61.0 KB initial JS, 4.3 KB awaited and 13.6 KB route CSS, and failed on two
+  tests that assumed what the date or the Exercises page's 'Stays' decided; the last fix round
+  seeds the easier week the rules' way and checks the swaps only.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -599,6 +656,53 @@ and updates milestones.md.
   prefetching each sheet, and every dispatch. The budgets line (about +9 KB JS and +3 KB CSS in
   the run route's lazy chunks) is CI's to measure; nothing here is imported by the precached
   `/workout` strength path.
+- **Instrument v2 a run is one segment per screen (`v2/13d`), the fourth of seven for `v2/13`.**
+  `/workout/run` takes the top line (`focus`), and `RunView` is rewritten to wire 13c's screens:
+  the segment (its label and dashes open Segments, its numbers the entry sheet, one Done), the
+  resting screen for a recovery with a time (its rest started on arrival once per recovery,
+  `ActiveWorkout.resting` set while it shows), Segments with its back link (`ActiveWorkout.back`,
+  Escape too) and Add a segment, What happened? with 'I ran it differently' opening the entry
+  sheet over it (Use closes both), and Done and Finished as the Shell's `FinishScreen`. Done logs
+  the kept seconds in one dispatch with its `run.segment`, the totals' `run.log`, the move on and
+  the next recovery's `rest.start`; with no planned segment left it opens Finish, counting what
+  was skipped; a segment of your own, or one with nothing to log, opens the sheet instead. The
+  run's own guard (`settled`, `SETTLE_MS`, `performance.now`) is gone: a screen a tap swaps in
+  holds the pointer for 500 ms through `createSettle` (a third parameter, D9), which closes the
+  double tap on Log segment recorded in `docs/known-issues.md`. `SegmentRow` is deleted. Focus
+  mode's layout (`/workout`'s page CSS) moves into the Shell, shared by the two pages; the Shell
+  mounts the clock's sheet for a run (no list rows, no Reset) so its clock does something; the
+  sheet's Escape in the heart-rate sheet no longer closes it; the focus lands on the new screen's
+  Done, Start or title once no dialog holds the page. From 13c's review: Add a segment fetches its
+  sheet on a key as on a pointer (`MenuRow` `onfocus`), Segments' title takes the focus, the
+  ghosts include the hint a segment shows unlogged. e2e written, CI's to run:
+  `workout-run.serial` (the whole walk, What happened?, the desk column), the new
+  `workout-run-clock` (the kept time and the recovery on Playwright's clock, to the second), the
+  run's journey, the weekly review's easy run, the season story's `logRunSegments` and finish,
+  `workout-start`, `workout-entry`, `workout-rest` (the run's clock sheet), `perf-workout` and the
+  gallery's new shots. Unit: `RunView.test.ts` (which screen), `settle.test.ts`. Not touched: the
+  offline sync's model-checked files, `precacheKb`, `precacheFiles`. CI measured the budgets (run
+  47710846167, the first fix round's head, against main's 47703661256): precache 287 files and
+  1,044.8 KB decoded to 292 files and 1,071.5 KB (+5 files, +26.6 KB: HTML +2.5, CSS +5.3, JS
+  +18.7), over spec 16.2's +9 KB, because 13c's components were never in main's build and the
+  form's give-back is smaller than the table's (`docs/performance.md`); `/workout` initial JS
+  58.3 to 58.7 KB, `/workout/run` and `/workout/session` 58.3 KB unchanged. CI re-measures the
+  final head.
+  Fix round 1 (the review of the pull request): the entry sheet opens an unlogged segment with the
+  kept time, as Done logs it (the plan's time only while none is kept), so Use no longer leaves the
+  difference for the next segment; a key held down on a control presses it once, and a tap that
+  opens Done holds its pointer for 500 ms, both in `FocusGuards.svelte` (loaded with the menu, so
+  the strength page has them too); a recovery left behind unlogged clears its rest; the focus is
+  put back after a sheet closes with the screen unchanged, and Segments' wish for it is read once;
+  Add a segment fetches on focus; the run's tests: the entry sheet's kept time, a held Enter, a
+  double tap on the last Done, Pause the recovery, Add a segment and a segment of your own, the
+  note on Done read back from Postgres (row 7.28), exact History lines for time-only segments,
+  Start's colour polled after its transition, the desk column measured against the layout width,
+  and the run's clock sheet holding Rest and sounds.
+  Fix round 2 (the last): a held key is held back only on the controls that move the screen (Done,
+  Start, Finish, the effort radios; `held-key.ts`), so a stepper's - and + repeat again; the entry
+  sheet's Use text and the desk test's narrow column are measured as drawn (the Shell's readable
+  column below 1024 px; an owner question in known-issues); the double tap's test proves no effort
+  was picked.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
@@ -630,6 +734,45 @@ and updates milestones.md.
   stays until `v2/12c` removes its last caller. Sync itself is untouched (no file under
   `src/lib/client/workout` or the server changed). The unit tests are the proof; the app's
   precache does not move, as nothing imports the new words.
+- **Instrument v2 a sync problem opens one sheet (`v2/12c`), the third of four for `v2/12`.**
+  `SyncIssuesSheet` is rewritten as one sheet whose kind follows the outbox (`sheetKind`): a change
+  that did not save says what and why in one sentence (`Back squat, set 1 · 1,001 kg × 5. Weight:
+Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the oldest parked change
+  with the title counting them all and a note saying what else waits; Discard asks once in the same
+  dialog (`Discard 2 changes?`, Discard them in red, Keep them focused); Kept on this device lists
+  what waits with nothing to tap; signed out and a recovery session are a sentence and one filled
+  button, and the signed-out sheet shows no change or name. The signed-out word is now a button
+  (`SyncStatus`), and a 401 still closes the sheet and its editor. `describeMutation` is gone with
+  its last caller. Two follow-ups of 12b's review: `DiscardOffer` moved to
+  `src/lib/domain/workout/discard.ts`, so `src/lib/ui` no longer imports from `src/routes`, and an
+  abandon asks as one change (`discardCount`), where its `n` counts the changes logged in the
+  workout. `/design` → Workout has a Sync sheet section: four buttons open the sheet over an
+  in-memory outbox. The Fix editors keep today's `Not synced · …` and `Save` until `v2/12d`. Sync
+  itself is untouched (no file under `src/lib/client/workout` or the server changed;
+  `verification/workout-sync/check.sh` is not needed). Known issue: Q2, Q3 and Q4 (`docs/known-issues.md`).
+  The review's first round: the sheet's rows take no touch for 400 ms after a tap draws new ones
+  (`createSettle` and `followsTap`, `src/routes/workout/settle.ts`, as the set's screens do), so
+  the second tap of a double tap on Discard it never reaches the red row drawn in its place, with
+  or without a footnote or another row; the question stays drawn, and the rows inert and
+  `aria-busy`, until an answer has run and the outbox is read again, and only then does focus
+  move; the question is said through an empty alert filled when it is asked; a Save the sheet
+  could not take shows a toast, and one pressed after the sheet closed still goes through. The
+  offline test now opens the sheet once online: the built app precaches its chunk
+  (`scripts/lib/precache-scope.ts` walks the workout pages' lazy imports and the sheet is not in
+  `CACHED_ON_FIRST_USE`), and the e2e blocks the service worker, so it was the test that could not
+  fetch it, not the product.
+  The second round: after the last discard focus lands on the page's main (focus left on the
+  closed dialog's own sheet counts as nowhere); a Save pressed twice, or a held end's Try again,
+  keeps the sheet busy from the first press and says nothing for the second, and the toast
+  that a Save was not kept shows only when it was not (the sheet gone, or the store refused it);
+  the pressed row's focus moves to the sheet before the rows go inert.
+  Precache, measured by CI's budgets on the second head (run 47718428076; main's run 47714092949):
+  **292 files and 1,053.6 KB decoded, +1 file and +4.9 KB over main's 291 and 1,048.7 KB**, about
+  three times this row's 1.5 KB in the spec's 10.2 (its chunk is 16.3 KB, from 11.4 KB). Routes are
+  unchanged (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
+  `v2/12d`'s 0.5 KB and the shared headroom, which leaves 46.4 KB under the 1,100 KB limit for the
+  rest of the redesign. CI measures the final head again; the unit run, the e2e run and the budgets
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

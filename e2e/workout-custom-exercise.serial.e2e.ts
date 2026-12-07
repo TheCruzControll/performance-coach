@@ -400,11 +400,11 @@ test.describe('a name the owner retired', () => {
 		const pill = page.getByTestId('sync-pill');
 		await expect(pill).toHaveText(/needs attention/, { timeout: 15_000 });
 		await pill.click();
-		const issue = page
-			.getByTestId('sync-sheet')
-			.getByTestId('sync-issue')
-			.filter({ hasText: 'New exercise · Sandbag carry' });
-		await expect(issue).toContainText('You removed Sandbag carry from your exercises earlier');
+		// The change and why are the dialog's sentence (v2/12c).
+		await expect(page.getByTestId('sync-sheet')).toHaveAccessibleDescription(
+			/^Sandbag carry · New exercise\. .*You removed Sandbag carry from your exercises earlier/
+		);
+		const issue = page.getByTestId('sync-sheet').getByTestId('sync-issue');
 		await issue.getByTestId('fix-change').click();
 
 		await expect(form(page)).toBeVisible();

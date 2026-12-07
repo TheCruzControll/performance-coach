@@ -308,6 +308,13 @@ const GROUPS: Group[] = [
 			});
 			await seedReview(request, 'block-end');
 			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
+			// What changes next block: the block's review, with its next block still to decide.
+			await shot('progress', 'cycle-review-next', async () => {
+				await page.locator('[data-key^="c-"]').getByTestId('review-row').first().click();
+				await page.waitForURL(/\/progress\/reviews\/c-[0-9a-f-]{36}$/);
+				await page.getByTestId('next-cycle-preview-row').click();
+				await expect(page.getByTestId('next-cycle-preview')).toBeVisible();
+			});
 			let cycle = '';
 			await shot('progress', 'cycle-review', async () => {
 				await resetReviews(request);
@@ -383,6 +390,33 @@ const GROUPS: Group[] = [
 					pick: (p) => p.sessions.find((s) => s.date === p.today && /run|interval/i.test(s.title))
 				});
 				await expect(page.getByTestId('run-entry')).toBeVisible();
+			});
+			// One segment to a screen (v2/13d): what actually happened, the recovery, Segments, Done.
+			const sheet = page.getByTestId('run-entry-sheet');
+			await shot('workout', 'run-entry-sheet', async () => {
+				await page.getByTestId('run-xl').click();
+				await expect(sheet).toBeVisible();
+			});
+			await shot('workout', 'run-recovery', async () => {
+				// The warm-up as planned, then the first interval: its recovery is the resting screen.
+				await sheet.getByTestId('use-segment').click();
+				await expect(sheet).toBeHidden();
+				await page.getByTestId('run-xl').click();
+				await expect(sheet).toBeVisible();
+				await sheet.getByTestId('use-segment').click();
+				await expect(sheet).toBeHidden();
+				await expect(page.getByTestId('rest-timer')).toBeVisible();
+			});
+			await shot('workout', 'run-segments', async () => {
+				await page.getByTestId('start-next').click();
+				await page.getByTestId('run-label').click();
+				await expect(page.getByTestId('run-segments')).toBeVisible();
+			});
+			await shot('workout', 'run-done', async () => {
+				await page.getByTestId('keep-going').click();
+				await expect(page.getByTestId('run-segments')).toBeHidden();
+				await finishFromLeaving(page);
+				await expect(page.getByTestId('finish-sheet')).toBeVisible();
 			});
 		}
 	},

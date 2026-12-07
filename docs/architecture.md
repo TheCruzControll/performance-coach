@@ -740,10 +740,16 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   create's transaction; Today and Progress's home read only (`loadReviewPrompt` writes with
   `write: true`, which v2/17h passes). `review-words.ts` composes the screens' words from the stored
   snapshot, server-side. A review's sections are pages of the same route (v2/17d, v2/17f): `+page.ts`
-  reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it, through `review-body.ts`;
-  the server load reads nothing of the query, so moving between a review and its parts does not run
-  it. Their addresses are `review-links.ts`'s. A block's next block, once decided, is composed by
-  `next-block-facts.ts` as a week's next week is by `next-week-facts.ts`.
+  reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it (`WhatChanges.svelte` for
+  a block's `?part=next`, the biggest page), through `review-body.ts`; the server load reads nothing
+  of the query, so moving between a review and its parts does not run it. Their addresses are
+  `review-links.ts`'s, which also carries what the owner picked for the next block, `?keep` and
+  `?deload` (v2/17g): `+page.ts` reads them as far as the review offers them, every link between
+  a review and its pages carries them and the Start form posts them. A block's next block, once
+  decided, is composed by `next-block-facts.ts` as a week's next week is by `next-week-facts.ts`;
+  while it is to decide its Start (`NextBlock.svelte`, with the start sheet and the easier week's
+  sheet in `NextBlockSheets.svelte`) loads after hydration behind `import.meta.env.SSR`, so the
+  server's own form is the foot until it arrives.
 - What is not the answer in words loads after hydration in a chunk of its own: the exercise
   page's trends (General's left with `v2/14f`, Strength's and Running's with `v2/14e`) and each
   review's body (the weekly review's next week's card; the cycle review's next block) (`trends.ts`,

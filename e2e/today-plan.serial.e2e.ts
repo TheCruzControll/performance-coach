@@ -238,6 +238,8 @@ test.describe('a program with sessions today', () => {
 		await expect(dot(page, seeded.today)).toHaveAccessibleName(/1 skipped/);
 		await expect(dot(page, seeded.today)).toHaveAttribute('data-mark', 'today');
 
+		// Week 1 keeps a session besides today's on any weekday (program-fixtures.test.ts), so both
+		// skipped never finish the block early: no block to review takes the day.
 		await skipFromItsPage(page, todays('Muay Thai class').lineage, 'Skipped Muay Thai class');
 		await todayTab(page).click();
 		await expect(page).toHaveURL('/today');

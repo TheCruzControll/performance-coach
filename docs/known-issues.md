@@ -8,13 +8,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **A double tap on the run's Log segment can log two segments.** The live strength workout's
-  double-tap window (`src/routes/workout/settle.ts`, PR 851) covers a screen drawn in another's
-  place. The run view's Log segment button stays where it is and only its fields change: after the
-  first tap `segmentActions` moves to the next unlogged segment, and `prefillOf` (`run-log.ts`) fills
-  it with the planned distance and time, so a fast second tap logs it with values the owner never
-  ran. Found by the PR 851 review. Closed by: `v2/13d` adopting `createSettle` on the run view's
-  segment key (D9's 500 ms by parameter), or ignoring a click with `event.detail > 1` on Log segment.
 - **A coach set or run cited on its own never links.** A workout is named by its client id in every
   source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
@@ -73,22 +66,68 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   goal and counts 'Two of your three goals are on course' for more (a goal that spans two areas,
   strength and running, is one goal, 'on course' only when every area is, 'behind' when any is low
   or watch, else 'too soon'); Exercises says 'Both lifts stay for Build' for two;
-  and a lift's head shows what it changed by, not where it began. Until `v2/17g` the exercises are
-  static rows (no keep taps, no 'Tap it to keep it anyway') and the next block is its old card,
-  loaded after hydration as it was (its title and words until its code arrives), in the 'What
-  changes' row's place of the facts; the card's choices (when it starts, a kept exercise, the
-  deload) are its own state, so opening the block in detail and coming back gives the defaults
-  again, until `v2/17g` carries them in the address (`?keep`, `?deload`). The foot is 'Talk it
-  over with the coach' whatever is left to decide. Closed by: the owner's answers, or each default confirmed when
-  `v2/17` merges its last sub-row; the taps and the card by `v2/17g`.
+  and a lift's head shows what it changed by, not where it began. Closed by: the owner's answers, or
+  each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17g's defaults the owner has not confirmed shape the next block's Start and its page (spec Q8,
+  Q9, Q10).** With one start on offer the amber starts it, and with two it opens a sheet whose row
+  starts that block (Q8; Paper draws a sheet with no button). The start and the easier week stay
+  two choices, the start in its sheet and the easier week on What changes with its own (Q9; Paper
+  merges them as 'This Monday / After an easier week', which would drop skipping the easier week
+  and next Monday's start). What changes is the significant changes as rows that open their why,
+  the head's targets as rows, and the starting loads (each with its reason under it) and week 1
+  behind two disclosures (Q10). Where the spec gives the shape and not every sentence the builder
+  chose the words: a swap kept anyway says 'Stays, your pick', the lead under the exercises ends
+  'Tap it to keep it anyway' ('Tap one to…' for several), the easier week's sheet reads 'Week 4, as
+  planned', 'Move it to week 1' and 'Skip it', and the start sheet's note 'Your plan gets a new
+  version. Earlier versions stay in History.' The start sheet's rows read 'Today, 18 November' and
+  'Next Monday, 23 November' (`startWords`). Closed by: the owner's
+  answers, or each default confirmed when `v2/17` merges its last sub-row.
+- **The easier week's sheet offers 'Skip it' for a deload the rules place in the block's first week,
+  and the planner keeps that deload (found at `v2/17g`, and on `main` too).** `deloadChoices` in
+  `next-cycle-data.ts` offers `none` for a `first` placement, but `placedDeload`
+  (`src/lib/domain/programming/review/directives.ts`) keeps a first-week deload whatever the owner
+  chose, so the row reads 'Skipped' and Start posts `deload=none` while the planned block still
+  opens with the easier week. A last-week deload is skipped as the row says (`next-cycle.serial`,
+  'skipped: …'). Closed by: not offering 'Skip it' for a first-week placement, or the planner
+  honouring it.
+- **The picks for the next block live in the URL only.** A tap that keeps an exercise or moves the
+  easier week replaces the page's history entry (spec v2/17 9.6 and 9.8), so the browser's Back
+  goes to the entries behind it, which do not hold the pick; the in-app way back carries it. The
+  review says what Start will post in a line above it ('Keeping Bench press · Easier week: Skipped',
+  `pickWords`), so a pick Back dropped is seen before Start posts. Closed by: the owner asking for
+  the picks to survive Back (kept per review in `sessionStorage`).
+- **The Exercises page says an exercise stays that the next block's first week does not plan (on
+  `main` too; found at `v2/17g`).** `exercisesPage` (`review-words.ts`) reads 'Stays' for every
+  exercise the block judged that `directivesFrom` does not rotate, but the next block plans its own
+  list: in the season story the page says eleven stay, Bench press, Overhead press and Sliding leg
+  curl among them, and week 7 plans eight. The owner can read 'Bench press · Stays', start the block and find no
+  bench press on Train. `season-story.ts` therefore checks the swaps (each exercise that comes in
+  is in week 7, each that goes is not) and not 'Stays'. Closed by: reading 'Stays' from the default
+  preview's `exercise_kept` decisions, or wording the rows 'Not swapped'.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
   and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
   says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
-  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
-  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  `Offline` when none waits. `Sign in to sync` is a button since `v2/12c`, which opens the sheet's
+  signed-out kind. Closed by: the owner's answers, or each default confirmed when `v2/12`'s last
+  sub-row merges.
+- **v2/12's sync-sheet questions are open, with the defaults built (`v2/12c`, spec Q2, Q3, Q4).**
+  A refused change offers Fix it and Discard it, a stuck one Try again and Discard it, and a held
+  end Try again alone (Q2; Paper's E3 draws all three for one change, but a refused change sent
+  again unchanged is refused again, ADR 0012). The signed-out sheet opens over the signed-out
+  page and shows no change or name (Q3; Paper's E7 draws it over the set, which docs/security.md
+  forbids after a 401). A rest is not listed under Kept on this device (Q4; E6 lists
+  `Rest after set 2 · 3:12`, but a rest is device state and is never sent). Closed by: the
   owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
+- **The sync sheet's fix editor and the sign-out still leave two gaps (found in `v2/12c`'s review,
+  both older than it).** The `Still not valid.` alert lands in the sheet while the Fix editor's
+  dialog is still modal through its closing motion (up to 420 ms), so a screen reader may not
+  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilds that red line
+  and is where it belongs. A 401 while the sheet is open destroys it through the key block in
+  `SyncStatus.svelte`, and the dialog closes without returning focus, so it stays on the page's
+  body until the next key; the word is a button now (`Sign in to sync`) and could take it. Closed
+  by: `v2/12d` for the first, a focus move after `open = false` for the second.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -156,26 +195,31 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   track' is for a session of your own (Q8); F9's start is not rebuilt (Q9); What kind is How was
   it?'s first row (Q10); Save ends the class (Q11); Swap and Ask the coach move to the class's ×
   menu (Q12) and stay in What happened? on a run (Q13); Leave it out clears an effort (Q14); a
-  run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
-  time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
-  each default confirmed when the row's last sub-row merges.
-- **The run's new screens exist and nothing shows them (v2/13c).** `SegmentScreen`,
-  `RecoveryScreen`, `SegmentsScreen`, `RunEntrySheet` and `AddSegmentSheet` are tested with the
-  server render alone: no click, no keyboard, no focus, no axe audit and no desk geometry has run
-  against them, and `/design` has no specimen of them (spec 16.2, which keeps them out of the
-  precache). Done's and Start's 500 ms guard has a unit test of its rule, not of the buttons.
-  Closed by: `v2/13d`, whose e2e walk the screens and audit them in both themes.
-- **A run's header pill can still reset its stopwatch until the run page takes focus mode
-  (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
-  the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
-  header pill, whose paused sheet has it, stays until `v2/13d`; nothing reads the kept time before
-  then. Closed by: `v2/13d` putting the run on the top line's clock.
-- **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
-  `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
-  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
-  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
-  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
-  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
+  run's before-you-start screen follows v2/10's Q1 (Q15). The run's screens show since `v2/13d`;
+  the class's follow in `v2/13e` and `v2/13f`. Closed by: the owner's answers, or each default
+  confirmed when the row's last sub-row merges.
+- **The run's screens are proven by e2e this machine could not run (v2/13d).** The walks, the
+  desk geometry and the axe audits in both themes are written (`workout-run.serial`,
+  `workout-run-clock`, the journeys and `perf-workout`), and CI is their first run; `/design` has
+  no specimen of the run's screens (spec 16.2, which keeps them out of the precache). Closed by:
+  CI's green run on the pull request, and a specimen if the owner asks for one.
+- **A run's recovery ends in silence (v2/13d).** The strength view buzzes, plays the tone and holds
+  the screen awake as a rest ends, when the settings ask; the run's resting screen shows 'Recovery
+  over' and says it politely to a screen reader, and does no more. Spec 5.3 names no feedback.
+  Closed by: the run view reusing the strength view's rest feedback (`feedback.ts`).
+- **A current row's trailing words are not in 600 (v2/13c).** MenuRow's `current` makes its words
+  600 and its trailing words the text colour, not the weight; Segments' Now and All exercises'
+  current row follow it. Paper's F4 draws both in 600. Closed by: reading Paper's All exercises
+  and giving `.row[aria-current] .trailing` the weight.
+- **Add a segment's picked row says `aria-current="step"`, not `"true"` (v2/13c, spec 7.2).**
+  MenuRow's `current` sets `step`, as Segments and All exercises do, and an axe audit of the open
+  sheet passes with it. Closed by: a value for `current` on MenuRow, if the owner wants `true`.
+- **A run segment below 1024 px sits in the Shell's 40 rem column, not the full width (v2/13d, spec
+  19.2 item 8).** Spec 19.2 says the segment fills the width below a desk; the Shell draws every
+  workout page in a centred readable column of 40 rem there (`Shell.svelte` `.body`), so Done sits 28
+  px inside that column (`workout-run.serial` measures it so). Filling the width would change
+  strength's `/workout` from 640 to 1023 px too. Closed by: the owner's answer, a Shell change for
+  both views if the full width is wanted.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
@@ -391,9 +435,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pins its controls at 56 px and its
   steppers' text at its pre-v2 size (the label at 13 px, the value at 56 px), so it fits a phone
   without scrolling. Closes when v2/11 restyles the editor (C3) and removes the pin.
-- **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
-  app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
-  readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
+- **The class page keeps the 20 px gutter until v2/13f.** The strength workout has the app's 28 px
+  since v2/10d and the run's since v2/13d; `src/routes/workout/Shell.svelte` keeps 20 px, and the
+  40 rem readable column from 1024 px, for the page without focus mode. Closes when v2/13f
+  redesigns the class.
 - **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
   11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
   screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
@@ -508,10 +553,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
   Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
   to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
-- **The More menu on the run and class pages still has the v1 words (v2/11b).** Finish workout,
-  Settings and Discard workout, with 'Keep it', stay buttons in a footer: only the strength
-  workout's × leaves in rows. Closes with v2/13d and v2/13f, which move those pages to the top
-  line's ×.
+- **The More menu on the class page still has the v1 words (v2/11b).** Finish workout, Settings
+  and Discard workout, with 'Keep it', stay buttons in a footer: only the strength and run
+  workouts' × leaves in rows. Closes with v2/13f, which moves the class to the top line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and
@@ -909,11 +953,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Waiting for you lists up to 20 proposals, with no Show older (`v2/20f`, D7).** A 21st waits until
   one is decided. Closes when the owner has more than 20 waiting at once, or asks for a Show older
   there.
-- **A row in History no longer says which review proposed it (`v2/20f`).** The inbox's rows named a
-  review's proposal ('Weekly review', 'Cycle review'); Paper's History rows are a title and a day or
-  a state. The proposal's own page and card still say where it came from, and the list beside it at a
-  desk keeps its label until `v2/20g` replaces that list. Closes with `v2/20g`, or when the owner
-  asks for the label on History's rows.
 - **The Coach notices keep an `empty` kind only for `/design` (`v2/20f`, departure 2).** History
   says 'No conversations yet' in its own line, so the app no longer draws the greeting-below notice
   ('Ask about your training below…'), yet `coach-notices.ts` and `/design`'s `notice-empty` specimen
@@ -924,16 +963,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `get_coach_proposals` does, and a decided-time order would change both. The two differ only
   when an older proposal is decided after a newer one. Closes when the owner asks for it (a
   `closed_at` keyset, the `owner_closed_idx` index exists).
-- **A proposal's page at a desk still has its old list beside it (`v2/20f`).** `/coach/proposals`
-  with no id goes to History and the filter nav is gone, but a proposal's page from 1024 px keeps
-  `InboxList` (Waiting for you, Decided, 'Show more') until `v2/20g` puts History's list there.
-- **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
-  'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
-  list's header is hidden. Closes when `v2/20` draws the list beside it.
-- **The proposal's page loads and fails in its old shapes (`v2/19e`).** While its code loads the
-  page shows the inbox's skeleton lines (`Pending`), and a failed load the old 'Couldn’t load this
-  proposal' card with Try again, not Paper's 'Opening' line and statement. Closes with `v2/20`,
-  which draws them for History, a chat and a proposal.
+- **A proposal's page reads History's list on a phone, where it is not shown (`v2/20g`).** The load
+  cannot tell a phone from a desk, so every proposal's page reads History's first page too (five
+  more reads, after the proposal's) and draws it hidden below 1024 px. Closes when the page can
+  ask for the list only at a desk (a lazy read of `/coach/history`'s data), if the extra reads
+  show in a budget.
+- **History's group labels stay `h2` beside a proposal (`v2/20g`).** The list's title is an `h2`
+  there (the proposal's is the one `h1`), and 'Waiting for you', 'Conversations', 'Past proposals'
+  and 'About your coach' are `h2` too, siblings of it, not under it. Closes if the owner wants the
+  labels one level down.
+- **A review's proposal is no longer labelled in History's rows (`v2/20g`).** The rows say a title
+  and a day or a state; the proposal's own page and card still say 'From your weekly review' or
+  'cycle review'. The desk's old list showed the label until this row. Closes when the owner asks
+  for the label on a row.
 - **The home's rows are decided from the chosen period's weeks, not from the period or before it.**
   Design 4.3 shows a row when its view has something "in the period or before it". The home's
   Running, Muay Thai, Training load, Recovery and Body weight rows (`screens/home.ts`) are decided

@@ -1348,14 +1348,14 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 }
 
 /**
- * Finishes the workout from the header's menu, answering the summary, and lands on its History.
- * Every planned set was logged, so Finish asks nothing first ('Finish anyway' is for sets left
- * open): the summary opens at once. A strength workout's finish is Done (v2/10g, F1), whose Finish
- * asks no session RPE (the sets' average effort is its own, Q2) and says no set is still open; a
- * run's or a class's is the finish sheet, answered with `sessionRpe`. `minutes` is what was logged
- * for a run or a class: the Duration the summary offers, from the time logged rather than the
- * stopwatch's minute (#670). Returns the workout's id and how many recovery controls the summary
- * offered (S2).
+ * Finishes the workout, answering what it asks, and lands on its History. A strength workout and
+ * a run finish on Done (v2/10g, F1; the run's v2/13d): its last Done opened it already for a run,
+ * the menu's Finish workout for strength, and every planned set or segment was logged, so it says
+ * nothing is still open. A strength Done asks no session RPE (the sets' average effort is its own,
+ * Q2); a run's asks effort once, 1 to 10, answered with `sessionRpe`, and offers the minutes the
+ * run took, from the time logged rather than the stopwatch's minute (#670). A class's is the
+ * finish sheet, answered with `sessionRpe` too. `minutes` is what was logged for a run or a class.
+ * Returns the workout's id and how many recovery controls the summary offered (S2).
  */
 async function finishWorkout(
 	page: Page,
@@ -1364,18 +1364,36 @@ async function finishWorkout(
 	{
 		sessionRpe,
 		minutes,
-		strength
-	}: { sessionRpe: number; minutes: number | null; strength: boolean }
+		kind
+	}: { sessionRpe: number; minutes: number | null; kind: 'strength' | 'run' | 'other' }
 ) {
-	await finishFromLeaving(page);
+	if (kind !== 'run') await finishFromLeaving(page);
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet).toBeVisible();
-	if (strength) {
+	if (kind === 'strength') {
 		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
 		await expect(sheet, 'Finish leaves no set open: every planned set is logged').not.toContainText(
 			'still open'
 		);
 		await expect(sheet.getByRole('radio'), 'Done asks no session RPE').toHaveCount(0);
+	} else if (kind === 'run') {
+		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+		await expect(
+			sheet,
+			'Finish leaves no segment open: every planned one is logged'
+		).not.toContainText('still open');
+		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
+		await expect(radio, `Done asks the run's effort, ${sessionRpe}`).toHaveCount(1);
+		await radio.check();
+		// The minutes: the time logged, not the stopwatch's.
+		const words =
+			minutes! < 60
+				? `${minutes} min`
+				: `${Math.floor(minutes! / 60)} h ${String(minutes! % 60).padStart(2, '0')} min`;
+		await expect(
+			sheet.getByTestId('finish-minutes'),
+			`the minutes are the ${words} logged`
+		).toHaveText(new RegExp(`^${words}`));
 	} else {
 		const anyway = sheet.getByTestId('finish-anyway');
 		await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
@@ -1384,8 +1402,6 @@ async function finishWorkout(
 		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
 		await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
 		await radio.check();
-	}
-	if (minutes !== null) {
 		// Logged in seconds of stopwatch: the field starts from the time logged, and says so.
 		const duration = stepperIn(sheet, 'summary-duration');
 		await expect(duration, `the duration is the ${minutes} min logged`).toHaveAttribute(
@@ -1464,26 +1480,57 @@ const clock = (seconds: number) =>
 	`${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
 /**
- * Logs the run on screen, segment by segment: each `share` of its planned distance (or of its
- * planned time at 6:00 a km), at 6:00 a km. Returns each segment's metres and seconds logged.
+ * Logs the run on screen, one segment to a screen (v2/13d): each `share` of its planned distance
+ * (or of its planned time at 6:00 a km), at 6:00 a km, typed into the segment's sheet. A recovery
+ * is the resting screen: Start logs it with the time it kept, and Segments corrects it to its
+ * share, so every value returned is what was typed. Returns each segment's metres and seconds
+ * logged. The last Done leaves the run on Done, for finishWorkout.
  */
 async function logRunSegments(page: Page, lineage: string, share: number) {
 	const entry = page.getByTestId('run-entry');
-	const shown = page.getByTestId('run-segment');
+	const sheet = page.getByTestId('run-entry-sheet');
+	const rest = page.getByTestId('rest-timer');
 	const planned = await runSegments(lineage);
-	await expect(shown).toHaveCount(planned.length);
 	const logged: { metres: number; seconds: number }[] = [];
+	let recoveries = 0;
+	/** Types a segment's distance and time into the open sheet, and Use sends them. */
+	const use = async (metres: number, time: number) => {
+		await enter(stepperIn(sheet, 'segment-distance'), String(metres / 1000));
+		await enter(stepperIn(sheet, 'segment-time'), clock(time));
+		await sheet.getByTestId('use-segment').click();
+		await expect(sheet).toBeHidden();
+	};
 	for (const [i, segment] of planned.entries()) {
 		const these =
 			Math.round(((segment.metres ?? (segment.seconds ?? 600) / 0.36) * share) / 100) * 100;
 		// Whole hundreds of metres at 0.36 s a metre: whole seconds.
 		const time = (these * 360) / 1000;
 		logged.push({ metres: these, seconds: time });
-		await enter(stepperIn(entry, 'segment-distance'), String(these / 1000));
-		await enter(stepperIn(entry, 'segment-time'), clock(time));
-		await entry.getByTestId('log-segment').click();
-		await expect(shown.filter({ hasText: 'Done' })).toHaveCount(i + 1);
+		await expect(entry.or(rest).first()).toBeVisible();
+		if (await rest.isVisible()) {
+			recoveries += 1;
+			await page.getByTestId('start-next').click();
+			await expect(rest).toBeHidden();
+			// Nothing planned left after it: Done is showing, and its way back is the segment.
+			if (i === planned.length - 1) await page.getByTestId('keep-going').click();
+			await entry.getByTestId('run-label').click();
+			const segments = page.getByTestId('run-segments');
+			await expect(segments).toBeVisible();
+			await segments
+				.getByTestId('run-segment')
+				.filter({ has: page.getByText(`Recovery ${recoveries}`, { exact: true }) })
+				.click();
+			await expect(sheet).toBeVisible();
+			await use(these, time);
+			await page.getByTestId('keep-going').click();
+			await expect(segments).toBeHidden();
+		} else {
+			await entry.getByTestId('run-xl').click();
+			await expect(sheet).toBeVisible();
+			await use(these, time);
+		}
 	}
+	await expect(page.getByTestId('finish-sheet')).toBeVisible();
 	return logged;
 }
 
@@ -1567,7 +1614,7 @@ async function logSession(
 	const { id, recovery } = await finishWorkout(page, testInfo, `${shots}-summary`, {
 		sessionRpe: plan.sessionRpe,
 		minutes,
-		strength: kind === 'strength'
+		kind
 	});
 	if (kind === 'strength') {
 		// Every set the session planned is stored, live, against its planned exercise, and no other.
@@ -2599,71 +2646,65 @@ async function checkCycleReview(page: Page, story: Story) {
 	expect(counts.completed, 'completed, week 1 included').toBe(whole);
 }
 
-/** The next block's preview on the cycle review's card, as the owner reads it. */
+/** The next block's preview as the cycle review's pages say it, as the owner reads it. */
 interface Preview {
-	/** Week 1 day by day from its Monday: each session's title and minutes, as its card shows them. */
+	/** Week 1 day by day from its Monday: each session's title and minutes, as its line shows them. */
 	days: { title: string; minutes: number }[][];
-	/** The Exercises group: kept, and each rotated in for another. */
+	/**
+	 * The Exercises page's swaps: each rotated in for another, as the page says them (the exercise
+	 * coming in is in a sentence's case: 'Swap for floor press'); a swap with nothing named in its
+	 * place ('Swap it') has no `in`.
+	 */
+	rotated: { in: string | null; out: string }[];
+	/**
+	 * The exercises the page says stay ('Stays'). Not checked against week 7: the page says 'Stays'
+	 * of every judged exercise the rules do not rotate, which the block's first week does not plan
+	 * all of (docs/known-issues.md, 'The Exercises page says an exercise stays...').
+	 */
 	kept: string[];
-	rotated: { in: string; out: string }[];
-	/** The Starting loads group: each main lift's 1RM, and the share and reps its sets start at. */
+	/** The Starting loads: each main lift's 1RM, and the share and reps its sets start at. */
 	loads: { name: string; basis: string; oneRepMax: number; pct: number; reps: number }[];
 }
 
-const WEEKDAY_NAMES = [
-	'Monday',
-	'Tuesday',
-	'Wednesday',
-	'Thursday',
-	'Friday',
-	'Saturday',
-	'Sunday'
-];
-
-/** The open card's preview of the block that starts on `monday`, each day of its strip in turn. */
+/**
+ * The next block's preview on the open cycle review, which it ends on: What changes (Week 1 as the
+ * week's lines, the Starting loads) and the Exercises page for the swaps, each a page of the review.
+ */
 async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
+	const review = page.getByTestId('cycle-review');
+	const back = async (to: RegExp) => {
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(to);
+	};
+	await page.getByTestId('next-cycle-preview-row').click();
+	await expect(page).toHaveURL(/\?part=next$/);
 	const preview = page.getByTestId('next-cycle-preview');
 	await expect(preview).toBeVisible();
-	const strip = preview.getByRole('radiogroup', { name: 'Week 1' }).getByRole('radio');
-	await expect(strip).toHaveCount(7);
+	const week = preview.getByTestId('next-cycle-week');
+	await week.locator('summary').click();
+	// The starting loads are a closed disclosure too: its rows are hidden until it is opened.
+	const loadsList = preview.getByTestId('next-cycle-loads');
+	await loadsList.locator('summary').click();
+	await expect(loadsList.getByRole('listitem').first()).toBeVisible();
+	await expect(week.getByTestId('week-lines')).toBeVisible();
 	const days: Preview['days'] = [];
-	for (const [i, day] of (await strip.all()).entries()) {
+	for (let i = 0; i < 7; i += 1) {
 		const date = addDays(monday, i);
-		await expect(day, `the strip's day ${i + 1} is ${date}`).toHaveAccessibleName(
-			new RegExp(`^${WEEKDAY_NAMES[i]} ${Number(date.slice(8))} `)
-		);
-		await day.click();
-		await expect(day).toHaveAttribute('aria-checked', 'true');
-		const said = /, (\d+) sessions?$/.exec((await day.getAttribute('aria-label')) ?? '');
-		const cards = preview.locator('.sessions .card');
-		await expect(cards).toHaveCount(Number(said?.[1] ?? 0));
-		const titles = await cards.locator('.title').allTextContents();
-		const lines = await cards.locator('.line').allTextContents();
+		const lines = week.locator(`[data-testid="session-card"][data-date="${date}"]`);
+		const titles = await lines.locator('.title').allTextContents();
+		const ends = await lines.locator('.end').allTextContents();
 		days.push(
 			titles.map((title, n) => ({
 				title: title.trim(),
-				minutes: Number(/(\d+) min/.exec(lines[n] ?? '')?.[1] ?? NaN)
+				minutes: Number(/(\d+) min/.exec(ends[n] ?? '')?.[1] ?? NaN)
 			}))
 		);
 	}
-	const labels = (group: string) =>
-		page
-			.getByTestId(`next-cycle-${group}`)
-			.getByRole('listitem')
-			.locator('.label')
-			.allTextContents();
-	const kept: string[] = [];
-	const rotated: Preview['rotated'] = [];
-	for (const label of await labels('exercises')) {
-		const keep = /^Kept (.+) for the .+$/.exec(label.trim());
-		const swap = /^(.+) instead of (.+)$/.exec(label.trim());
-		if (keep) kept.push(keep[1]!);
-		else if (swap) rotated.push({ in: swap[1]!, out: swap[2]! });
-		else throw new Error(`an Exercises item the story cannot read: ${label}`);
-	}
+	// The week's seven days are on its lines: a rest day is one, a session a line each.
+	await expect(week.locator('[data-date]')).not.toHaveCount(0);
 	const loads: Preview['loads'] = [];
-	for (const item of await page.getByTestId('next-cycle-loads').getByRole('listitem').all()) {
-		const label = (await item.locator('.label').textContent())?.trim() ?? '';
+	for (const item of await loadsList.getByRole('listitem').all()) {
+		const label = (await item.locator('.title').textContent())?.trim() ?? '';
 		const words = (await item.textContent()) ?? '';
 		const from = /^(.+): your (estimated|measured) 1RM of ([\d.]+) kg$/.exec(label);
 		const starts = /It starts at ([\d.]+) % for sets of (\d+)/.exec(words);
@@ -2677,7 +2718,42 @@ async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
 			reps: Number(starts![2])
 		});
 	}
-	return { days, kept, rotated, loads };
+	await back(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
+	await expect(review).toBeVisible();
+	// The Exercises page: the lifts the rules swap, each naming what takes its place, and the ones
+	// that stay. The block has its Exercises line, or this story's review is not what it was.
+	const rotated: Preview['rotated'] = [];
+	const kept: Preview['kept'] = [];
+	await page.getByTestId('review-detail-row').click();
+	await expect(page).toHaveURL(/\?part=detail$/);
+	const line = page.locator('[data-testid="detail-line"][data-part="effectiveness"] a');
+	await expect(line, 'the block in detail has its Exercises line').toHaveCount(1);
+	await line.click();
+	await expect(page).toHaveURL(/\?part=effectiveness$/);
+	await expect(page.getByTestId('section-verdict')).not.toBeEmpty();
+	for (const row of await page.getByTestId('next-cycle-keep').all()) {
+		const out = (await row.locator('.title').textContent())?.trim() ?? '';
+		const value = (await row.locator('.value').textContent())?.trim() ?? '';
+		// A swap with nothing to name in its place reads 'Swap it': it still leaves week 7.
+		if (value === 'Swap it') {
+			rotated.push({ in: null, out });
+			continue;
+		}
+		const swap = /^Swap for (.+)$/.exec(value);
+		expect(swap, `a swap the Exercises page says: ${out}, ${value}`).not.toBeNull();
+		rotated.push({ in: swap![1]!, out });
+	}
+	for (const row of await page.getByTestId('review-item').all()) {
+		const name = (await row.locator('.title').textContent())?.trim() ?? '';
+		const value = (await row.locator('.value').textContent())?.trim() ?? '';
+		expect(value, `an exercise that stays: ${name}`).toBe('Stays');
+		kept.push(name);
+	}
+	await back(/\?part=detail$/);
+	await back(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
+	await expect(review).toBeVisible();
+	await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
+	return { days, rotated, kept, loads };
 }
 
 /**
@@ -2733,9 +2809,17 @@ async function checkNextBlock(preview: Preview, week7: IsoDate) {
 	}
 	const lines = await strengthLines(week7);
 	const names = [...new Set(lines.map((line) => line.name))].sort();
-	expect(names, 'week 7’s exercises: those the preview kept or rotated in').toEqual(
-		[...new Set([...preview.kept, ...preview.rotated.map((r) => r.in)])].sort()
-	);
+	// The page says a swap's exercise in a sentence's case: compared as it is, whatever its case.
+	const lower = names.map((name) => name.toLowerCase());
+	// Week 7 is what the page said of the swaps: each exercise it says comes in is in it, and each
+	// it says goes is not. ('Stays' is not checked: the page says it of exercises week 7 does not plan.)
+	expect(
+		preview.kept.length + preview.rotated.length,
+		'the Exercises page lists lifts'
+	).toBeGreaterThan(0);
+	for (const { in: added } of preview.rotated)
+		if (added !== null)
+			expect(lower, `${added} rotated into week 7`).toContain(added.toLowerCase());
 	for (const { out } of preview.rotated)
 		expect(names, `${out} rotated out of week 7`).not.toContain(out);
 	const tops = lines.filter((line) => line.role === 'top');
@@ -2859,7 +2943,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await shoot(page, testInfo, '6-cycle-review', true);
 		const card = page.getByTestId('next-cycle');
 		await expect(card).toHaveAttribute('data-state', 'open');
-		await card.scrollIntoViewIfNeeded();
+		await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
 		await shoot(page, testInfo, '6-cycle-review-next-block');
 		preview = await readPreview(page, addDays(lastWeek(), 7));
 		console.log(`[season] next block preview: ${JSON.stringify(preview)}`);

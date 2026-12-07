@@ -53,7 +53,7 @@ describe('Segments, 2 of 6 done', () => {
 		expect(html).toMatch(
 			/<section class="segments" aria-labelledby="segments-title" data-testid="run-segments">/
 		);
-		expect(html).toContain('<h2 id="segments-title">Intervals</h2>');
+		expect(html).toContain('<h2 id="segments-title" tabindex="-1">Intervals</h2>');
 		expect(html).toContain('<p>2 of 6 done · 16:05</p>');
 		expect(head).toContain('<title>Segments · Run · Performance Coach</title>');
 	});

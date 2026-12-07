@@ -15,7 +15,7 @@ const THREE_SETS =
 const SETS = 'e2e/workout-sets.e2e.ts';
 const RUN = 'e2e/workout-run.serial.e2e.ts';
 const INTERVAL_RUN =
-	'the interval run segment by segment: pace as typed, a reload restores it, Postgres has the totals and 14 segments';
+	'the interval run screen by screen: pace as typed, a reload restores it, Postgres has the totals and 14 segments';
 const RUN_THAI = 'e2e/journey-run-muay-thai.serial.e2e.ts';
 const RUN_THAI_JOURNEY =
 	'a structured run and a Muay Thai class: logged from Today, synced, and in History';
@@ -36,7 +36,11 @@ const SET_EDITOR = [
 	'src/routes/workout/SetEditor.svelte',
 	'src/routes/workout/SetEditSheet.svelte'
 ];
-const RUN_VIEW = ['src/routes/workout/run/RunView.svelte', 'src/routes/workout/run/run-log.ts'];
+const RUN_VIEW = [
+	'src/routes/workout/run/RunView.svelte',
+	'src/routes/workout/run/SegmentScreen.svelte',
+	'src/routes/workout/run/run-log.ts'
+];
 const OTHER_VIEW = [
 	'src/routes/workout/session/OtherView.svelte',
 	'src/routes/workout/session/SessionFields.svelte'
@@ -264,13 +268,7 @@ export const ROWS: readonly Requirement[] = [
 				file: 'src/routes/workout/run/run-log.test.ts',
 				title: 'says what a target asks for, and its pace in the owner’s unit'
 			}
-		],
-		gap: {
-			why: "The run's e2e tests assert what was run (distance, time, pace, totals) and the segment's name, but none reads a planned segment's target on /workout/run ('400 m · 3:45–4:00 /km', 'Zone 2', 'RPE 7'): the target intensity is proven by run-log's unit test only.",
-			closes:
-				"An assertion in e2e/workout-run.serial.e2e.ts that the warm-up's target reads '10:00 · Zone 2' and an interval's '400 m · 3:45–4:00 /km' before they are logged.",
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '7.15',
@@ -460,21 +458,16 @@ export const ROWS: readonly Requirement[] = [
 		id: '7.28',
 		quote: '(optional), RPE, notes',
 		surface: 'screen',
-		meets: ['src/routes/workout/run/RunView.svelte'],
+		meets: ['src/routes/workout/run/RunView.svelte', 'src/routes/workout/FinishScreen.svelte'],
 		proof: [
+			{ kind: 'e2e', file: RUN_THAI, title: RUN_THAI_JOURNEY },
 			{
 				kind: 'integration',
 				file: 'tests/integration/workouts/runs-other.test.ts',
 				title:
 					'a first segment before any run.log makes the run’s record with empty totals; a later run.log sets them'
 			}
-		],
-		gap: {
-			why: "A run's RPE chips and notes field (RunView.svelte) are touched by no Playwright test: the run specs and journey never pick a run RPE or type a note, so only the integration test proves that a run.log carrying them is stored.",
-			closes:
-				"A step in e2e/workout-run.serial.e2e.ts that picks the run's RPE and types a note, reloads, and reads both from run_records in Postgres.",
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '7.29',

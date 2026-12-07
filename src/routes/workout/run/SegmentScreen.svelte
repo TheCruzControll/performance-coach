@@ -13,19 +13,14 @@
     so a logged segment's words never move what is above them; when this device could not save the
     segment it is the one red line (4.9) and Done reads Try again;
   - Done, 72 px and amber, and the one link, 'Something went differently'.
-  Done answers once its screen has stood half a second (settled): a double tap on the last one
-  must not log the next. Until the store is open (`disabled`) Done and the numerals are
-  aria-disabled and send nothing. The view keys each screen, and `itemKey` restarts the half
-  second if it does not. Screen changes are instant; the only motion is Done's press, none with
-  reduced motion.
+  A double tap on the last Done must not log the next: the view draws each screen keyed, and
+  holds the pointer off it for half a second after a tap swaps it in (RunView's createSettle,
+  settle.ts), so the second click lands on nothing. Until the store is open (`disabled`) Done and
+  the numerals are aria-disabled and send nothing. Screen changes are instant; the only motion is
+  Done's press, none with reduced motion.
 -->
 <script lang="ts">
-	import {
-		type SegmentScreenWords,
-		LOGGED_HINT,
-		NOT_SAVED_SEGMENT,
-		settled
-	} from './run-screen.ts';
+	import { type SegmentScreenWords, LOGGED_HINT, NOT_SAVED_SEGMENT } from './run-screen.ts';
 
 	type Field = 'distance' | 'time';
 
@@ -33,8 +28,6 @@
 		words: SegmentScreenWords;
 		/** The workout's title, for the document's: 'Intervals · Run · Performance Coach'. */
 		title: string;
-		/** Which segment this is (its position and logged id): a new one restarts Done's guard. */
-		itemKey: string;
 		/** This device could not save the segment: the red line, and Done reads Try again. */
 		unsaved?: boolean;
 		/** The store is not open yet: Done and the numerals send nothing. */
@@ -56,7 +49,6 @@
 	let {
 		words,
 		title,
-		itemKey,
 		unsaved = false,
 		disabled = false,
 		ghosts = [LOGGED_HINT, NOT_SAVED_SEGMENT],
@@ -68,14 +60,8 @@
 		onsegments
 	}: Props = $props();
 
-	let shownAt = performance.now();
-	$effect.pre(() => {
-		void itemKey;
-		shownAt = performance.now();
-	});
-
 	function done(event: MouseEvent) {
-		if (disabled || !settled(shownAt, performance.now())) return;
+		if (disabled) return;
 		ondone(event);
 	}
 

@@ -1,5 +1,5 @@
 /**
- * The cycle review's next-block card on real Postgres (next-cycle-ui): the card's view over a real
+ * The cycle review's next block on real Postgres (next-cycle-ui): its view over a real
  * review (next-cycle-data.ts) and its form posted to forms/reviews.ts decideCycle, from the
  * block-end fixture seeded on Wednesday 18 Nov 2026 in Los Angeles (its block ends this Sunday,
  * so only 'Next Monday' is on offer):
@@ -74,21 +74,20 @@ async function versionCount(db: Executor, programId: string) {
 	return rows[0]!.n;
 }
 
-describe("the next block's card", () => {
+describe('the next block of a block review', () => {
 	it('offers what the rules rotate by its id, and Start plans one version, once', async () => {
 		await withRollback(async (db) => {
 			const r = await reviewed(db);
 			const { card, body } = await form(r);
 			expect(card.state).toBe('open');
-			expect(card.previews.map((p) => [p.start, p.hint])).toEqual([
-				['next_monday', 'Starts Mon 23 Nov']
+			expect(card.previews.map((p) => [p.start, p.button, p.row])).toEqual([
+				['next_monday', 'Start Build on Monday', 'Next Monday, 23 November']
 			]);
-			expect(card.rotated).toContainEqual(
-				expect.objectContaining({
-					value: r.seeded.exercises.bench_press,
-					label: 'Keep Bench press'
-				})
-			);
+			expect(card.plan).toMatchObject({
+				name: 'Build',
+				subline: 'Four weeks, starting Monday 23 November'
+			});
+			expect(card.rotated).toContain(r.seeded.exercises.bench_press);
 
 			const deps = { db, now };
 			const started = await decideCycle(r.owner, { form: body }, deps);

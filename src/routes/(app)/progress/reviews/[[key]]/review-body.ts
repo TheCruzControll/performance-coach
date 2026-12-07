@@ -15,6 +15,7 @@
 import type { Component } from 'svelte';
 import type { CycleReviewData } from './cycle-data';
 import type { WeeklyReviewData } from './load';
+import type { Choices } from './review-links';
 
 export type Review = WeeklyReviewData;
 
@@ -38,18 +39,25 @@ export const importBody = async <R extends Review>(
 	(await BODIES[kind]()).default as unknown as Component<BodyProps<R>>;
 
 /** A review's parts (spec v2/17 9.1): the page every `?part=` shows. */
-export type PartsView = Component<{ review: WeeklyReviewData | CycleReviewData; part: string }>;
+export type PartsView = Component<{
+	review: WeeklyReviewData | CycleReviewData;
+	part: string;
+	choices?: Choices;
+}>;
 
 /**
  * The parts' code, for a part only: a review's own page never asks for it. On a `?part=` load
  * +page.ts awaits it before the page hydrates, in place of the view, so there it is initial JS. It
  * is imported here, beside the body's, which the hydrating load starts and does not await;
- * scripts/check-budgets.ts follows this helper by name (`AWAITED_THROUGH`) and counts it as the
- * route's awaited JS, as it counts the view's. Rejects if its chunk fails to load (offline, or gone
- * after a deploy).
+ * scripts/check-budgets.ts follows this helper by name (`AWAITED_THROUGH`) and counts the largest of
+ * its imports as the route's awaited JS, as it counts the view's. What changes next block
+ * (`?part=next`) is the biggest page and a chunk of its own, so the others do not carry it. Rejects
+ * if its chunk fails to load (offline, or gone after a deploy).
  */
-export const importParts = async (): Promise<PartsView> =>
-	(await import('./Parts.svelte')).default as unknown as PartsView;
+export const importParts = async (part?: string): Promise<PartsView> =>
+	(part === 'next'
+		? (await import('./WhatChanges.svelte')).default
+		: (await import('./Parts.svelte')).default) as unknown as PartsView;
 
 /**
  * The body as static HTML for the server to send in its place, rendered whole (its hydration
