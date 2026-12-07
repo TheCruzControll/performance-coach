@@ -1,42 +1,42 @@
 <!--
   @component
-  This hurts (PRD §7; substitution.ts painChoices, copy.ts PAIN_COPY), in a BottomSheet (a centred
-  dialog from 1024 px), loaded when the quick actions' 'This hurts' is tapped, over that sheet.
-  - What to do comes first, in order, so Stop is in reach mid-set: Stop this exercise; then the
-    kit's gentler options for the chosen area (or why there are none); and End the workout here
-    when it is severe.
-  - Under them, folded into 'Add details (optional)': where it hurts (which brings the gentler
-    options), how bad it is (severe brings End the workout here) and a short note. A choice hands
-    back itself and the details (`onreport`); the actions sheet sends them (actions.ts
-    reportPain). Nothing needs the network.
-  - Last: Profile → Injuries for a lasting problem, and a professional for sharp or
-    persisting pain. The words never suggest carrying on through pain and name no diagnosis.
-  - Fix (fix/pain.ts) opens it on a refused pain.report, `m`: the refused details, unfolded, with
-    the server's errors in place, and Save instead of the choices and the fold; it hands back the
-    report with the corrected details under the same id (actions.ts correctedReport).
-  - In a run or a class (no exercise): End the workout here is the one choice
-    (SESSION_PAIN_CHOICES), at any severity, and the description is the session's title;
+  Something hurts (PRD §7), in a BottomSheet (a centred dialog from 1024 px), loaded when
+  Something hurts is tapped, over What happened? or the exercise sheet. Three flows share it:
+  - The strength workout (v2/11h, Paper S7): one choice. "Stopping is always fine", a sentence
+    saying what Stop does and where it goes (actions.ts nextAfterSkip, the exercise the skip
+    moves to), the one filled button "Stop {exercise}" (`onreport`; the strength view sends it,
+    actions.ts reportPain, with no area, severity or note) and a footnote: a lasting problem to
+    Profile → Injuries, sharp or lasting pain to a doctor or physio. The words never suggest
+    carrying on through pain and name no diagnosis (copy.ts PAIN_STOP). Where it hurts, how bad and
+    a note are Profile's; the gentler options are the exercise sheet's Swap it for today.
+  - A run or a class (no exercise): End the workout here is the one choice (SESSION_PAIN_CHOICES),
+    at any severity, folded details under it, and the description is the session's title;
     SessionActionsSheet sends it.
-  Its props are the Fix registry's (FixEditorProps), with `position` and `onreport` for the flow.
+  - Fix (fix/pain.ts) opens it on a refused pain.report, `m`: the refused details, unfolded, with
+    the server's errors in place, and Save in place of the choices and the fold; it hands back the
+    report with the corrected details under the same id (actions.ts correctedReport).
+  Nothing needs the network. Its props are the Fix registry's (FixEditorProps), with `position` and
+  `onreport` for the flows.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { BODY_AREA_LABEL, BODY_AREAS, SEVERITIES } from '#lib/domain/profile/catalog.ts';
 	import type { BodyArea, Severity } from '#lib/domain/profile/catalog.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
-	import { gentlerHeading, noGentler, PAIN_COPY, SEVERITY_COPY } from '#lib/domain/workout/copy.ts';
+	import { PAIN_COPY, PAIN_STOP, SEVERITY_COPY } from '#lib/domain/workout/copy.ts';
 	import type { Mutation, WorkoutView } from '#lib/domain/workout/index.ts';
+	import { toDo } from '#lib/domain/workout/flow.ts';
 	import { slotAt } from '#lib/domain/workout/selectors.ts';
-	import { painChoices, SESSION_PAIN_CHOICES } from '#lib/domain/workout/substitution.ts';
+	import { SESSION_PAIN_CHOICES } from '#lib/domain/workout/substitution.ts';
 	import type { PainChoice } from '#lib/domain/workout/substitution.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
 	import TextArea from '#lib/ui/components/TextArea.svelte';
+	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import { untrack } from 'svelte';
-	import { correctedReport } from './actions.ts';
+	import { correctedReport, nextAfterSkip } from './actions.ts';
 	import type { PainDetails } from './actions.ts';
-	import AlternativeList from './AlternativeList.svelte';
 
 	interface Props {
 		open: boolean;
@@ -71,14 +71,30 @@
 	const refused = $derived(m?.type === 'pain.report' ? m : null);
 	const slot = $derived(view && slotAt(view, refused?.payload.position ?? position ?? 0));
 	const session = $derived(view !== null && view.workout.kind !== 'strength');
+	/** The strength workout's flow: one choice, Stop (S7). */
+	const stopping = $derived(!refused && !session);
 	const name = $derived(
 		session
 			? view!.workout.title
 			: ((view && view.exercises[refused?.payload.exerciseId ?? slot?.exerciseId ?? '']?.name) ??
 					'Exercise')
 	);
+	/** The exercise Stop goes to, as the skip moves there (nextAfterSkip), or none left. */
+	const next = $derived.by(() => {
+		if (!view || !slot) return null;
+		const target = nextAfterSkip(view, slot.position);
+		return target ? (view.exercises[target.exerciseId]?.name ?? 'Exercise') : null;
+	});
 
-	// Each time it opens: empty for the flow, the refused report's for Fix.
+	/**
+	 * Whether any set of the exercise was still to do when the sheet opened; with none, Stop has
+	 * nothing to skip. Taken on open: Stop's own report fills the sets while the sheet slides out.
+	 */
+	let left = $state(true);
+	/** Set when a choice is made, so a second tap while the sheet slides out does nothing. */
+	let acted = false;
+
+	// Each time it opens: empty for the run's and class's flow, the refused report's for Fix.
 	let area = $state<BodyArea | Unsure | null>(null);
 	let severity = $state<Severity | Unsure | null>(null);
 	let note = $state('');
@@ -91,6 +107,8 @@
 			severity = refused?.payload.severity ?? null;
 			note = refused?.payload.note ?? '';
 			more = false;
+			acted = false;
+			left = slot ? toDo(slot) !== null : true;
 		});
 	});
 
@@ -101,12 +119,7 @@
 		severity: unsure(severity),
 		note: note || null
 	});
-	const chosenArea = $derived(unsure(area));
-	const choices = $derived(
-		session ? SESSION_PAIN_CHOICES : slot ? painChoices(slot, chosenArea, unsure(severity)) : []
-	);
-	const gentler = $derived(choices.flatMap((c) => (c.action === 'substituted' ? [c.option] : [])));
-	const ends = $derived(choices.some((c) => c.action === 'ended_workout'));
+	const ends = $derived(session && SESSION_PAIN_CHOICES.some((c) => c.action === 'ended_workout'));
 
 	const areas = [
 		...BODY_AREAS.map((a) => ({ value: a, label: BODY_AREA_LABEL[a] })),
@@ -123,6 +136,8 @@
 	const fieldError = (field: keyof PainDetails) => errors?.[`payload.${field}`] ?? null;
 
 	function choose(choice: PainChoice) {
+		if (acted) return;
+		acted = true;
 		open = false;
 		onreport?.(choice, details());
 	}
@@ -134,114 +149,125 @@
 	}
 </script>
 
-{#snippet entry(words: { label: string; detail: string }, onclick: () => void, testid: string)}
-	<button
-		type="button"
-		class="entry"
-		class:end={testid === 'pain-end'}
-		{onclick}
-		data-testid={testid}
-	>
-		<span class="label">{words.label}</span>
-		<span class="detail">{words.detail}</span>
-	</button>
-{/snippet}
-
 <BottomSheet
 	bind:open
-	title={refused ? PAIN_COPY.fixTitle : PAIN_COPY.title}
-	description={name}
+	title={stopping ? PAIN_STOP.title : refused ? PAIN_COPY.fixTitle : PAIN_COPY.title}
+	description={stopping ? undefined : name}
 	data-testid="pain-sheet"
 >
-	<div class="body">
-		{#if problem}
-			<p class="error" role="alert" data-testid="pain-error">Not sent. {problem}</p>
-		{:else}
-			<p class="intro">{PAIN_COPY.intro}</p>
-		{/if}
-		{#if !refused}
-			<section class="choices" aria-labelledby="pain-choices">
-				<h3 id="pain-choices" class="heading">{PAIN_COPY.choices}</h3>
-				{#if !session}
-					{@render entry(PAIN_COPY.stop, () => choose({ action: 'stopped' }), 'pain-stop')}
-				{/if}
-				{#if chosenArea && !session}
-					<h4 class="heading" data-testid="pain-gentler-heading">{gentlerHeading(chosenArea)}</h4>
-					{#if gentler.length > 0}
-						<AlternativeList
-							alternatives={gentler}
-							blocked={[]}
-							onchoose={(option) => choose({ action: 'substituted', option })}
-						/>
-					{:else}
-						<p class="detail" data-testid="pain-no-gentler">{noGentler(chosenArea)}</p>
-					{/if}
-				{/if}
-				{#if ends}
-					{@render entry(PAIN_COPY.end, () => choose({ action: 'ended_workout' }), 'pain-end')}
-				{/if}
-			</section>
-			<Button
-				variant="ghost"
-				iconEnd="chevron-down"
-				aria-expanded={more}
-				aria-controls={more ? 'pain-details' : undefined}
-				onclick={() => (more = !more)}
-				data-testid="pain-details-toggle"
+	{#if stopping}
+		<p class="sentence" data-testid="pain-stop-sentence">
+			{PAIN_STOP.sentence(inSentence(name), next === null ? null : inSentence(next), left)}
+		</p>
+		<div class="action">
+			<Button size="lg" block onclick={() => choose({ action: 'stopped' })} data-testid="pain-stop"
+				>{PAIN_STOP.stop(inSentence(name))}</Button
 			>
-				Add details (optional)
-			</Button>
-		{/if}
-
-		{#if refused || more}
-			<div class="details" id="pain-details">
-				<ChoiceGroup
-					legend={PAIN_COPY.area.label}
-					bind:value={area}
-					error={fieldError('area')}
-					options={areas}
-					data-testid="pain-area"
-				/>
-				<ChoiceGroup
-					legend={PAIN_COPY.severity.label}
-					variant="card"
-					bind:value={severity}
-					error={fieldError('severity')}
-					options={severities}
-					data-testid="pain-severity"
-				/>
-				<TextArea
-					label={PAIN_COPY.note.label}
-					bind:value={note}
-					error={fieldError('note')}
-					rows={2}
-					placeholder={PAIN_COPY.note.placeholder}
-					maxlength={NOTE_MAX}
-					data-testid="pain-note"
-				/>
-			</div>
-		{/if}
-
-		{#if refused}
-			<Button block icon="check" onclick={save} data-testid="pain-save">{PAIN_COPY.save}</Button>
-		{/if}
-
-		<div class="care" data-testid="pain-care">
-			<p>{PAIN_COPY.professional}</p>
-			<p>
-				{PAIN_COPY.injuries.text}
-				<a
-					href={resolve('/(app)/profile/[section]', { section: 'injuries' })}
-					data-testid="pain-injuries"
-				>
-					{PAIN_COPY.injuries.link}
-				</a>
-			</p>
 		</div>
-	</div>
+		<p class="footnote" data-testid="pain-care">
+			{PAIN_STOP.footnote.before}<a
+				class="text-link"
+				href={resolve('/(app)/profile/[section]', { section: 'injuries' })}
+				data-testid="pain-injuries">{PAIN_STOP.footnote.link}</a
+			>{PAIN_STOP.footnote.after}
+		</p>
+	{:else}
+		<div class="body">
+			{#if problem}
+				<p class="error" role="alert" data-testid="pain-error">Not sent. {problem}</p>
+			{:else}
+				<p class="intro">{PAIN_COPY.intro}</p>
+			{/if}
+			{#if !refused}
+				<section class="choices" aria-labelledby="pain-choices">
+					<h3 id="pain-choices" class="heading">{PAIN_COPY.choices}</h3>
+					{#if ends}
+						<button
+							type="button"
+							class="entry end"
+							onclick={() => choose({ action: 'ended_workout' })}
+							data-testid="pain-end"
+						>
+							<span class="label">{PAIN_COPY.end.label}</span>
+							<span class="detail">{PAIN_COPY.end.detail}</span>
+						</button>
+					{/if}
+				</section>
+				<Button
+					variant="ghost"
+					iconEnd="chevron-down"
+					aria-expanded={more}
+					aria-controls={more ? 'pain-details' : undefined}
+					onclick={() => (more = !more)}
+					data-testid="pain-details-toggle"
+				>
+					Add details (optional)
+				</Button>
+			{/if}
+
+			{#if refused || more}
+				<div class="details" id="pain-details">
+					<ChoiceGroup
+						legend={PAIN_COPY.area.label}
+						bind:value={area}
+						error={fieldError('area')}
+						options={areas}
+						data-testid="pain-area"
+					/>
+					<ChoiceGroup
+						legend={PAIN_COPY.severity.label}
+						variant="card"
+						bind:value={severity}
+						error={fieldError('severity')}
+						options={severities}
+						data-testid="pain-severity"
+					/>
+					<TextArea
+						label={PAIN_COPY.note.label}
+						bind:value={note}
+						error={fieldError('note')}
+						rows={2}
+						placeholder={PAIN_COPY.note.placeholder}
+						maxlength={NOTE_MAX}
+						data-testid="pain-note"
+					/>
+				</div>
+			{/if}
+
+			{#if refused}
+				<Button block icon="check" onclick={save} data-testid="pain-save">{PAIN_COPY.save}</Button>
+			{/if}
+
+			<div class="care" data-testid="pain-care">
+				<p>{PAIN_COPY.professional}</p>
+				<p>
+					{PAIN_COPY.injuries.text}
+					<a
+						href={resolve('/(app)/profile/[section]', { section: 'injuries' })}
+						data-testid="pain-injuries"
+					>
+						{PAIN_COPY.injuries.link}
+					</a>
+				</p>
+			</div>
+		</div>
+	{/if}
 </BottomSheet>
 
 <style>
+	/* S7 (Paper): the sentence, 32 under it the one button, 28 under that the footnote. */
+	.sentence {
+		margin-bottom: var(--space-8);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.footnote {
+		margin-top: var(--space-7);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
 	.body,
 	.choices,
 	.details {

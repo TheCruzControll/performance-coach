@@ -698,7 +698,7 @@ test.describe('/design → Workout', () => {
 			await pick(panel, 'set-kind', 'Barbell');
 			await panel.getByTestId('set-screen-specimen').getByTestId('set-hint').click();
 			const sheet = page.getByTestId('exercise-history-sheet');
-			await expect(sheet.getByTestId('history-best')).toContainText('Best estimated max 123.5 kg');
+			await expect(sheet).toHaveAccessibleDescription('Best estimated max 123.5 kg');
 			await expect(sheet.getByTestId('history-session')).toHaveCount(2);
 			await captureScreen(page, test.info(), 'design-workout-history');
 			await page.keyboard.press('Escape');

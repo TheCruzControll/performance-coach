@@ -16,7 +16,7 @@
  * - Swap in a run: the rest of it on a zone 2 bike (SWAP_BIKE). Swap in a class: a lighter Muay
  *   Thai format (lighterKinds).
  */
-import type { BodyArea, Discipline, Equipment, Severity } from '../profile/catalog.ts';
+import type { Discipline, Equipment } from '../profile/catalog.ts';
 import type { OtherSessionKind, SessionType, SubstitutionReason } from '../training/vocabulary.ts';
 import type { MutationType, PainAction } from './mutations.ts';
 import type { KitAlternative, SlotView } from './types.ts';
@@ -145,9 +145,6 @@ export function rankFor(
 	return [...free, ...alternatives.filter((a) => !free.includes(a))];
 }
 
-/** The severities at which This hurts also offers End the workout here. */
-export const END_WORKOUT_SEVERITIES: readonly Severity[] = ['severe'];
-
 /**
  * A pain report's choices, each its own report action: Stop (with an exercise.skip of what is
  * left), a gentler option (with its exercise.substitute, reason pain) or End the workout (then
@@ -157,27 +154,6 @@ export type PainChoice =
 	| { action: Extract<PainAction, 'stopped'> }
 	| { action: Extract<PainAction, 'substituted'>; option: KitAlternative }
 	| { action: Extract<PainAction, 'ended_workout'> };
-
-/**
- * What This hurts offers, in order: Stop this exercise always first; then, once an area is
- * chosen, the kit's gentler options for it (server-computed, never the original), leaving out the
- * exercise being performed; then End the workout here when the pain is severe.
- */
-export function painChoices(
-	slot: Pick<SlotView, 'kit' | 'exerciseId'>,
-	area: BodyArea | null,
-	severity: Severity | null
-): PainChoice[] {
-	const options = (area === null ? [] : (slot.kit?.gentler?.[area] ?? [])).filter(
-		(o) => o.exercise.id !== slot.exerciseId
-	);
-	const ends = severity !== null && END_WORKOUT_SEVERITIES.includes(severity);
-	return [
-		{ action: 'stopped' },
-		...options.map((option) => ({ action: 'substituted' as const, option })),
-		...(ends ? [{ action: 'ended_workout' as const }] : [])
-	];
-}
 
 /**
  * What This hurts offers in a run or a class, which perform no exercise: End the workout

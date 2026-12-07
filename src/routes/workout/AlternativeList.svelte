@@ -9,8 +9,8 @@
   Add my own exercise and a row that skips the exercise (`onskip`, worded by `skipLabel`). The
   sheet's title ("Nothing fits right now") is the caller's: the exercise sheet's and Fix's.
   `error` is why the server refused the last choice (Fix), shown above the list.
-  Loaded with the actions sheet, the pain sheet's gentler options and the substitute's Fix, never
-  before.
+  Loaded with the actions sheet and the substitute's Fix, never before (the pain sheet's gentler
+  options went in v2/11h).
 -->
 <script lang="ts">
 	import { ALTERNATIVES_COPY, needsLine } from '#lib/domain/workout/copy.ts';

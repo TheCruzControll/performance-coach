@@ -19,6 +19,7 @@ import {
 	alternativesFor,
 	correctedReport,
 	dislike,
+	nextAfterSkip,
 	ownTarget,
 	replaceWithOwn,
 	reportPain,
@@ -251,6 +252,33 @@ describe('dislike', () => {
 		});
 		const slot = slotAt(viewOfState(apply(state, m)), LEG_PRESS)!;
 		expect(slot).toMatchObject({ exerciseId: 'hack_squat', state: 'wont_prescribe' });
+	});
+});
+
+describe('nextAfterSkip', () => {
+	it('is the next exercise with something to do, else the first before it, else none', () => {
+		let state = started();
+		expect(nextAfterSkip(viewOfState(state), LEG_PRESS)?.position).toBe(LEG_PRESS + 1);
+		expect(nextAfterSkip(viewOfState(state), PLANK)?.position).toBe(1);
+		// One with nothing left to do is passed over.
+		state = apply(state, skipExercise(viewOfState(state), LEG_PRESS + 1, AT).mutation);
+		expect(nextAfterSkip(viewOfState(state), LEG_PRESS)?.position).toBe(LEG_PRESS + 2);
+		for (const slot of KIT.exercises) {
+			if (slot.position === LEG_PRESS) continue;
+			state = apply(state, skipExercise(viewOfState(state), slot.position, AT).mutation);
+		}
+		expect(nextAfterSkip(viewOfState(state), LEG_PRESS)).toBeNull();
+	});
+
+	it('is the exercise skipExercise goes to', () => {
+		const state = started();
+		for (const slot of KIT.exercises) {
+			const { followUps } = skipExercise(viewOfState(state), slot.position, AT);
+			const next = nextAfterSkip(viewOfState(state), slot.position);
+			expect(followUps.map((a) => ('position' in a ? a.position : null))).toEqual(
+				next ? [next.position] : []
+			);
+		}
 	});
 });
 

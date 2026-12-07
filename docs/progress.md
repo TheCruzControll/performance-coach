@@ -242,6 +242,29 @@ and updates milestones.md.
   the focus only when it has fallen to the page, the verify-coach walk says 'yoke walk', the
   add-exercise e2e checks that no dialog is open when the picker draws, and a bout of 0:47 is
   typed in the custom-exercise e2e. The e2e, integration and budget runs are CI's to prove.
+- **Instrument v2 something hurts is one choice, and exercise history is a line a session
+  (`v2/11h`), the seventh of eleven for `v2/11`.** In the strength workout the pain sheet
+  (`PainSheet.svelte`, S7) is titled 'Stopping is always fine': a sentence that says where Stop
+  goes ('I’ll mark the rest of leg press as skipped and take you to Romanian deadlift.', from
+  `actions.ts`'s new `nextAfterSkip`, which the skip itself uses), one button, 'Stop leg press', and
+  a footnote whose link 'add it to your injuries in Profile' opens Injuries. The report it files has
+  no area, severity or note. The details fold, the gentler options and End the workout here are
+  gone from it (the safer alternative is the exercise sheet's Swap, which already honours Profile's
+  injuries); the run, the class and Fix keep their sheet, and `PAIN_COPY`, which the coach's safety
+  words read, is unchanged (`copy.ts` gains `PAIN_STOP`, and loses `QUICK_ACTION_COPY`, which only
+  its own test read). The exercise-history sheet (S10) shows the best estimate as its line under
+  the title, a 60 px line a session (its day, its heaviest load, 'Bodyweight' or a hold's longest
+  time, and its reps as '5, 5, 5, 5'; `historyRowWords`), Show older, the heaviest weight for each
+  rep count in the same shape, See trends and Ask the coach, in History's detail and the coach
+  thread alike. 11f's review follow-ups are in: the exercise sheet's Something hurts and Skip rows
+  show only where What happened? is out of reach (no set screen, or an extra set), so an exercise
+  added to the session no longer has them twice; Stop from the exercise sheet leaves the focus on
+  the next exercise's name; PlateSheet's header and `docs/testing.md` say the Plates row; the
+  plates fallback is proven by an e2e over a substituted exercise; and the precache figure is CI's
+  (1,079.6 KB, not 1,078.8 KB). Its fix round: the words scanner knows `PAIN_STOP`, the history
+  sheet's link is found as 'See trends', Stop acts once and says 'Nothing is left to skip' for an
+  exercise with every set done, the rep bests carry an added load's '+', and `painChoices` and
+  `noGentler` (no caller left) are gone. The e2e, integration and budget runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

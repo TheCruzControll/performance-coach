@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
 import { serverSplit } from '../../../../tests/fixtures/workout-sequences';
-import { BODY_AREAS, SEVERITIES } from '../profile/catalog';
 import type { BodyArea, Equipment, Severity } from '../profile/catalog';
 import type { SubstitutionReason } from '../training/vocabulary';
 import { createMutation, entityKey } from './mutations';
@@ -13,12 +12,10 @@ import { initialDevice } from './reducers/device';
 import { strengthTable } from './reducers/tables';
 import { slotAt } from './selectors';
 import {
-	END_WORKOUT_SEVERITIES,
 	JUST_SWAP_REASON,
 	QUICK_ACTIONS,
 	effectsOf,
 	lighterKinds,
-	painChoices,
 	rankFor,
 	unfinishedSets
 } from './substitution';
@@ -333,53 +330,6 @@ describe('rankFor', () => {
 			);
 		}
 		expect(LEG_PRESS_OPTIONS).toEqual(before);
-	});
-});
-
-describe('painChoices', () => {
-	const rdl = () => slot(view([start()]), 3);
-	const kinds = (choices: ReturnType<typeof painChoices>) =>
-		choices.map((c) => (c.action === 'substituted' ? c.option.exercise.id : c.action));
-
-	it("puts Stop first, then only the kit's gentler options for the area", () => {
-		expect(kinds(painChoices(rdl(), 'lower_back', 'moderate'))).toEqual([
-			'stopped',
-			'hip_thrust',
-			'back_extension'
-		]);
-		expect(kinds(painChoices(rdl(), 'hamstring', 'mild'))).toEqual(['stopped', 'leg_curl']);
-	});
-
-	it('adds End the workout here only when the pain is severe', () => {
-		expect(END_WORKOUT_SEVERITIES).toEqual(['severe']);
-		for (const severity of [null, ...SEVERITIES]) {
-			const choices = kinds(painChoices(rdl(), 'lower_back', severity));
-			expect(choices[0], String(severity)).toBe('stopped');
-			expect(choices.at(-1) === 'ended_workout', String(severity)).toBe(severity === 'severe');
-		}
-		expect(kinds(painChoices(rdl(), 'lower_back', 'severe'))).toEqual([
-			'stopped',
-			'hip_thrust',
-			'back_extension',
-			'ended_workout'
-		]);
-	});
-
-	it('still offers Stop when no option fits: no area chosen, an area with none, no kit', () => {
-		expect(kinds(painChoices(rdl(), null, 'moderate'))).toEqual(['stopped']);
-		for (const area of BODY_AREAS.filter((a) => a !== 'lower_back' && a !== 'hamstring')) {
-			expect(kinds(painChoices(rdl(), area, 'mild')), area).toEqual(['stopped']);
-		}
-		const added = { ...rdl(), kit: null };
-		expect(kinds(painChoices(added, 'knee', 'severe'))).toEqual(['stopped', 'ended_workout']);
-	});
-
-	it('never offers the exercise being performed as the gentler option', () => {
-		const swapped = slot(
-			view([start(), substitute('swap', 3, RDL, 'hip_thrust', 'owner_choice')]),
-			3
-		);
-		expect(kinds(painChoices(swapped, 'lower_back', null))).toEqual(['stopped', 'back_extension']);
 	});
 });
 

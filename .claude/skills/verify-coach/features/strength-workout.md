@@ -50,10 +50,21 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   reads 'No exercises yet' with 'Add an exercise'. Walk: `verify run
   e2e/workout-add-exercise.serial.e2e.ts` and `verify run e2e/workout-custom-exercise.serial.e2e.ts`
   (one at a time).
-- `finish` ends the workout and shows it in History and in the exercise's own history.
-- `this-hurts` offers Stop and gentler options, and never push-through wording. It is reached from
-  What happened? ('Something hurts'), and, with no planned set at hand (an extra set, or every set
-  done), from the exercise sheet's own 'Something hurts' and 'Skip this exercise' rows.
+- `finish` ends the workout and shows it in History and in the exercise's own history: a sheet
+  titled '{exercise}, last times', the best estimate as its line ('Best estimated max 123.5 kg'),
+  one line a session (its day, its heaviest load or 'Bodyweight' or the longest hold, its sets'
+  reps as '5, 5, 5, 5'), Show older, the heaviest weight for each rep count in the same shape,
+  'See trends' and 'Ask the coach'. Walk: `verify run e2e/exercise-history.serial.e2e.ts`.
+- `this-hurts` is one choice: 'Stopping is always fine', a sentence ('I’ll mark the rest of leg
+  press as skipped and take you to Romanian deadlift.'), one button 'Stop leg press', and a
+  footnote whose link 'add it to your injuries in Profile' opens Injuries; no area, severity, note,
+  gentler options or End the workout here, and never push-through wording. Stop marks the rest
+  skipped, files a report with no area ({ area: null, action: 'stopped' }), moves to the next
+  exercise and leaves the focus on its name. It is reached from What happened? ('Something hurts'),
+  and, with no set screen or an extra set, from the exercise sheet's own 'Something hurts' and 'Skip
+  this exercise' rows (an exercise added to the session has What happened?, so no rows). The
+  safer alternative is the exercise sheet's 'Swap it for today'. Walk: `verify run
+  e2e/workout-pain.serial.e2e.ts`.
 - `dislike` is the exercise sheet's 'Don’t give me this again': 'Pick a replacement' (the same
   rows, 'You confirm before anything changes.'), then 'No more Romanian deadlift?' with 'Today
   you’ll do {pick}, and your plan uses it from today. You can undo this in Profile.', a secondary
