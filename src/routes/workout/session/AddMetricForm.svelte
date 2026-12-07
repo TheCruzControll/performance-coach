@@ -1,6 +1,6 @@
 <!--
   @component
-  "Track something else" (Paper 4 · Train "More to keep"), the body of its sheet: the metric's
+  "Add something to track" (Paper F8, v2/13e), the body of its sheet: the metric's
   name and how it is recorded (a number, yes or no, or a few words), then Add. A name Save could
   not use is said under the field (session-log.ts addMetric); an added one goes to `onadd` with
   the session's metrics, and the sheet closes.

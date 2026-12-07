@@ -4,14 +4,12 @@ import { OTHER_SESSION_KINDS } from '#lib/domain/training/vocabulary.ts';
 import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
 import type { OtherKit, WorkoutView } from '#lib/domain/workout/index.ts';
 import {
+	AFTER_WORDS,
 	CLASS_PAUSED_HINT,
 	classHint,
-	effortSentence,
-	effortWord,
-	keptSummary,
 	KIND_CHOICES,
 	metricValue,
-	notesValue,
+	noteLink,
 	ownSessionLine,
 	saveWords
 } from './session-words.ts';
@@ -49,34 +47,23 @@ describe('the "What kind" list', () => {
 	});
 });
 
-describe('effort', () => {
-	it('is a word for each band of 1 to 10', () => {
-		expect([1, 3, 4, 6, 7, 8, 9, 10].map(effortWord)).toEqual([
-			'Easy',
-			'Easy',
-			'Moderate',
-			'Moderate',
-			'Hard',
-			'Hard',
-			'Very hard',
-			'All out'
-		]);
+describe('How was it?', () => {
+	it('says Paper’s heading, the effort question and the note sheet’s title', () => {
+		expect(AFTER_WORDS).toEqual({
+			title: 'How was it?',
+			effort: 'How hard was it?',
+			noteTitle: 'A note about this session'
+		});
 	});
 
-	it('says what the number means under the scale', () => {
-		expect(effortSentence(8)).toBe('8 is hard. It shows as Hard on the session.');
-		expect(effortSentence(10)).toBe('10 is all out. It shows as All out on the session.');
-		expect(effortSentence(null)).toBe('Tap a number. 1 is easy, 10 is all out.');
+	it('the note link: Add a note, then Change the note once there is one', () => {
+		expect(noteLink(null)).toBe('Add a note');
+		expect(noteLink('  ')).toBe('Add a note');
+		expect(noteLink('Clinch work')).toBe('Change the note');
 	});
 });
 
 describe('the rows’ values', () => {
-	it('More to keep: the metrics’ names, the first capitalised, or Add', () => {
-		expect(keptSummary([])).toBe('Add');
-		expect(keptSummary([metric('Rounds', 5), metric('Clinch', true)])).toBe('Rounds, clinch');
-		expect(keptSummary([metric('Bike calories', 0)])).toBe('Bike calories');
-	});
-
 	it('a metric: its number and unit, yes or no, its text, or Add', () => {
 		expect(metricValue(metric('Rounds', 5))).toBe('5');
 		expect(metricValue(metric('Calories', 120.5, 'kcal'))).toBe('120.5 kcal');
@@ -84,12 +71,6 @@ describe('the rows’ values', () => {
 		expect(metricValue(metric('Sparred', false))).toBe('No');
 		expect(metricValue(metric('Focus', ''))).toBe('Add');
 		expect(metricValue(metric('Stance', 'Southpaw'))).toBe('Southpaw');
-	});
-
-	it('Notes: Edit once there are some', () => {
-		expect(notesValue(null)).toBe('Add');
-		expect(notesValue('  ')).toBe('Add');
-		expect(notesValue('Clinch work')).toBe('Edit');
 	});
 });
 
