@@ -29,6 +29,7 @@ import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
 import {
 	afterDone,
+	closeSheet,
 	enterNumbers,
 	exerciseName,
 	goToExercise,
@@ -326,6 +327,14 @@ test.describe('a planned workout', () => {
 		await expect(line(page)).toContainText(
 			`Exercise ${exercises.length + 1} of ${exercises.length + 1}`
 		);
+		// Its set has What happened?, which holds Something hurts and Skip this exercise: the
+		// exercise sheet does not offer them a second time.
+		await line(page).click();
+		const actions = page.getByTestId('exercise-actions-sheet');
+		await expect(actions).toBeVisible();
+		for (const gone of ['action-pain', 'action-skip'])
+			await expect(actions.getByTestId(gone), gone).toHaveCount(0);
+		await closeSheet(page, 'exercise-actions-sheet');
 		await enterNumbers(page, { load: '20', amount: '12' });
 		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);

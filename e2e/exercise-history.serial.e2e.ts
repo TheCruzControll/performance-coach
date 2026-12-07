@@ -1,10 +1,12 @@
 /**
- * The exercise-history sheet (src/lib/ui/workout/ExerciseHistorySheet.svelte, v2/16d): a lift's
- * last times, one row a session (its day, its sets as '4 × 5', its heaviest load) newest first and
- * paged, with its best estimated max as the lead. It opens from an exercise's name in a History workout's detail,
- * shallow-routed so Back closes it and a reload shows the detail without it, and from the set
- * screen's hint when it reads last time (v2/10d), where offline it shows the session the device
- * holds and says so. A request that fails or hangs past 5 s shows the designed error, whose Retry recovers.
+ * The exercise-history sheet (src/lib/ui/workout/ExerciseHistorySheet.svelte, v2/16d, v2/11h): a
+ * lift's last times, one line a session (its day, its heaviest load, its sets' reps as '5, 5, 5, 5')
+ * newest first and paged, with its best estimated max as the sheet's line under its title, then the
+ * heaviest weight for each rep count in the same shape. It opens from an exercise's name in a
+ * History workout's detail, shallow-routed so Back closes it and a reload shows the detail without
+ * it, and from the set screen's hint when it reads last time (v2/10d), where offline it shows the
+ * session the device holds and says so. A request that fails or hangs past 5 s shows the designed
+ * error, whose Retry recovers.
  *
  * Workouts are synced through the real sync API with the page's request context, as a device
  * would send them. Serial: workouts are the one owner's, and every test starts from none.
@@ -158,18 +160,21 @@ test.describe('with two synced workouts of back squat', () => {
 		await sync(page, [...older.mutations, ...latest.mutations]);
 	});
 
-	/** Both sessions, newest first, one row each (sets, heaviest load), and the best estimated max. */
+	/** Both sessions, newest first, a line each (heaviest load, reps), the rep best, the estimate. */
 	async function expectBothSessions(page: Page) {
 		await expect(sheet(page)).toBeVisible();
 		await expect(
 			sheet(page).getByRole('heading', { name: `${latest.name}, last times` })
 		).toBeVisible();
 		await expect(sessions(page)).toHaveCount(2);
-		await expect(sessions(page).nth(0)).toHaveText(/2 × 5\s*105 kg\s*$/);
-		await expect(sessions(page).nth(1)).toHaveText(/2 × 5\s*100 kg\s*$/);
-		await expect(sheet(page).getByTestId('history-best')).toHaveText(
-			/^Best estimated max [\d.]+ kg$/
-		);
+		await expect(sessions(page).nth(0)).toHaveText(/105 kg\s*5, 5\s*$/);
+		await expect(sessions(page).nth(1)).toHaveText(/100 kg\s*5, 5\s*$/);
+		// The estimate is the sheet's line under its title, the dialog's description.
+		await expect(sheet(page)).toHaveAccessibleDescription(/^Best estimated max [\d.]+ kg$/);
+		// The heaviest weight for each rep count: both sessions' sets are fives, 105 the heaviest.
+		await expect(sheet(page).getByTestId('history-rep-prs').locator('li')).toHaveText([
+			/^\s*5 reps\s*105 kg\s*\S/
+		]);
 	}
 
 	test('opened from the History detail, it lists both sessions and the estimated best; Back closes it, and a reload shows the detail without it', async ({
@@ -238,7 +243,9 @@ test.describe('with two synced workouts of back squat', () => {
 		await expect(note).toContainText('Showing the last session saved on this device.');
 		// The kit's previous session (tests/fixtures/workout-day.ts), not the server's: 100, 85, 85, 85.
 		await expect(sessions(page)).toHaveCount(1);
-		await expect(sessions(page)).toHaveText(/4 × 5\s*100 kg\s*$/);
+		await expect(sessions(page)).toHaveText(/100 kg\s*5, 5, 5, 5\s*$/);
+		// Offline there are no rep bests: nothing to say them from.
+		await expect(sheet(page).getByTestId('history-rep-prs')).toHaveCount(0);
 		await auditThemes(page, 'offline');
 		await context.setOffline(false);
 	});
@@ -274,7 +281,7 @@ test.describe('with two synced workouts of back squat', () => {
 		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
 		const loading = sheet(page).getByTestId('exercise-history-loading');
 		await expect(loading).toBeVisible();
-		// Three empty rows of 60 px, busy, in the sheet's place: no shimmer, no jump when they arrive.
+		// Three rows of 60 px, each a skeleton bar, busy, in the sheet's place: no jump when they arrive.
 		await expect(loading).toHaveAttribute('aria-busy', 'true');
 		await expect(loading.locator('li')).toHaveCount(3);
 		for (const row of await loading.locator('li').all()) {
@@ -341,9 +348,9 @@ test.describe('with the exercise gone, or with no sets yet', () => {
 		await expect(sheet(page).getByTestId('history-none')).toHaveText(
 			'No sets logged yet. They show here after your first session.'
 		);
-		await expect(sheet(page).getByTestId('history-best')).toHaveCount(0);
+		await expect(sheet(page)).toHaveAccessibleDescription('');
 		await expect(sessions(page)).toHaveCount(0);
-		await expect(sheet(page).getByTestId('history-trends')).toHaveText('See this lift in Progress');
+		await expect(sheet(page).getByTestId('history-trends')).toHaveText('See trends');
 		await auditThemes(page, 'no sets');
 	});
 });
@@ -427,14 +434,15 @@ test.describe('on a desktop window', () => {
 		await expect(dialog).toBeVisible();
 		// 20 sets are five sessions of four, and the fifth may continue on the next page: it waits.
 		await expect(sessions(page)).toHaveCount(4);
-		for (const row of await sessions(page).all()) await expect(row).toContainText('4 × 5');
+		for (const row of await sessions(page).all()) await expect(row).toContainText('5, 5, 5, 5');
 		await expect(page.getByTestId('workout-row').first()).toBeAttached();
 		const box = await sheet(page).locator('.sheet').boundingBox();
 		expect(box!.width, 'a dialog, never a stretched phone sheet').toBeLessThanOrEqual(512);
 		expect(box!.y + box!.height, 'clear of the window’s bottom edge').toBeLessThan(900);
 		expect(box!.width, 'the 480 px dialog').toBeCloseTo(480, 0);
-		// Down the sheet: the lead, then a 60 px row a session, then the way to Progress and the coach.
-		const best = (await sheet(page).getByTestId('history-best').boundingBox())!;
+		// Down the sheet: the estimate under the title, then a 60 px line a session, then the way to
+		// Progress and the coach.
+		const best = (await sheet(page).locator('p.description').boundingBox())!;
 		const first = (await sessions(page).first().boundingBox())!;
 		const last = (await sessions(page).last().boundingBox())!;
 		const trends = (await sheet(page).getByTestId('history-trends').boundingBox())!;
@@ -459,7 +467,7 @@ test.describe('on a desktop window', () => {
 		await expect(more).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(sessions(page)).toHaveCount(6);
-		await expect(sessions(page).nth(5)).toContainText('4 × 5');
+		await expect(sessions(page).nth(5)).toContainText('5, 5, 5, 5');
 		await expect(more).toHaveCount(0);
 		// Show older was the focus and is gone: focus is on the sheet, not lost to the page.
 		await expect(sheet(page).locator('.sheet')).toBeFocused();
