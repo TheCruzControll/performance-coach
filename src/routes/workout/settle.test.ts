@@ -27,6 +27,12 @@ describe('the window after a screen is drawn under the finger', () => {
 		expect(waits.map((w) => w.ms)).toEqual([400]);
 	});
 
+	it('lasts as long as it is asked to, for a screen that holds its taps longer (the run’s 500 ms)', () => {
+		const { wait, waits } = manualWait();
+		createSettle(() => {}, wait, 500).start();
+		expect(waits.map((w) => w.ms)).toEqual([500]);
+	});
+
 	it('is open from start until the wait ends, and no longer', () => {
 		const { wait, waits } = manualWait();
 		const states: Array<string | null> = [];

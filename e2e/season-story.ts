@@ -1348,14 +1348,14 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 }
 
 /**
- * Finishes the workout from the header's menu, answering the summary, and lands on its History.
- * Every planned set was logged, so Finish asks nothing first ('Finish anyway' is for sets left
- * open): the summary opens at once. A strength workout's finish is Done (v2/10g, F1), whose Finish
- * asks no session RPE (the sets' average effort is its own, Q2) and says no set is still open; a
- * run's or a class's is the finish sheet, answered with `sessionRpe`. `minutes` is what was logged
- * for a run or a class: the Duration the summary offers, from the time logged rather than the
- * stopwatch's minute (#670). Returns the workout's id and how many recovery controls the summary
- * offered (S2).
+ * Finishes the workout, answering what it asks, and lands on its History. A strength workout and
+ * a run finish on Done (v2/10g, F1; the run's v2/13d): its last Done opened it already for a run,
+ * the menu's Finish workout for strength, and every planned set or segment was logged, so it says
+ * nothing is still open. A strength Done asks no session RPE (the sets' average effort is its own,
+ * Q2); a run's asks effort once, 1 to 10, answered with `sessionRpe`, and offers the minutes the
+ * run took, from the time logged rather than the stopwatch's minute (#670). A class's is the
+ * finish sheet, answered with `sessionRpe` too. `minutes` is what was logged for a run or a class.
+ * Returns the workout's id and how many recovery controls the summary offered (S2).
  */
 async function finishWorkout(
 	page: Page,
@@ -1364,18 +1364,36 @@ async function finishWorkout(
 	{
 		sessionRpe,
 		minutes,
-		strength
-	}: { sessionRpe: number; minutes: number | null; strength: boolean }
+		kind
+	}: { sessionRpe: number; minutes: number | null; kind: 'strength' | 'run' | 'other' }
 ) {
-	await finishFromLeaving(page);
+	if (kind !== 'run') await finishFromLeaving(page);
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet).toBeVisible();
-	if (strength) {
+	if (kind === 'strength') {
 		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
 		await expect(sheet, 'Finish leaves no set open: every planned set is logged').not.toContainText(
 			'still open'
 		);
 		await expect(sheet.getByRole('radio'), 'Done asks no session RPE').toHaveCount(0);
+	} else if (kind === 'run') {
+		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+		await expect(
+			sheet,
+			'Finish leaves no segment open: every planned one is logged'
+		).not.toContainText('still open');
+		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
+		await expect(radio, `Done asks the run's effort, ${sessionRpe}`).toHaveCount(1);
+		await radio.check();
+		// The minutes: the time logged, not the stopwatch's.
+		const words =
+			minutes! < 60
+				? `${minutes} min`
+				: `${Math.floor(minutes! / 60)} h ${String(minutes! % 60).padStart(2, '0')} min`;
+		await expect(
+			sheet.getByTestId('finish-minutes'),
+			`the minutes are the ${words} logged`
+		).toHaveText(new RegExp(`^${words}`));
 	} else {
 		const anyway = sheet.getByTestId('finish-anyway');
 		await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
@@ -1384,8 +1402,6 @@ async function finishWorkout(
 		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
 		await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
 		await radio.check();
-	}
-	if (minutes !== null) {
 		// Logged in seconds of stopwatch: the field starts from the time logged, and says so.
 		const duration = stepperIn(sheet, 'summary-duration');
 		await expect(duration, `the duration is the ${minutes} min logged`).toHaveAttribute(
@@ -1464,26 +1480,57 @@ const clock = (seconds: number) =>
 	`${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
 /**
- * Logs the run on screen, segment by segment: each `share` of its planned distance (or of its
- * planned time at 6:00 a km), at 6:00 a km. Returns each segment's metres and seconds logged.
+ * Logs the run on screen, one segment to a screen (v2/13d): each `share` of its planned distance
+ * (or of its planned time at 6:00 a km), at 6:00 a km, typed into the segment's sheet. A recovery
+ * is the resting screen: Start logs it with the time it kept, and Segments corrects it to its
+ * share, so every value returned is what was typed. Returns each segment's metres and seconds
+ * logged. The last Done leaves the run on Done, for finishWorkout.
  */
 async function logRunSegments(page: Page, lineage: string, share: number) {
 	const entry = page.getByTestId('run-entry');
-	const shown = page.getByTestId('run-segment');
+	const sheet = page.getByTestId('run-entry-sheet');
+	const rest = page.getByTestId('rest-timer');
 	const planned = await runSegments(lineage);
-	await expect(shown).toHaveCount(planned.length);
 	const logged: { metres: number; seconds: number }[] = [];
+	let recoveries = 0;
+	/** Types a segment's distance and time into the open sheet, and Use sends them. */
+	const use = async (metres: number, time: number) => {
+		await enter(stepperIn(sheet, 'segment-distance'), String(metres / 1000));
+		await enter(stepperIn(sheet, 'segment-time'), clock(time));
+		await sheet.getByTestId('use-segment').click();
+		await expect(sheet).toBeHidden();
+	};
 	for (const [i, segment] of planned.entries()) {
 		const these =
 			Math.round(((segment.metres ?? (segment.seconds ?? 600) / 0.36) * share) / 100) * 100;
 		// Whole hundreds of metres at 0.36 s a metre: whole seconds.
 		const time = (these * 360) / 1000;
 		logged.push({ metres: these, seconds: time });
-		await enter(stepperIn(entry, 'segment-distance'), String(these / 1000));
-		await enter(stepperIn(entry, 'segment-time'), clock(time));
-		await entry.getByTestId('log-segment').click();
-		await expect(shown.filter({ hasText: 'Done' })).toHaveCount(i + 1);
+		await expect(entry.or(rest).first()).toBeVisible();
+		if (await rest.isVisible()) {
+			recoveries += 1;
+			await page.getByTestId('start-next').click();
+			await expect(rest).toBeHidden();
+			// Nothing planned left after it: Done is showing, and its way back is the segment.
+			if (i === planned.length - 1) await page.getByTestId('keep-going').click();
+			await entry.getByTestId('run-label').click();
+			const segments = page.getByTestId('run-segments');
+			await expect(segments).toBeVisible();
+			await segments
+				.getByTestId('run-segment')
+				.filter({ has: page.getByText(`Recovery ${recoveries}`, { exact: true }) })
+				.click();
+			await expect(sheet).toBeVisible();
+			await use(these, time);
+			await page.getByTestId('keep-going').click();
+			await expect(segments).toBeHidden();
+		} else {
+			await entry.getByTestId('run-xl').click();
+			await expect(sheet).toBeVisible();
+			await use(these, time);
+		}
 	}
+	await expect(page.getByTestId('finish-sheet')).toBeVisible();
 	return logged;
 }
 
@@ -1567,7 +1614,7 @@ async function logSession(
 	const { id, recovery } = await finishWorkout(page, testInfo, `${shots}-summary`, {
 		sessionRpe: plan.sessionRpe,
 		minutes,
-		strength: kind === 'strength'
+		kind
 	});
 	if (kind === 'strength') {
 		// Every set the session planned is stored, live, against its planned exercise, and no other.

@@ -317,7 +317,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/workout-run.serial.e2e.ts',
 				title:
-					'the interval run segment by segment: pace as typed, a reload restores it, Postgres has the totals and 14 segments'
+					'the interval run screen by screen: pace as typed, a reload restores it, Postgres has the totals and 14 segments'
 			},
 			{
 				kind: 'unit',

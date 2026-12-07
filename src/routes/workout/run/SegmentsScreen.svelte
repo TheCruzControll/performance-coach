@@ -7,7 +7,9 @@
   the current one in 600 with 'Now', the ones to come tertiary with what they ask for, the to-do
   rounds of a repeat group folded into one. Add a segment, the last row, is secondary and has no
   hairline under it. A tap hands the row to the view (`onpick`: a done row's correction, the
-  current one back to its screen, a to-do row its position); Add a segment hands `onadd`.
+  current one back to its screen, a to-do row its position); Add a segment hands `onadd`, and
+  fetches its sheet on a first pointer or key (`onaddintent`). The title takes the focus as the
+  screen opens (RunView), so the focus never falls to the page.
 -->
 <script lang="ts">
 	import MenuRow from '../MenuRow.svelte';
@@ -33,7 +35,7 @@
 
 <section class="segments" aria-labelledby="segments-title" data-testid="run-segments">
 	<div class="head">
-		<h2 id="segments-title">{words.title}</h2>
+		<h2 id="segments-title" tabindex="-1">{words.title}</h2>
 		<p>{words.subline} · {time}</p>
 	</div>
 	<ul class="rows">
@@ -51,8 +53,13 @@
 			</li>
 		{/each}
 		<li>
-			<MenuRow quiet haspopup onpointerdown={onaddintent} onclick={onadd} data-testid="add-segment"
-				>Add a segment</MenuRow
+			<MenuRow
+				quiet
+				haspopup
+				onpointerdown={onaddintent}
+				onfocus={onaddintent}
+				onclick={onadd}
+				data-testid="add-segment">Add a segment</MenuRow
 			>
 		</li>
 	</ul>
