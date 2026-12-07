@@ -26,7 +26,7 @@
 		/** `warning` when the answer is something to look at ("Check backups"). */
 		aboutTone?: 'warning';
 		/** The row open beside the list, if any. */
-		current?: SectionKey | 'appearance' | 'coach' | 'about' | 'security';
+		current?: SectionKey | 'appearance' | 'coach' | 'coros' | 'about' | 'security';
 	}
 
 	let { answers = null, theme, about, aboutTone, current }: Props = $props();
@@ -63,6 +63,12 @@
 			href={resolve('/(app)/profile/coach')}
 			aria-current={here('coach')}
 			data-testid="coach-knows-link"
+		/>
+		<ListRow
+			title="COROS"
+			href={resolve('/(app)/profile/coros')}
+			aria-current={here('coros')}
+			data-testid="coros-link"
 		/>
 		<ListRow
 			title="About this app"

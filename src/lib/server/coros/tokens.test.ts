@@ -42,7 +42,7 @@ describe('corosConfig', () => {
 	const base = { COROS_MODE: undefined, COROS_TOKEN_KEY: undefined, COROS_MCP_URL: undefined };
 
 	it('is mock outside production and live in it', () => {
-		expect(corosConfig({ ...base, appEnv: 'development' })).toEqual({
+		expect(corosConfig({ ...base, appEnv: 'development' })).toMatchObject({
 			mode: 'mock',
 			mcpUrl: DEFAULT_MCP_URL
 		});

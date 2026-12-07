@@ -83,6 +83,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/profile/security/activity': 'owner',
 	'/(app)/profile/appearance': 'owner',
 	'/(app)/profile/about': 'owner',
+	'/(app)/profile/coros': 'owner',
 	'/(app)/profile/about/speed': 'owner',
 	'/(app)/profile/goals/past': 'owner',
 	'/(app)/profile/[section]': 'owner',
@@ -115,6 +116,8 @@ export const ROUTE_ACCESS = {
 
 	// Reviews (M6): a review's write-up, one coach turn (owner-only, Origin-checked, rate-limited)
 	'/api/reviews/narrate': 'owner',
+	// COROS sign-in returns here, a top-level GET carrying the owner's session
+	'/api/coros/callback': 'owner',
 
 	// Workouts (M4): owner-only JSON, one anchor per area; each slice adds its line under its own.
 	// sync
