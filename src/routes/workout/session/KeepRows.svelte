@@ -1,11 +1,12 @@
 <!--
   @component
-  More to keep (Paper 4 · Train "More to keep"), the body of its sheet: a row per metric with its
-  value, each opening a sheet over this one with the metric's control (MetricField: a stepper,
-  yes or no, or a few words; Remove when the session may drop it, which closes that sheet). On an
-  ad-hoc session "Track something else" adds one of the owner's own (AddMetricForm.svelte), with
-  a line on how; a planned session takes its plan's metrics only. Every change goes to `onchange`
-  as the whole list; a metric's error is under its row and at its control.
+  The metrics to keep, inline under What kind (Paper F8, v2/13e): a row per metric with its value,
+  each opening a sheet with the metric's control (MetricField: a stepper, yes or no, or a few
+  words; Remove when the session may drop it, which closes that sheet). On a session of your own
+  "Add something to track" is the last row, quieter, and opens the form for one of the owner's own
+  (AddMetricForm.svelte), with a line on how; a planned session takes its plan's metrics only. Every
+  change goes to `onchange` as the whole list; a metric's error is under its row and at its
+  control. With no metrics and a plan, it draws nothing.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -66,43 +67,35 @@
 		</SheetRow>
 	{/each}
 	{#if template === null}
-		<div class="add">
-			<SheetRow label="Track something else" placeholder="" data-testid="add-metric">
-				{#snippet children(close)}
-					<AddMetricForm
-						{metrics}
-						onadd={(next) => {
-							onchange(next);
-							close();
-						}}
-					/>
-				{/snippet}
-			</SheetRow>
-		</div>
+		<SheetRow
+			muted
+			label="Add something to track"
+			description="Name it once and pick number, yes or no, or a few words."
+			placeholder=""
+			data-testid="add-metric"
+		>
+			{#snippet children(close)}
+				<AddMetricForm
+					{metrics}
+					onadd={(next) => {
+						onchange(next);
+						close();
+					}}
+				/>
+			{/snippet}
+		</SheetRow>
 	{/if}
 </div>
 {#if errors.metrics}<p class="error" role="alert">{errors.metrics}</p>{/if}
-{#if template === null}
-	<p class="foot">Name it once and pick number, yes or no, or a few words.</p>
-{/if}
 
 <style>
 	.keep {
 		display: grid;
 	}
 
-	.add {
-		display: grid;
-	}
-
-	/* Paper: the way to add one is quieter than the metrics, its title in secondary. */
-	.add > :global(.sheet-row > .row .title) {
-		color: var(--color-text-secondary);
-	}
-
-	.foot {
-		font: var(--type-secondary);
-		color: var(--color-text-tertiary);
+	/* The last row of this list is not the last row of the page's: it keeps its hairline. */
+	.keep > :global(.sheet-row:last-child > .row) {
+		border-bottom-color: var(--color-hairline);
 	}
 
 	.error {

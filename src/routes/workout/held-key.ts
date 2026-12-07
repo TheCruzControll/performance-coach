@@ -16,8 +16,7 @@ export const HELD_KEY_CONTROLS = [
 	'[data-testid="finish-done"]',
 	'[data-testid="complete-set"]',
 	'[data-testid="up-next-finish"]',
-	'[data-testid="effort"] input[type="radio"]',
-	'[data-testid="effort-scale"] input[type="radio"]'
+	'[data-testid="effort"] input[type="radio"]'
 ].join(', ');
 
 /**
