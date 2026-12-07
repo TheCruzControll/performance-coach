@@ -176,6 +176,16 @@ test.describe('/design → Charts, while the body loads', () => {
 		await captureScreen(page, testInfo, 'design-charts-failed');
 		expect(await auditCharts(page), 'failed, dark').toEqual([]);
 
+		// Offline, Try again fails again where it stands (online, the second failure reloads the page):
+		// its button stays, busy while it works, and keeps the focus the press gave it.
+		// By keyboard: WebKit's click leaves a button unfocused.
+		await page.context().setOffline(true);
+		await retry.focus();
+		await page.keyboard.press('Enter');
+		await expect(failed.getByRole('button', { name: 'Try again' })).toBeFocused();
+		await expect(failed.getByRole('alert')).toContainText('Couldn’t load this chart');
+		await page.context().setOffline(false);
+
 		failing = false;
 		await retry.click();
 		// WebKit fetches the module again in place; Chromium keeps the failed fetch for the
