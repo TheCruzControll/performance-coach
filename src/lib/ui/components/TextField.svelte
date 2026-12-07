@@ -177,7 +177,11 @@
 		text-transform: uppercase;
 	}
 
+	/* The example's shape at 15 px (Paper), so a 29-character one fits a phone's 294 px. Only the
+	   placeholder is smaller: iOS decides its zoom by the input's own 17 px, so a typed value
+	   stays 17 px and scrolls inside the field rather than being cut. */
 	.mono::placeholder {
+		font-size: var(--text-sm);
 		text-transform: none;
 	}
 
