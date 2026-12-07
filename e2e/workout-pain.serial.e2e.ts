@@ -451,7 +451,7 @@ test.describe('the words and the way out', () => {
 		await expect(pill).toHaveText('1 needs attention', { timeout: 15_000 });
 		await pill.click();
 		const issue = page.getByTestId('sync-sheet').getByTestId('sync-issue');
-		await expect(issue.getByTestId('fix-change')).toHaveText('Fix');
+		await expect(issue.getByTestId('fix-change')).toHaveText('Fix it');
 		await issue.getByTestId('fix-change').click();
 
 		await expect(pain(page)).toBeVisible();

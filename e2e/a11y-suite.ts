@@ -422,7 +422,13 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 				['a hold’s numbers', 'open-hold', null],
 				['fewer reps over what happened', 'open-happened', 'happened-fewer'],
 				['sets so far', 'open-sets', null],
-				['every set done', 'open-sets-done', null]
+				['every set done', 'open-sets-done', null],
+				// The sync sheet (v2/12c): each kind, and the question about Discard in place.
+				['the sync sheet', 'open-sync-attention', null],
+				['the sync sheet asking to discard', 'open-sync-attention', 'discard-change'],
+				['the sync sheet, kept', 'open-sync-kept', null],
+				['the sync sheet, signed out', 'open-sync-signed-out', null],
+				['the sync sheet, a passkey', 'open-sync-passkey', null]
 			];
 			for (const [name, opener, over] of sheets) {
 				test(`the workout panel's sheet, ${name}, has no violations`, async ({ page }) => {
@@ -430,7 +436,10 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 					await openSheet(panel, opener);
 					if (over) {
 						await page.getByTestId(over).click();
-						const top = page.getByRole('dialog', { name: SET_SHEETS['open-fewer'] });
+						// The sync sheet asks in place: the same dialog, under its new name.
+						const top = page.getByRole('dialog', {
+							name: over === 'discard-change' ? 'Discard this change?' : SET_SHEETS['open-fewer']
+						});
 						await expect(top).toHaveClass(/(^|\s)visible(\s|$)/);
 						await settled(top);
 					}

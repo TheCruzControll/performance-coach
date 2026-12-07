@@ -1698,6 +1698,27 @@ keeps its importers. `scripts/progress-leaf-imports.test.ts` holds both.
 The precache lost a file and 4.3 KB (the two chunks, less `bodies.ts`'s); `InlineHow`'s chunk is
 loaded on demand, which the tabs' precache leaves out. `precacheKb` and `precacheFiles` are
 unchanged.
+## The sync sheet is one sheet (v2/12c)
+
+CI's `pnpm budgets` on the pull request's second head (run 47718428076), against main's run 47714092949. CI measures the final head again, so these are the figures of that head, not of the
+merge:
+
+| Number                  |            Main |            Head |          Limit |
+| ----------------------- | --------------: | --------------: | -------------: |
+| Precache files          |             291 |             292 |            300 |
+| Precache decoded        |      1,048.7 KB |      1,053.6 KB |       1,100 KB |
+| `SyncIssuesSheet` chunk |         11.4 KB |         16.3 KB |              - |
+| `/workout` JS and CSS   | 58.3 and 8.8 KB | 58.3 and 8.8 KB | 62 and 14.5 KB |
+
+- **Over its share.** The spec's 10.2 gave this row +1.5 KB of the +3 KB for `v2/12a` to `12d`;
+  it is **+1 file and +4.9 KB**, which leaves 46.4 KB of the 1,100 KB. No route's initial JS moved: `outbox-rules.ts` left the store chunk (22.4 to
+  19.4 KB) because `/design`'s fixture imports its functions, and the sheet's chunk took in the
+  sheet's words and `changeRow`. The excess comes out of `v2/12d`'s 0.5 KB and the shared headroom.
+  No cheap give-back was found: every export the sheet's words and `describe.ts` have is used, and
+  a saving there could not be measured without the budgets' build.
+- **The sheet is precached.** `scripts/lib/precache-scope.ts` walks the workout pages' lazy
+  imports, and the sheet's key is not in `CACHED_ON_FIRST_USE`, so an owner offline opens it from
+  the worker's cache. `precacheKb` and `precacheFiles` are not touched.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 
