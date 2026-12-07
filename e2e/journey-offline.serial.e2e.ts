@@ -667,7 +667,10 @@ test.describe('journey 3: a failed sync recovers', () => {
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
 		await expect(issue(page)).toHaveCount(1);
-		await expect(issue(page)).toContainText('Weight: Up to 1000 kg');
+		// Why it did not save is the dialog's sentence (v2/12c).
+		await expect(page.getByTestId('sync-sheet')).toHaveAccessibleDescription(
+			/Weight: Up to 1000 kg\.$/
+		);
 		await issue(page).getByTestId('discard-change').click();
 		await issue(page).getByTestId('confirm-discard').click();
 

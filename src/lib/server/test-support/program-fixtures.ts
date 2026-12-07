@@ -9,7 +9,9 @@
  *   Wednesday, an easy run on Thursday morning and three rest days.
  * - today / today-rest: two planned weeks. Today, which must fall in week 1, has a strength
  *   session and a Muay Thai class, or nothing; week 2 is planned, so 'up next' crosses a week
- *   boundary on any weekday.
+ *   boundary on any weekday. Week 1 is the baseline block, and 'today' keeps an easy run in it
+ *   besides today's sessions on any weekday (yesterday, or Wednesday on a Monday), so resolving
+ *   today's never finishes the block early (program-fixtures.test.ts).
  * - one-week: one planned week, then an outline block whose weeks have no sessions.
  * - workout-day: the shared kit fixture's program (tests/fixtures/workout-day.ts). Today, which
  *   must fall in week 1: a baseline strength session (back squat top set and back-offs, leg
@@ -430,10 +432,17 @@ export function programFixture(name: ProgramFixture, options: FixtureOptions): P
 			const offset = daysBetween(monday, today);
 			if (offset < 0 || offset > 6)
 				throw new RangeError(`${today} is not in the week of ${monday}`);
+			// 'today' keeps a session besides today's in week 1 on any weekday (yesterday's run, or
+			// Wednesday's on a Monday): with today's resolved, week 1, the baseline block's last, is
+			// not, so the block is never to review early (cycle.ts) and Today's day stays today's.
 			const sessions = [
 				...(offset > 0 ? [easyRun(addDays(today, -1))] : []),
 				...(name === 'today'
-					? [strength(today, 0, 7), muayThai(today, 2, commitmentRef)]
+					? [
+							strength(today, 0, 7),
+							muayThai(today, 2, commitmentRef),
+							...(offset === 0 ? [easyRun(addDays(today, 2))] : [])
+						]
 					: offset < 6
 						? [intervals(addDays(today, 1))]
 						: [])

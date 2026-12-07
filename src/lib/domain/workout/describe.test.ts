@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	changeRow,
-	describeMutation,
 	problemSentence,
 	problemText,
 	setValues,
@@ -100,37 +99,7 @@ const known: DescribeContext = {
 };
 const forgotten: DescribeContext = { exerciseName: () => undefined, set: () => undefined };
 
-describe('describeMutation', () => {
-	it.each(MUTATION_TYPES)('words %s, with names and without', (type) => {
-		for (const context of [known, forgotten]) {
-			const words = describeMutation(mutationOf(type), context);
-			expect(words.length).toBeGreaterThan(5);
-			expect(words).not.toMatch(/undefined|null|NaN|\[object/);
-		}
-	});
-
-	it('names the set, its exercise and its values', () => {
-		expect(describeMutation(mutationOf('set.log'), known)).toBe('Set 3 of Back squat · 100 kg × 5');
-		expect(describeMutation(mutationOf('set.edit'), known)).toBe(
-			'Set 3 of Back squat · changed to 100 kg × 4'
-		);
-		expect(describeMutation(mutationOf('set.edit'), forgotten)).toBe(
-			'A set · changed to 100 kg × 4'
-		);
-		expect(describeMutation(mutationOf('set.skip'), forgotten)).toBe(
-			'Set 2 of an exercise · Skipped'
-		);
-		expect(describeMutation(mutationOf('exercise.substitute'), known)).toBe(
-			'Back squat swapped for Pull-up'
-		);
-	});
-
-	it('words a pain report naming no exercise as the session’s', () => {
-		const session = { ...PAYLOADS['pain.report'], exerciseId: null };
-		const report = createMutation('pain.report', { workoutId: W, at, payload: session });
-		expect(describeMutation(report, known)).toBe('Pain during the session');
-	});
-
+describe('setValues', () => {
 	it('words each measure and load', () => {
 		const none = { reps: null, seconds: null, metres: null, weight: null, assistance: null };
 		expect(setValues({ ...none, reps: 8, unit: 'kg' })).toBe('8 reps');

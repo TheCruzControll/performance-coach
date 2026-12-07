@@ -454,6 +454,101 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('the sync sheet opens a kind at a time, each with its title, sentence and rows; Discard asks in place (v2/12c)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const dialog = page.getByTestId('sync-sheet');
+
+		// A change that did not save: what and why in a sentence, then plain rows.
+		await openSheet(panel, 'open-sync-attention');
+		await expect(dialog).toHaveAccessibleName('A change didn’t save');
+		await expect(dialog).toHaveAccessibleDescription(
+			'Romanian deadlift, set 1 · 1,001 kg × 5. Weight: Up to 1000 kg.'
+		);
+		await expect(dialog.getByTestId('sync-issue')).toHaveCount(1);
+		await expect(dialog.getByTestId('fix-change')).toHaveText('Fix it');
+		await expect(dialog.getByTestId('try-again')).toHaveCount(0);
+		await expect(dialog.getByTestId('discard-change')).toHaveText('Discard it');
+		await expect(dialog.getByTestId('sync-more')).toHaveText(
+			'1 more is waiting and sends by itself.'
+		);
+		await expectHitAreas(dialog.getByRole('button'));
+		await captureScreen(page, test.info(), 'design-workout-sync-attention');
+
+		// Discard asks once, in the same dialog, with the safe choice focused.
+		await dialog.getByTestId('discard-change').click();
+		await expect(dialog).toHaveAccessibleName('Discard this change?');
+		await expect(dialog).toHaveAccessibleDescription('Discard removes the set. There’s no undo.');
+		await expect(dialog.getByTestId('confirm-discard')).toHaveText('Discard it');
+		await expect(dialog.getByTestId('keep-change')).toHaveText('Keep it');
+		await expect(dialog.getByTestId('keep-change')).toBeFocused();
+		await expect(dialog.getByTestId('sync-more')).toHaveCount(0);
+		await captureScreen(page, test.info(), 'design-workout-sync-discard');
+		// Keep goes back, with the focus on Discard it.
+		await dialog.getByTestId('keep-change').click();
+		await expect(dialog).toHaveAccessibleName('A change didn’t save');
+		await expect(dialog.getByTestId('discard-change')).toBeFocused();
+		await dialog.getByTestId('discard-change').click();
+		await dialog.getByTestId('confirm-discard').click();
+		// What is left is a waiting set: the sheet says what is true, a list with nothing to do.
+		await expect(dialog).toHaveAccessibleName('Kept on this device');
+		await expect(dialog.getByTestId('sync-issue')).toHaveCount(0);
+		await expect(dialog.getByTestId('sync-pending')).toHaveCount(1);
+		await expect(dialog.getByTestId('sync-pending')).toContainText('Romanian deadlift, set 2');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(panel.getByTestId('open-sync-attention')).toBeFocused();
+
+		// Kept on this device: every waiting change, in order, nothing to tap.
+		await openSheet(panel, 'open-sync-kept');
+		await expect(dialog).toHaveAccessibleDescription(
+			'4 changes are waiting. They send by themselves when you’re back online.'
+		);
+		const rows = dialog.getByTestId('sync-pending');
+		await expect(rows).toHaveCount(4);
+		const expected = [
+			['Romanian deadlift, set 1', '100 kg × 5'],
+			['Romanian deadlift, set 2', '100 kg × 5'],
+			['Romanian deadlift, set 1', 'Effort 8'],
+			['Romanian deadlift, set 3', '100 kg × 5']
+		];
+		for (const [i, [label, value]] of expected.entries()) {
+			await expect(rows.nth(i)).toContainText(label!);
+			await expect(rows.nth(i)).toContainText(value!);
+		}
+		await expect(dialog.getByRole('button')).toHaveCount(1); // the ×
+		await captureScreen(page, test.info(), 'design-workout-sync-kept');
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).toBeHidden();
+
+		// Signed out: a sentence and one button, and no change or name.
+		await openSheet(panel, 'open-sync-signed-out');
+		await expect(dialog).toHaveAccessibleDescription(
+			'You’re signed out on this device. 2 changes are kept here and send when you sign in.'
+		);
+		await expect(dialog.getByTestId('sync-sign-in')).toHaveText('Sign in');
+		await expect(dialog.getByTestId('sync-sign-in')).toHaveAttribute('href', '/?next=%2Fdesign');
+		await expect(dialog).not.toContainText('Romanian');
+		await expect(dialog.getByTestId('sync-pending')).toHaveCount(0);
+		await captureScreen(page, test.info(), 'design-workout-sync-signed-out');
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).toBeHidden();
+
+		// A recovery session: a sentence and one button to add a passkey.
+		await openSheet(panel, 'open-sync-passkey');
+		await expect(dialog).toHaveAccessibleDescription(
+			'You signed in with a recovery code. Until you add a passkey, everything stays on this device.'
+		);
+		await expect(dialog.getByTestId('add-passkey')).toHaveText('Add a passkey');
+		await expect(dialog.getByTestId('add-passkey')).toHaveAttribute('href', '/recover/passkey');
+		await captureScreen(page, test.info(), 'design-workout-sync-passkey');
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expectNoSideScroll(page);
+		expect(errors).toEqual([]);
+	});
+
 	test('All exercises is a screen: the session’s rows, the current one marked, and a tap makes one current (v2/11d)', async ({
 		page
 	}) => {
