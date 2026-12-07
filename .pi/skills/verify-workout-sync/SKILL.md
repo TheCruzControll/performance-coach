@@ -104,7 +104,7 @@ Their shortest paths:
 
 ## Coverage record
 
-Sync commit: `1908aa7a1d496b97ea90b560dd8d39e717ffbcfa`
+Sync commit: `cc93f3a29462d45be321e111d26b5a87dfa30115`
 
 At this commit the model was confirmed to describe every function below. `check.sh` exits 2 when a file listed here differs from it. Move it forward only after you have confirmed that the model describes every covered function at the new commit, and say so in the PR.
 
