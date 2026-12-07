@@ -432,6 +432,11 @@ const GROUPS: Group[] = [
 				if (isDesktopPage(page)) await page.getByTestId('proposal-row').click();
 				await expect(page.getByTestId('proposal-card').filter({ visible: true })).toBeVisible();
 			});
+			// History holds the proposal waiting for the owner and, in Conversations, its conversation.
+			await shot('coach', 'history', async () => {
+				await visit(page, '/coach/history', 'History');
+				await expect(page.getByTestId('inbox-waiting')).toBeVisible();
+			});
 			await shot('coach', 'memory', async () => {
 				await visit(page, '/profile/coach', 'What the coach knows');
 			});
@@ -440,16 +445,6 @@ const GROUPS: Group[] = [
 			});
 			await shot('coach', 'archived', async () => {
 				await visit(page, '/coach/history/archived', 'Archived');
-			});
-			await shot('coach', 'proposals-inbox', async () => {
-				await visit(page, '/coach/history', 'History');
-				// History's header holds ProposalsLink, which renders nothing until the inbox lands.
-				const inbox = page.getByRole('link', { name: /proposals/i });
-				if ((await inbox.count()) === 0) {
-					throw new NotOnMainYet('History has no link to the proposals inbox yet.');
-				}
-				await inbox.first().click();
-				await page.waitForLoadState('networkidle');
 			});
 		}
 	},

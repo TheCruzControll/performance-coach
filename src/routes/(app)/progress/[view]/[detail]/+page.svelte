@@ -1,10 +1,10 @@
 <!--
   A page behind a Progress view (Instrument v2, spec v2/15 4.3): the frame every one shares, and the
   page it draws. v2/15a has How it's worked out (HowPage) and v2/15b a chart as numbers
-  (NumbersPage), for every view and the home, and v2/15c each Look closer row's page
-  (CloserPage). The frame
-  is the top line (PeriodLine: the way back, then the period as one quiet line that opens the period
-  sheet), the page, and the period sheet (PeriodSheet, fetched on intent, as /progress). While
+  (NumbersPage), for every view and the home, v2/15c each Look closer row's page (CloserPage) and
+  v2/15e Strength's All lifts, with its search (LiftsPage). The frame is the top line (PeriodLine:
+  the way back, then the period as one quiet line that opens the period sheet), the page, and the
+  period sheet (PeriodSheet, fetched on intent, as /progress). While
   another period loads the page holds, dimmed and busy; offline the line says what is still shown
   and a period switch is cancelled; a failed read is "Your progress didn’t load" with Try again, as
   Progress's own. The page is one readable column at every width: no list beside it. Each page has
@@ -15,7 +15,7 @@
   A second tap while Back is on its way is ignored, and an empty page's row back is the same way.
 -->
 <script lang="ts">
-	import { onMount, type ComponentProps } from 'svelte';
+	import { onMount, tick, type ComponentProps } from 'svelte';
 	import { afterNavigate, beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -27,6 +27,7 @@
 	import { cameFromBack, detailBack, detailName, detailTitle } from '../../detail-page';
 	import CloserPage from '../../CloserPage.svelte';
 	import HowPage from '../../HowPage.svelte';
+	import LiftsPage from '../../LiftsPage.svelte';
 	import NumbersPage from '../../NumbersPage.svelte';
 	import type PeriodSheetType from '../../PeriodSheet.svelte';
 	import PeriodLine from '../../PeriodLine.svelte';
@@ -139,6 +140,20 @@
 		}
 	});
 
+	// All lifts' "Look back over …" rows follow a link to this same page over another period, which
+	// replaces the page (it is keyed by its period) and takes the focus with it: it lands on the new
+	// page's title, which says what it is, not on the body. A period picked in the sheet is a link
+	// too, but the sheet hands the focus back to the period line, so only a focus left nowhere moves.
+	afterNavigate(({ type, from, to }) => {
+		if (type !== 'link' || from?.url.pathname !== to?.url.pathname) return;
+		if (data.part?.detail !== 'lifts') return;
+		void tick().then(() => {
+			const at = document.activeElement;
+			if (at && at !== document.body) return;
+			document.querySelector<HTMLElement>('[data-testid="closer-page"] h1')?.focus();
+		});
+	});
+
 	async function retry() {
 		retrying = true;
 		try {
@@ -198,6 +213,11 @@
 			<HowPage how={data.part.how} numbersHref={detailHref(data.view, 'numbers', data.period)} />
 		{:else if data.part.detail === 'numbers'}
 			<NumbersPage numbers={data.part.numbers} twins={data.part.twins} />
+		{:else if data.part.detail === 'lifts'}
+			<!-- The search's text is this page's alone: another period starts it empty. -->
+			{#key data.period}
+				<LiftsPage lifts={data.part.lifts} {back} period={data.period} />
+			{/key}
 		{:else}
 			<CloserPage
 				detail={data.part.detail}

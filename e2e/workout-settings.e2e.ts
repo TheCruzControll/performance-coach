@@ -39,8 +39,9 @@ const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
 const menu = (page: Page) => page.getByTestId('clock-sheet');
 const settings = (page: Page) => page.getByTestId('workout-settings');
+/** A rest length's row, its value at the end ("3:00"); a tap opens "Rest for …". */
 const restSetting = (page: Page, restClass: string) =>
-	settings(page).getByTestId(`rest-${restClass}`).getByRole('spinbutton');
+	settings(page).getByTestId(`rest-${restClass}`);
 const toggle = (page: Page, key: string) => settings(page).getByTestId(`setting-${key}`);
 const stored = (page: Page, key: string) =>
 	page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
@@ -95,6 +96,20 @@ async function openSettings(page: Page) {
 	await expect(settings(page)).toBeVisible();
 }
 
+/** Taps a rest's row, types its length in the sheet that opens and uses it. */
+async function setRest(page: Page, restClass: string, question: string, length: string) {
+	await restSetting(page, restClass).click();
+	const sheet = page.getByRole('dialog', { name: question });
+	await expect(sheet).toBeVisible();
+	// A rest length always has a value: nothing to say "I don’t know" to.
+	await expect(sheet.getByRole('button', { name: 'I don’t know' })).toHaveCount(0);
+	await sheet.getByRole('spinbutton').fill(length);
+	await sheet.getByRole('button', { name: `Use ${length}` }).click();
+	await expect(sheet).toBeHidden();
+	await expect(restSetting(page, restClass)).toContainText(length);
+	await expect(restSetting(page, restClass)).toBeFocused();
+}
+
 /** Closes the settings, back to the clock's sheet, then the sheet. */
 async function closeSettings(page: Page) {
 	await settings(page).getByRole('button', { name: 'Close' }).click();
@@ -123,11 +138,11 @@ test.describe('the workout settings (IndexedDB only)', () => {
 	}) => {
 		await open(page, isolationKit());
 		await openSettings(page);
-		await expect(restSetting(page, 'isolation')).toHaveValue('1:30');
-		await restSetting(page, 'isolation').click();
-		await restSetting(page, 'isolation').fill('1:00');
-		await restSetting(page, 'isolation').press('Enter');
-		await expect(restSetting(page, 'isolation')).toHaveAttribute('aria-valuenow', '60');
+		await expect(restSetting(page, 'main')).toContainText('3:00');
+		await expect(restSetting(page, 'compound')).toContainText('2:00');
+		await expect(restSetting(page, 'isolation')).toContainText('1:30');
+		await expect(restSetting(page, 'timed')).toContainText('1:00');
+		await setRest(page, 'isolation', 'Rest for isolation', '1:00');
 		await expect
 			.poll(() => stored(page, 'pc:workout:v1'))
 			.toMatchObject({
@@ -157,11 +172,11 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await openSettings(page);
 		const autoStart = toggle(page, 'autoStartRest');
 		await expect(autoStart).toBeChecked();
+		await expect(autoStart).toHaveText(/On\s*$/);
 		await autoStart.click();
 		await expect(autoStart).not.toBeChecked();
-		await restSetting(page, 'main').click();
-		await restSetting(page, 'main').fill('4:00');
-		await restSetting(page, 'main').press('Enter');
+		await expect(autoStart).toHaveText(/Off\s*$/);
+		await setRest(page, 'main', 'Rest for main lifts', '4:00');
 		await closeSettings(page);
 
 		await goTo(page, 'Leg press', '120');
@@ -178,8 +193,8 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await expect(pill(page)).toHaveCount(0);
 		await openSettings(page);
 		await expect(toggle(page, 'autoStartRest')).not.toBeChecked();
-		await expect(restSetting(page, 'main')).toHaveValue('4:00');
-		await expect(restSetting(page, 'isolation')).toHaveValue('1:30');
+		await expect(restSetting(page, 'main')).toContainText('4:00');
+		await expect(restSetting(page, 'isolation')).toContainText('1:30');
 	});
 
 	test('each feedback shows only where the browser has it: vibration where it or the iPhone haptic is', async ({
@@ -199,6 +214,7 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await expect(toggle(page, 'vibration')).toHaveCount(has.vibrate || has.haptic ? 1 : 0);
 		await expect(toggle(page, 'keepAwake')).toHaveCount(has.wakeLock ? 1 : 0);
 		await expect(toggle(page, 'sound')).toHaveCount(1);
+		await expect(toggle(page, 'sound')).toHaveAccessibleName('Sound when rest ends');
 		if (browserName === 'chromium') await expect(toggle(page, 'vibration')).toBeVisible();
 	});
 

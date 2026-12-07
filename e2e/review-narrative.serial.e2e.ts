@@ -168,7 +168,7 @@ test.describe('a weekly review', () => {
 		await auditBothThemes(page, 'the weekly review’s write-up');
 	});
 
-	test('Discuss opens a new conversation about the review, listed in Recent', async ({ page }) => {
+	test('Discuss opens a new conversation about the review, listed in History', async ({ page }) => {
 		await gotoHydrated(page, url);
 		await written(page);
 		// The foot's link, or the last row when the foot holds a decision: one control either way.
@@ -193,7 +193,9 @@ test.describe('a weekly review', () => {
 		expect(thread!.entry).toEqual({ from: 'weekly_review', ref: { type: 'review', id: key } });
 		// Conversations are listed in History.
 		await gotoHydrated(page, '/coach/history');
-		await expect(page.locator(`a[href="/coach/${thread!.id}"]`)).toBeVisible();
+		await expect(
+			page.getByTestId('thread-row').and(page.locator(`a[href="/coach/${thread!.id}"]`))
+		).toBeVisible();
 	});
 
 	test('an ungrounded fact shows as the policy’s replacement, never as stated', async ({

@@ -1,251 +1,140 @@
+<!--
+  History (v2/20f, section 4.1; Paper, 8 · Coach "History"): the conversations, the proposals the
+  coach made and what the owner decided about them, as one list (HistoryList), with three rows
+  about the coach at its end. From 1024 px it is Profile's measure: the list at the left and, in
+  place of a picked proposal's page (v2/20g), an empty pane at the right. The pane is always
+  rendered, so the list is never the container's only and last child, which Profile's measure keys
+  on. A row being opened makes the screen busy (aria-busy), with one quiet line saying what opens.
+  A load that failed is the shared failed statement, with Try again (section 4.10), in place of
+  the list.
+-->
 <script lang="ts">
-	import { invalidateAll, preloadData } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
+	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
-	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
-	import { openingWords } from '#lib/ui/coach/coach-notices.ts';
-	import ProposalsLink from '../[[thread]]/ProposalsLink.svelte';
-	import type { ThreadRowView } from '../[[thread]]/words';
-	import type { PageData, PageProps } from './$types';
+	import { CONVERSATION_FAILED } from '#lib/ui/coach/coach-notices.ts';
+	import HistoryList from './HistoryList.svelte';
+	import type { PageProps } from './$types';
 
-	/**
-	 * History (v2/19a, the holding page until v2/20): the conversations the Coach screen no longer
-	 * lists, their list and its sheets, moved as they were. v2/20 redraws it.
-	 */
 	let { data }: PageProps = $props();
 
-	const HOME = resolve('/(app)/coach/[[thread]]', {});
-	const HISTORY = resolve('/(app)/coach/history');
-
-	const USAGE = resolve('/(app)/coach/usage');
-	/** What the coach knows, a page of Profile's: `?from=history` makes its back link come here. */
-	const KNOWS = `${resolve('/(app)/profile/coach')}?from=history`;
-
-	const ready = $derived(data.failed ? null : data);
-
-	/** A conversation opening from this list: the screen is busy until its page renders. */
-	const opening = $derived(
-		navigating.to?.route.id === '/(app)/coach/[[thread]]' && Boolean(navigating.to.params?.thread)
+	/** `‹ Coach`: the conversation History was opened from (`/coach/<id>`), else the greeting. */
+	const back = $derived(
+		data.back === '/coach'
+			? resolve('/(app)/coach/[[thread]]', {})
+			: resolve('/(app)/coach/[[thread]]', { thread: data.back.slice('/coach/'.length) })
 	);
 
-	/** Usage opening from the About your coach row: the row is busy until its page renders. */
-	const openingUsage = $derived(navigating.to?.route.id === '/(app)/coach/usage');
+	/** A row of the list opening: a conversation, a proposal, or one of the About your coach rows. */
+	const OPENS: readonly string[] = [
+		'/(app)/coach/usage',
+		'/(app)/profile/coach',
+		'/(app)/coach/history/archived'
+	];
+	const opening = $derived.by(() => {
+		const to = navigating.to;
+		if (!to?.route.id) return false;
+		if (to.route.id === '/(app)/coach/[[thread]]') return Boolean(to.params?.thread);
+		if (to.route.id === '/(app)/coach/proposals/[[id]]') return Boolean(to.params?.id);
+		return OPENS.includes(to.route.id);
+	});
 
-	/** What the coach knows opening from the About your coach row: busy the same way. */
-	const openingKnows = $derived(navigating.to?.route.id === '/(app)/profile/coach');
+	// ---- The failed statement ----------------------------------------------------------------
 
 	let retrying = $state(false);
+	/** Counts the attempts that failed again: each says its statement afresh, so it is announced. */
+	let failedAgain = $state(0);
+	let failure = $state<HTMLElement>();
 	async function retry() {
+		if (retrying) return;
 		retrying = true;
-		await invalidateAll();
-		retrying = false;
+		try {
+			await invalidateAll();
+			await tick();
+		} finally {
+			retrying = false;
+		}
+		// Loaded: the statement is gone with its button, and focus goes to the page's heading.
+		if (failure?.isConnected) failedAgain += 1;
+		else document.getElementById('history-title')?.focus();
 	}
-
-	// ---- 'Show older' ------------------------------------------------------------------------
-
-	type Older = { rows: ThreadRowView[]; next: string | null };
-	/**
-	 * Older pages loaded below the first, kept with the first page's conversations: a new first
-	 * page (a conversation answered meanwhile), or a conversation renamed, archived or unarchived
-	 * (onchanged), starts the list again.
-	 */
-	let older = $state.raw<{ after: string; pages: Older[] } | null>(null);
-	const first = $derived(ready ? ready.threads.map((row) => row.id).join() : '');
-	const pages = $derived(ready && older?.after === first ? older.pages : []);
-	const rows = $derived(ready ? [ready.threads, ...pages.map((p) => p.rows)].flat() : []);
-	const cursor = $derived(ready ? (pages.at(-1) ?? ready).next : null);
-	let loadingOlder = $state(false);
-	let olderFailed = $state(false);
-	/** preloadData keeps its last result per URL, a soft failure too: each attempt is its own. */
-	let attempt = 0;
-
-	async function showOlder() {
-		if (cursor === null || loadingOlder) return;
-		const after = first;
-		loadingOlder = true;
-		olderFailed = false;
-		const result = await preloadData(`${HISTORY}?before=${cursor}&attempt=${++attempt}`).catch(
-			() => null
-		);
-		loadingOlder = false;
-		if (first !== after) return; // the list was loaded again meanwhile
-		const next = result?.type === 'loaded' ? (result.data as PageData) : null;
-		if (next?.failed === false) {
-			older = { after, pages: [...pages, { rows: next.threads, next: next.next }] };
-		} else olderFailed = true; // offline, a failed request or the load's own failure
-	}
-
-	/**
-	 * The list's code loads on demand, in the browser only, as the Coach screen's list did: loading
-	 * rows hold its place meanwhile, and Retry imports it again. With no conversation the empty
-	 * state paints with the page instead, as it always did.
-	 */
-	let listAttempt = $state(0);
-	const never = () => new Promise<never>(() => {});
-	const listCode = $derived.by(() => {
-		void listAttempt;
-		return import.meta.env.SSR ? never() : import('../[[thread]]/ThreadList.svelte');
-	});
 </script>
 
 <svelte:head>
 	<title>History · Coach · Performance Coach</title>
 </svelte:head>
 
-{#snippet failed()}
-	<CoachNotice kind="load_failed" onretry={retry} {retrying} data-testid="load-failed" />
-{/snippet}
-
-{#snippet empty()}
-	<section class="recent" aria-labelledby="recent-heading">
-		<h2 id="recent-heading" class="eyebrow">Recent conversations</h2>
-		<CoachNotice kind="empty" data-testid="coach-empty" />
-	</section>
-{/snippet}
-
-<div
-	class="history"
-	data-layout="readable"
-	data-testid="history-screen"
-	aria-busy={opening || openingUsage || openingKnows ? 'true' : undefined}
->
-	<header class="top">
-		<a class="back-link" href={HOME} data-testid="coach-back">
+{#if data.failed}
+	<div class="failure" data-layout="readable" data-testid="history-screen">
+		<a class="back-link" href={back} data-testid="coach-back">
 			<Icon name="chevron-left" size={16} /> Coach
 		</a>
-		<a class="new" href={HOME} data-testid="new-chat">New chat</a>
-	</header>
-	<h1 class="title">History</h1>
-	<div class="actions">
-		<ProposalsLink />
-	</div>
-	{#if ready}
-		{#await listCode}
-			{#if rows.length === 0}
-				{@render empty()}
-			{:else}
-				<LoadingRows label="Loading your conversations…" data-testid="list-loading" />
-			{/if}
-		{:then code}
-			{#if code}<code.default
-					{rows}
-					more={cursor !== null}
-					{loadingOlder}
-					{olderFailed}
-					onolder={showOlder}
-					onchanged={() => (older = null)}
-				/>{/if}
-		{:catch}
-			{#if rows.length === 0}{@render empty()}{/if}
-			<CoachNotice kind="chunk_failed" onretry={() => listAttempt++} data-testid="list-failed" />
-		{/await}
-		<section class="about" aria-labelledby="about-heading" data-testid="history-about">
-			<h2 id="about-heading" class="label">About your coach</h2>
-			<ListRow
-				title="What it knows about you"
-				href={KNOWS}
-				value={openingKnows ? 'Opening…' : undefined}
-				valueTone="muted"
-				aria-busy={openingKnows || undefined}
-				data-testid="knows-link"
-			/>
-			<ListRow
-				title="Usage"
-				href={USAGE}
-				value={openingUsage ? 'Opening…' : undefined}
-				valueTone="muted"
-				aria-busy={openingUsage || undefined}
-				data-testid="usage-link"
-			/>
+		<section class="failed" role="alert" bind:this={failure} data-testid="load-failed">
+			{#key failedAgain}
+				<h1 class="statement">Your conversations didn’t load</h1>
+				<p class="body">{CONVERSATION_FAILED.body}</p>
+			{/key}
+			<div class="again">
+				<Button variant="secondary" size="lg" block busy={retrying} onclick={retry}
+					>Try again</Button
+				>
+			</div>
 		</section>
-	{:else}
-		{@render failed()}
-	{/if}
-	{#if opening}
-		<p class="opening" role="status" data-testid="coach-loading">{openingWords()}</p>
-	{:else if openingUsage}
-		<p class="visually-hidden" role="status" data-testid="coach-loading">
-			{openingWords('Usage')}
-		</p>
-	{:else if openingKnows}
-		<p class="visually-hidden" role="status" data-testid="coach-loading">
-			{openingWords('What it knows about you')}
-		</p>
-	{/if}
-</div>
+	</div>
+{:else}
+	<div
+		class="history"
+		data-layout="split"
+		data-measure="profile"
+		data-testid="history-screen"
+		aria-busy={opening ? 'true' : undefined}
+	>
+		<HistoryList {data} />
+		<div class="pane" aria-hidden="true" data-testid="history-pane"></div>
+	</div>
+{/if}
 
 <style>
-	.history {
-		display: grid;
-		gap: var(--space-5);
-		align-content: start;
+	/* Below 1024 px the list is the whole screen. */
+	.pane {
+		display: none;
 	}
 
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		min-height: 2.75rem;
-		padding-top: var(--space-3);
-	}
-
-	.back-link {
-		margin-top: 0;
-	}
-
-	.new {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target);
-		font: var(--type-secondary);
-		color: var(--color-text-secondary);
-	}
-
-	.new:focus-visible,
-	.back-link:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.new:hover {
-			color: var(--color-text);
+	@media (width >= 64rem) {
+		.pane {
+			display: block;
 		}
 	}
 
-	.title {
-		padding-top: var(--space-10);
-		font: var(--type-title);
-		letter-spacing: var(--tracking-display);
+	/* The failed statement (v2/20, section 4.10): the screen's foot holds it. */
+	.failure {
+		display: flex;
+		flex-direction: column;
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top));
+	}
+
+	.failed {
+		display: grid;
+		gap: var(--space-3);
+		margin-top: auto;
+		padding-bottom: var(--space-11);
+	}
+
+	.statement {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
 		color: var(--color-text);
 	}
 
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
+	.body {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
 	}
 
-	.recent {
-		display: grid;
-		gap: var(--space-2);
-	}
-
-	/* 28 px under the list: the grid's 20 and this. */
-	.about {
-		padding-top: var(--space-2);
-	}
-
-	.label {
-		font: var(--type-secondary);
-		color: var(--color-text-tertiary);
-	}
-
-	.opening {
-		font: var(--type-secondary);
-		color: var(--color-text-tertiary);
+	.again {
+		padding-top: var(--space-8);
 	}
 </style>

@@ -14,7 +14,7 @@
  * 5. History: version 2 with every why (the review's own decision included), current; version 1
  *    still viewable, read-only. History has no link to the review: Train's notice carries it,
  *    and it leads back to the review, which reads applied.
- * 6. M5's inbox: the applied revision labelled 'Weekly review', 'Applied as version 2'.
+ * 6. History's Past proposals: the applied revision, 'Accepted', and its page labelled 'Weekly review'.
  * The reviews oracle (e2e/oracles/reviews.ts) counts the versions and reads the proposal chain.
  * Then review-aged (decided late in the week): the passed changes are rows that open nothing,
  * Change next week applies the rest, and Train's notice lists only those. Every step is captured.
@@ -338,11 +338,13 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await expect(link).toHaveAttribute('href', '/train/history/2');
 	});
 
-	await test.step('6. M5’s inbox: the applied revision, labelled Weekly review', async () => {
+	await test.step('6. History’s Past proposals: the applied revision, Accepted, its page labelled Weekly review', async () => {
 		const { head } = await chainOf(s);
-		await gotoHydrated(page, INBOX);
-		const row = page.locator(`[data-testid="inbox-row"][href^="${INBOX}/${head.id}"]`);
-		await expect(row.getByTestId('inbox-origin')).toHaveText('Weekly review');
+		await gotoHydrated(page, '/coach/history');
+		const row = page
+			.getByTestId('inbox-decided')
+			.locator(`[data-testid="inbox-row"][href^="${INBOX}/${head.id}"]`);
+		await expect(row).toHaveText(/Accepted\s*$/);
 		await shoot(page, testInfo, 'inbox');
 		await gotoHydrated(page, `${INBOX}/${head.id}`);
 		const proposal = page.getByTestId('inbox-detail').getByTestId('proposal-card');

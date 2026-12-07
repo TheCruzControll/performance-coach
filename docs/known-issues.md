@@ -400,9 +400,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Nine files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Eight files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -819,9 +819,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   shows 'How has my bench moved this month?', 'Should I add weight to my squat?' and 'What should I
   focus on next week?'. PRD §12's examples were four, and the owner's answer decides whether the four
   return. Closes when the owner answers Q14.
-- **History is the old conversation list, moved as it was (`v2/19a`).** `/coach/history` holds the
-  list, Show older, Archived conversations and the header's three actions, unrestyled, until
-  `v2/20` draws History. Closes with `v2/20`.
 - **An archived conversation is brought back from its own page, not from a row (`v2/20e`, Q10).**
   The old Archived sheet had Unarchive on each row; Paper's page draws no action on a row ('Open one
   to bring it back'), so a row only opens the conversation, where Bring it back is the one button.
@@ -840,27 +837,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **A Bring it back answered on a page other than its conversation does not reach it (`v2/20e`).**
   A late answer acts only on the conversation's own page, so no focus moves and nothing reloads
   there; the one page it does load again is the Archived page (so the row goes). On another page, a
-  list read while the write was in flight (History's Recent) may keep a stale row until it is next
+  list read while the write was in flight (History's Conversations) may keep a stale row until it is next
   loaded: not data loss, and the next visit reads the stored state.
-- **Archive from a conversation's name still ends in a toast (`v2/20d`, D23).** The name's Manage
-  sheet archives and goes to `/coach/history`, setting the page state `justArchived`, but History
-  draws no line for it yet, so today's toast `Conversation archived` with Undo says it, and History's
-  per-row options keep the same toast. Closes with `v2/20f`, which draws the line from the page state
-  and removes the toast.
-- **From History there is no link back to the conversation you were in (`v2/19a`).** History's
-  back link (`‹ Coach`, `src/routes/(app)/coach/history/+page.svelte`) goes to `/coach`, which opens
-  a new conversation, as spec 3.8 gives it. The conversation is one tap away in History's list (its
-  row opens it), but no link on History goes back to it. The spec does not give 19a a link to the
-  last conversation, so the owner's answer and History's redesign (`v2/20`) decide it. Closes with
-  `v2/20`, or sooner if the owner asks for the link.
 - **What changes is one table, not Paper's four shapes (`v2/19e`, Q7).** Paper draws 'Wed · Full
   body · 3 sets, not 4', 'Distance · was 8 km · 6 km' and 'Lifting · 4 days, heavier'; a row
   carries a label, before and after in the server's words, so every row is Now and After, with its
   weekday under the label on the proposal's page when the rows fall on more than one day. Closes
   when the owner answers Q7 (the phrases need server words).
-- **A declined proposal reads 'Not now' in the conversation and on its page, 'Declined' in the
-  list (`v2/19e`, `v2/19f`, Q10).** The list's words stay the card's until `v2/20` draws History; a
-  rejection is still final in the data. Closes with `v2/20`, or the owner's answer to Q10.
 - **'Ask for a new one' is offered only on a stale re-plan (`v2/19e`, Q13).** Paper draws it on any
   superseded proposal; Propose again exists only for a stale re-plan. Closes when the owner
   answers Q13.
@@ -918,6 +901,30 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   panel, and closing the panel gives focus back to the row, or to the card in a window narrowed
   below 1024 px. Safari on a Mac gives a clicked button no focus, so after a click there focus is
   not given back to the row when the panel closes. The owner's desk browser is Chrome.
+- **Past proposals shows the newest five, then Show older (`v2/20f`, Q8).** Paper draws two or three
+  and no Show older; decided proposals grow all season, so the first page holds five and Show older
+  reads 20 at a time. Closes when the owner answers Q8.
+- **Waiting for you lists up to 20 proposals, with no Show older (`v2/20f`, D7).** A 21st waits until
+  one is decided. Closes when the owner has more than 20 waiting at once, or asks for a Show older
+  there.
+- **A row in History no longer says which review proposed it (`v2/20f`).** The inbox's rows named a
+  review's proposal ('Weekly review', 'Cycle review'); Paper's History rows are a title and a day or
+  a state. The proposal's own page and card still say where it came from, and the list beside it at a
+  desk keeps its label until `v2/20g` replaces that list. Closes with `v2/20g`, or when the owner
+  asks for the label on History's rows.
+- **The Coach notices keep an `empty` kind only for `/design` (`v2/20f`, departure 2).** History
+  says 'No conversations yet' in its own line, so the app no longer draws the greeting-below notice
+  ('Ask about your training below…'), yet `coach-notices.ts` and `/design`'s `notice-empty` specimen
+  keep it, which the spec's 20f row allows 'if unused' to drop. It stays so the specimen counts do not
+  move in this row. Closes when a row drops the kind, the specimen and their design-coach count together.
+- **Past proposals are newest proposed first, not newest decided (`v2/20f`).** Spec 4.1 says 'past by
+  decision, newest first (the services' orders, unchanged)'; the service pages by created time, as
+  `get_coach_proposals` does, and a decided-time order would change both. The two differ only
+  when an older proposal is decided after a newer one. Closes when the owner asks for it (a
+  `closed_at` keyset, the `owner_closed_idx` index exists).
+- **A proposal's page at a desk still has its old list beside it (`v2/20f`).** `/coach/proposals`
+  with no id goes to History and the filter nav is gone, but a proposal's page from 1024 px keeps
+  `InboxList` (Waiting for you, Decided, 'Show more') until `v2/20g` puts History's list there.
 - **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
   'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
   list's header is hidden. Closes when `v2/20` draws the list beside it.
@@ -1126,6 +1133,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   draw one and the words are a default. A record from
   another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
   period is the heaviest set of the lift's latest five sessions, which can be below its best.
+  `v2/15e` redraws All lifts' page (the plain list above is gone) with these defaults: Q6, a lift
+  done without a load is a row of its sessions in the period ('3 sessions') with no change;
+  Q9, `TextField` gains an optional leading icon (its magnifier is drawn at 18 px with a 2.33
+  stroke in the 24 grid, which is Paper's 1.75 px at 18 px) and the sprite a `search` icon; D13,
+  the search ignores case and accents and its count is announced. The list and its counts are
+  the period's weeks and this week, at 4 weeks too (the 12-week trend only shapes a lift's figure).
+  The first week of lifting, and a period with no lift after lifting before it, say the view's
+  words with this week's lifts under them and no search; a lifter who has not lifted has none. A
+  loaded lift with too few estimates in the period reads as Strength's row does ('no estimate
+  yet'), not as a lift done without a load. A search that finds nothing offers the list over
+  Everything, a period with no lift the next longer one. A 'Look back over …' row of this page
+  hands the focus to the new page's title; the home's `look-back-longer` row, and the others
+  that replace a page, still leave it on the body.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

@@ -15,7 +15,7 @@
  *   shows its load-failed state with Retry, inside the shell, instead of the 500 page.
  * Kept out of +page.server.ts so integration tests can run it with an unreachable database.
  */
-import { error, isHttpError } from '@sveltejs/kit';
+import { error, isHttpError, redirect } from '@sveltejs/kit';
 import { cardOf, cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 import { localDay } from '#lib/domain/dates.ts';
 import type { ProposalStatus } from '#lib/domain/training/vocabulary.ts';
@@ -32,6 +32,14 @@ import {
 } from '#lib/server/services/coach/proposals.ts';
 import { CoachNotFoundError, type CoachDeps } from '#lib/server/services/coach/shared.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
+
+/**
+ * The list of proposals is History's (v2/20f): /coach/proposals, with or without `?show=`, goes
+ * there. Only a proposal's own page is this route's.
+ */
+export function leaveForHistory(id: string | undefined): void {
+	if (id === undefined) redirect(307, '/coach/history');
+}
 
 /** Proposals per page of the inbox (M5 plan: pages of 20). */
 export const INBOX_PAGE = PROPOSAL_PAGE.default;

@@ -7,16 +7,16 @@ import { query } from './support';
  * The main-thread budget while the coach screens as M5 finished them load (e2e/load-budget.ts:
  * median blocking time of 5 cold loads at 4× CPU, within GUARD_MS), each also held to MAX_SHIFT.
  * They are measured on coach fixtures (e2e/coach-support.ts) in the zone they were seeded in: a long
- * conversation (long-thread, a full page of the thread view and one more exchange) and the
- * Proposals inbox with two proposals waiting, proposed by the composer's real turns. Seeding a
+ * conversation (long-thread, a full page of the thread view and one more exchange) and History
+ * with two proposals waiting, proposed by the composer's real turns. Seeding a
  * coach fixture blanks the training profile (resetCoach), which each test puts back the same way
  * after its loads. perf.e2e.ts measures the app's other screens the same way; perf-coach.e2e.ts
  * measures the 60-message conversation and an answer streaming.
  */
 /** The long-thread fixture's conversation, with its newest page of messages on screen. */
 const COACH_THREAD = '/coach/<long thread>';
-/** The Proposals inbox with the swap and the next cycle waiting, each from its own conversation. */
-const COACH_INBOX = '/coach/proposals (inbox)';
+/** History with the swap and the next cycle waiting, each from its own conversation. */
+const COACH_INBOX = '/coach/history (proposals)';
 /** The turns that propose the inbox's two changes on the split-squat-week fixture. */
 const COACH_PROPOSALS = ['I hate Bulgarian split squats, so replace them', 'Plan my next cycle'];
 const COACH_SCREENS = [COACH_THREAD, COACH_INBOX];
@@ -38,8 +38,8 @@ async function seedCoachScreen(path: string, request: APIRequestContext): Promis
 	const [waiting] = await query<{ n: number }>(
 		`select count(*)::int as n from coach_proposals where status = 'proposed'`
 	);
-	expect(waiting?.n, 'proposals waiting in the inbox').toBe(COACH_PROPOSALS.length);
-	return { url: '/coach/proposals', restore, shows: 'inbox-row', context };
+	expect(waiting?.n, 'proposals waiting in History').toBe(COACH_PROPOSALS.length);
+	return { url: '/coach/history', restore, shows: 'inbox-row', context };
 }
 
 test.describe('main-thread budget (4× CPU)', () => {

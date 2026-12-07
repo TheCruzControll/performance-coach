@@ -1,17 +1,16 @@
 <!--
   @component
-  The Proposals inbox (M5 plan, coach-proposals-inbox): every change the coach proposed, in one
-  place. The ones waiting for the owner come first, then every decision, a page at a time ('Show
-  more'), narrowed by a filter that lives in the URL, so a reload keeps it. From 1024 px it is a
-  split screen (data-layout="split"): the list beside the proposal it opened, in the readable
-  column. Below, the list and a proposal are separate screens: an open proposal is its own page
-  (Instrument v2, v2/19e), with one back link and no list header, whose column fills the screen
-  so its Accept sits at the foot. Its back link is '‹ Coach', to the conversation, when the
-  conversation opened it (`?from=chat`), else '‹ History', to the list (until v2/20 draws
-  History); it is read from the URL, so the server and the browser draw the same one. From
-  1024 px the list's own '‹ Coach' stays, as before. Opening a proposal keeps the one shown,
-  dimmed and aria-busy, until the next renders. A failed load is its own state with Retry; no
-  proposal at all, or none in a filter, has its designed empty state.
+  A proposal's page (M5 plan, coach-proposals-inbox; the list itself is History's, v2/20f): the
+  proposal at /coach/proposals/<id>. Without an id the route goes to History (the load redirects).
+  From 1024 px it is a split screen (data-layout="split"): every change the coach proposed, the
+  ones waiting for the owner first and then every decision, a page at a time ('Show more'), beside
+  the proposal it opened, in the readable column (until v2/20g puts History's list there). Below,
+  a proposal is its own page (Instrument v2, v2/19e), with one back link and no list header, whose
+  column fills the screen so its Accept sits at the foot. Its back link is '‹ Coach', to the
+  conversation, when the conversation opened it (`?from=chat`), else '‹ History', to History; it
+  is read from the URL, so the server and the browser draw the same one. From 1024 px the list's
+  own '‹ Coach' stays, as before. Opening a proposal keeps the one shown, dimmed and aria-busy,
+  until the next renders. A failed load is its own state with Retry.
 -->
 <script lang="ts">
 	import { tick, type Component } from 'svelte';
@@ -25,25 +24,17 @@
 	import Surface from '#lib/ui/components/Surface.svelte';
 	import InboxList from './InboxList.svelte';
 	import Pending from './Pending.svelte';
-	import type { InboxDetail, InboxFilter, InboxRow } from './inbox.server';
+	import type { InboxDetail, InboxRow } from './inbox.server';
 	import type { PageData, PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const ROUTE = '/(app)/coach/proposals/[[id]]';
 	const COACH = resolve('/(app)/coach/[[thread]]', {});
-	const LIST = resolve(ROUTE, {});
-	const FILTERS: { value: InboxFilter; label: string }[] = [
-		{ value: 'all', label: 'All' },
-		{ value: 'waiting', label: 'Waiting' },
-		{ value: 'decided', label: 'Decided' }
-	];
-	/** The filter's query, which links into and back to the list keep. */
-	const queryOf = (filter: InboxFilter) => (filter === 'all' ? '' : `?show=${filter}`);
+	const HISTORY = resolve('/(app)/coach/history');
 
 	const ready = $derived(data.state === 'ready' ? data : null);
 	const detail = $derived(ready?.detail ?? null);
-	const search = $derived(queryOf(data.filter));
 	/** The conversation opened this proposal (its link adds `?from=chat`). */
 	const fromChat = $derived(page.url.searchParams.get('from') === 'chat');
 	/** Back to that conversation, when it did; else the list, as before. */
@@ -83,8 +74,8 @@
 		const after = first;
 		loadingMore = true;
 		moreFailed = false;
-		const filter = search ? `${search.slice(1)}&` : '';
-		const url = `${LIST}?${filter}more=${encodeURIComponent(cursor)}&attempt=${++attempt}`;
+		// The page the owner is on: a proposal's, whose load reads the list's next page too.
+		const url = `${page.url.pathname}?more=${encodeURIComponent(cursor)}&attempt=${++attempt}`;
 		const result = await preloadData(url).catch(() => null);
 		loadingMore = false;
 		if (first !== after) return; // the list was loaded again meanwhile
@@ -180,7 +171,7 @@
 			<a class="back-link to-coach" href={COACH} data-testid="back-to-coach">
 				<Icon name="chevron-left" size={16} /> Coach
 			</a>
-			<a class="back-link to-list" href="{LIST}{search}" data-testid="all-proposals">
+			<a class="back-link to-list" href={HISTORY} data-testid="all-proposals">
 				<Icon name="chevron-left" size={16} /> History
 			</a>
 		{/if}
@@ -222,33 +213,7 @@
 		</Surface>
 	{:else}
 		<section class="list" aria-label="Proposals" bind:this={list}>
-			<nav class="filters" aria-label="Show">
-				{#each FILTERS as filter (filter.value)}
-					<a
-						class="filter"
-						href="{LIST}{queryOf(filter.value)}"
-						aria-current={filter.value === data.filter ? 'page' : undefined}
-						data-sveltekit-noscroll
-						data-testid="filter-{filter.value}">{filter.label}</a
-					>
-				{/each}
-			</nav>
-			{#if rows.length}
-				<InboxList {rows} selected={detail?.card.id ?? null} {search} />
-			{:else}
-				<Surface padding="none" radius="xl">
-					<EmptyState
-						compact
-						icon={data.filter === 'waiting' ? 'check' : 'clock'}
-						tone="neutral"
-						title={data.filter === 'waiting' ? 'Nothing waiting for you' : 'Nothing decided yet'}
-						description={data.filter === 'waiting'
-							? 'You’ve answered every proposal. New ones show here first.'
-							: 'Proposals you accept or reject are kept here, with what happened.'}
-						data-testid="inbox-filter-empty"
-					/>
-				</Surface>
-			{/if}
+			<InboxList {rows} selected={detail?.card.id ?? null} />
 			<p class="visually-hidden" role="status">{loadingMore ? 'Loading more proposals…' : ''}</p>
 			{#if cursor !== null}
 				<Button variant="secondary" loading={loadingMore} onclick={showMore} data-testid="show-more"
@@ -361,50 +326,12 @@
 		}
 	}
 
-	.filters {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.filter {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--touch-target);
-		padding: 0 var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-full);
-		background: var(--color-surface-1);
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-		transition:
-			border-color var(--duration-fast) var(--ease-standard),
-			background-color var(--duration-fast) var(--ease-standard);
-	}
-
-	/* The filter shown: filled, and aria-current, never colour alone. */
-	.filter[aria-current='page'] {
-		border-color: var(--color-surface-inverse);
-		background: var(--color-surface-inverse);
-		color: var(--color-text-inverse);
-		font-weight: var(--weight-semibold);
-	}
-
-	.back-link,
-	.filter {
+	.back-link {
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	.back-link:focus-visible,
-	.filter:focus-visible {
+	.back-link:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.filter:not([aria-current='page']):hover {
-			border-color: var(--color-border-strong);
-			color: var(--color-text);
-		}
 	}
 </style>

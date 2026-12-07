@@ -76,15 +76,15 @@ export function restBar(rest: RestState, now: number): RestBar {
 }
 
 /**
- * Each rest class as the settings sheet and Train's rest timer name it, with what it covers
- * (restClassOf, timers.ts), in the order they show. A plain array, so a screen that does not
- * use it (the workout) tree-shakes it away.
+ * Each rest class as the settings sheet and Train's rest timer name it (restClassOf, timers.ts),
+ * in the order they show. A plain array, so a screen that does not use it (the workout)
+ * tree-shakes it away.
  */
-export const REST_CLASS_WORDS: readonly { restClass: RestClass; label: string; hint: string }[] = [
-	{ restClass: 'main', label: 'Main lifts', hint: 'Squat, bench, deadlift and top sets' },
-	{ restClass: 'compound', label: 'Other compounds', hint: 'Rows, presses, lunges' },
-	{ restClass: 'isolation', label: 'Isolation', hint: 'Curls, raises, extensions' },
-	{ restClass: 'timed', label: 'Timed holds', hint: 'Planks, holds, carries' }
+export const REST_CLASS_WORDS: readonly { restClass: RestClass; label: string }[] = [
+	{ restClass: 'main', label: 'Main lifts' },
+	{ restClass: 'compound', label: 'Other compounds' },
+	{ restClass: 'isolation', label: 'Isolation' },
+	{ restClass: 'timed', label: 'Timed holds' }
 ];
 
 /** Train's resting sheet's title: the rest's class, or 'Rest' for one stored before it kept it. */

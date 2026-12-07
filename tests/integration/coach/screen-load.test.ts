@@ -4,9 +4,11 @@
  * - /coach: the prefill an entry point sent, and a review's 'Discuss with your coach' entry (from
  *   weekly_review, ref review:<key>) kept only for the owner's own review, and stored on the
  *   conversation its first turn starts. It reads no list.
- * - /coach/history: the open conversations newest first, a page at a time, each with when it was
- *   last active in the owner's zone; ?before pages on, a malformed cursor is the first page;
- *   archived ones are not listed.
+ * - /coach/history: the proposals waiting for the owner, the open conversations newest first and
+ *   the newest decided proposals, each with its day or where it ended in the owner's zone, and
+ *   today's spend; ?before pages the conversations on and ?past the decided proposals, each
+ *   reading its own list only; a malformed cursor is the first page; ?from leads `‹ Coach` back
+ *   to a conversation; archived ones are not listed.
  * - /coach/<id>: the conversation's shown messages in order, through the threads service, and
  *   whether it is archived (read-only until unarchived). A weigh-in the coach logged in a run shows
  *   its Undo card after that run's answer, while the weigh-in still holds the run's write.
@@ -18,7 +20,13 @@ import { isHttpError } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 import { coachThreads, type Executor } from '../../../src/lib/server/db';
 import { findErrorsByRequestId } from '../../../src/lib/server/services/errors';
+import { resolveKeys } from '../../../src/lib/server/services/exercises/index';
 import { saveBasics } from '../../../src/lib/server/services/profile/index';
+import {
+	acceptProposal,
+	createProposal,
+	rejectProposal
+} from '../../../src/lib/server/services/coach/proposals';
 import { createWeeklyReview } from '../../../src/lib/server/services/reviews';
 import { logWeight, undoCoachWeight } from '../../../src/lib/server/services/weight/index';
 import { atLocal } from '../../../src/lib/server/test-support/analytics-fixtures/dashboards';
@@ -37,6 +45,7 @@ import {
 	type CoachScreenData
 } from '../../../src/routes/(app)/coach/[[thread]]/coach.server';
 import {
+	HISTORY_PAST,
 	loadHistory,
 	type HistoryData
 } from '../../../src/routes/(app)/coach/history/history.server';
@@ -123,26 +132,113 @@ const block = (text: string) => ({
 	grounded: true
 });
 
-describe('the Coach screen', () => {
-	it('lists open conversations newest first, each with when it was last active', async () => {
+/** Preference proposals need no program: each differs by its reason, so none is a duplicate. */
+async function propose(db: Executor, ownerId: string, title: string, at: string) {
+	const bench = (await resolveKeys(['bench_press'], { db })).get('bench_press')!.id;
+	const { proposal } = await createProposal(
+		ownerId,
+		{
+			proposal: {
+				kind: 'preference_update',
+				title,
+				rationale: 'It suits your shoulders.',
+				payload: { exerciseId: bench, sentiment: 'like', reason: title }
+			}
+		},
+		{ db, now: () => new Date(at) }
+	);
+	return proposal.id;
+}
+
+describe('History', () => {
+	it('lists the waiting proposals, the open conversations and the decided ones, each with its day or where it ended', async () => {
 		await withRollback(async (db) => {
 			const me = await owner(db);
 			const older = await ask(db, me, 'What should I focus on next week?', '2026-11-08T23:00:00Z');
 			const yesterday = await ask(db, me, 'Should I deload?', '2026-11-10T07:40:00Z');
 			const today = await ask(db, me, 'How is my bench?', '2026-11-10T20:05:00Z');
 			await archiveThread(me, await ask(db, me, 'Archived', '2026-11-10T21:00:00Z'), { db });
+			const weekend = await ask(db, me, 'Weekend question', '2026-11-07T20:00:00Z');
+			const waiting = await propose(db, me, 'Like bench', '2026-11-10T08:00:00Z');
+			const declined = await propose(db, me, 'Like squat', '2026-11-09T08:00:00Z');
+			const taken = await propose(db, me, 'Like row', '2026-11-08T08:00:00Z');
+			const at = { db, now: () => new Date('2026-11-10T21:30:00Z') };
+			await rejectProposal(me, declined, {}, at);
+			await acceptProposal(me, taken, at);
 
 			const data = await readyHistory(history(db, me));
+			expect(data).toMatchObject({ failed: false, page: 'all', next: null, pastNext: null });
+			// The day in Sydney: 21:30Z on the 10th is 08:30 on the 11th.
+			expect(data.waiting).toEqual([{ id: waiting, title: 'Like bench', value: 'Yesterday' }]);
 			expect(data.threads).toEqual([
-				{ id: today, title: 'How is my bench?', when: 'Today · 07:05' },
-				{ id: yesterday, title: 'Should I deload?', when: 'Yesterday · 18:40' },
-				{ id: older, title: 'What should I focus on next week?', when: 'Mon 9 Nov' }
+				{ id: today, title: 'How is my bench?', value: 'Today' },
+				{ id: yesterday, title: 'Should I deload?', value: 'Yesterday' },
+				{ id: older, title: 'What should I focus on next week?', value: 'Monday' },
+				{ id: weekend, title: 'Weekend question', value: 'Sunday' }
 			]);
-			expect(data).toMatchObject({ failed: false, next: null });
+			expect(data.past).toEqual([
+				{ id: declined, title: 'Like squat', value: 'Not now' },
+				{ id: taken, title: 'Like row', value: 'Accepted' }
+			]);
+			expect(data.spentToday).toBe('$0.00');
+			expect(data.back).toBe('/coach');
 		});
 	});
 
-	it('pages on from ?before, and starts again from a malformed cursor', async () => {
+	it('leaves a list empty when it has nothing, for an owner with no conversation or proposal', async () => {
+		await withRollback(async (db) => {
+			const data = await readyHistory(history(db, await owner(db)));
+			expect(data).toMatchObject({
+				page: 'all',
+				waiting: [],
+				threads: [],
+				past: [],
+				next: null,
+				pastNext: null,
+				spentToday: '$0.00'
+			});
+		});
+	});
+
+	it('shows the newest five decided proposals, and ?past pages on from there, reading that list only', async () => {
+		await withRollback(async (db) => {
+			const me = await owner(db);
+			const ids: string[] = [];
+			for (let n = 0; n < HISTORY_PAST + 2; n++) {
+				const id = await propose(
+					db,
+					me,
+					`Like ${n}`,
+					new Date(NOW.getTime() - 3_600_000 * (n + 1)).toISOString()
+				);
+				await rejectProposal(
+					me,
+					id,
+					{},
+					{ db, now: () => new Date(NOW.getTime() - 60_000 * (n + 1)) }
+				);
+				ids.push(id);
+			}
+			await ask(db, me, 'Still here', '2026-11-10T20:05:00Z');
+			await propose(db, me, 'Still waiting', '2026-11-10T08:00:00Z');
+
+			const first = await readyHistory(history(db, me));
+			expect(first.past.map((row) => row.id)).toEqual(ids.slice(0, HISTORY_PAST));
+			expect(first.pastNext).toBe(ids[HISTORY_PAST - 1]);
+
+			const second = await readyHistory(history(db, me, `past=${first.pastNext}`));
+			expect(second).toMatchObject({ page: 'past', waiting: [], threads: [], next: null });
+			expect(second.past.map((row) => row.id)).toEqual(ids.slice(HISTORY_PAST));
+			expect(second.pastNext).toBeNull();
+
+			// A malformed cursor is the first page.
+			const malformed = await readyHistory(history(db, me, 'past=nope'));
+			expect(malformed).toMatchObject({ page: 'all' });
+			expect(malformed.past.map((row) => row.id)).toEqual(first.past.map((row) => row.id));
+		});
+	});
+
+	it('pages the conversations on from ?before, reading that list only, and starts again from a malformed cursor', async () => {
 		await withRollback(async (db) => {
 			const me = await owner(db);
 			const ids: string[] = [];
@@ -150,20 +246,40 @@ describe('the Coach screen', () => {
 				const at = new Date(NOW.getTime() - (n + 1) * 60_000).toISOString();
 				ids.push(await ask(db, me, `Question ${n}`, at));
 			}
+			await propose(db, me, 'Still waiting', '2026-11-10T08:00:00Z');
 
 			const first = await readyHistory(history(db, me));
 			expect(first.threads.map((t) => t.id)).toEqual(ids.slice(0, THREAD_PAGE.default));
 			expect(first.next).toBe(ids[THREAD_PAGE.default - 1]);
+			expect(first.waiting).toHaveLength(1);
 
 			const second = await readyHistory(history(db, me, `before=${first.next}`));
+			expect(second).toMatchObject({ page: 'threads', waiting: [], past: [], pastNext: null });
 			expect(second.threads.map((t) => t.id)).toEqual([ids[THREAD_PAGE.default]]);
 			expect(second.next).toBeNull();
 
 			const malformed = await readyHistory(history(db, me, 'before=nope'));
 			expect(malformed.threads.map((t) => t.id)).toEqual(first.threads.map((t) => t.id));
+			expect(malformed.page).toBe('all');
 		});
 	});
 
+	it('leads back to the conversation it was opened from, and to the greeting from anything else', async () => {
+		await withRollback(async (db) => {
+			const me = await owner(db);
+			const thread = await ask(db, me, 'Hi', '2026-11-10T20:05:00Z');
+			expect((await readyHistory(history(db, me, `from=${thread}`))).back).toBe(`/coach/${thread}`);
+			// A conversation that is not the owner's is its own page's 404, not History's.
+			const other = crypto.randomUUID();
+			expect((await readyHistory(history(db, me, `from=${other}`))).back).toBe(`/coach/${other}`);
+			for (const from of ['nope', '', '../coach', `${thread}/x`]) {
+				expect((await readyHistory(history(db, me, `from=${from}`))).back).toBe('/coach');
+			}
+		});
+	});
+});
+
+describe('the Coach screen', () => {
 	it('keeps a review’s Discuss entry for the owner’s own review, stored by its first turn', async () => {
 		await withRollback(async (db) => {
 			const reviewed = '2026-11-09';
@@ -400,7 +516,7 @@ describe('the Coach screen', () => {
 					{ search: new URLSearchParams(), origin: request },
 					{ db: broken.db, errorsDb: tx }
 				);
-				expect(list).toEqual({ failed: true });
+				expect(list).toEqual({ failed: true, back: '/coach' });
 				const recorded = await findErrorsByRequestId(request.requestId, { db: tx });
 				expect(recorded).toHaveLength(1);
 				expect(recorded[0]).toMatchObject({
