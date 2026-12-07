@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Library } from '#lib/client/workout/library.ts';
 import { workoutDayKits } from '../../../tests/fixtures/workout-day';
 import type {
 	KitAlternative,
@@ -18,8 +19,10 @@ import {
 	alternativesFor,
 	correctedReport,
 	dislike,
+	ownTarget,
 	replaceWithOwn,
 	reportPain,
+	saveOwn,
 	skipExercise,
 	substitute
 } from './actions.ts';
@@ -411,5 +414,102 @@ describe('correctedReport', () => {
 			...refused,
 			payload: { ...refused.payload, area: 'knee', severity: 'mild', note: 'Better' }
 		});
+	});
+});
+
+describe('ownTarget (v2/11e: what the form replaces)', () => {
+	const planned = KIT.exercises[LEG_PRESS - 1]!.exercise;
+	const library = (
+		pattern: Library['exercises'][number]['pattern'],
+		defaultSeconds: number | null
+	) =>
+		({
+			exercises: [{ ...planned, aliases: [], pattern, defaultSeconds }]
+		}) as unknown as Pick<Library, 'exercises'>;
+
+	it('takes the name and the plan’s movement when the device holds no library', () => {
+		const view = viewOfState(started());
+		expect(ownTarget(view, LEG_PRESS, null)).toEqual({
+			name: planned.name,
+			pattern: planned.pattern,
+			defaultSeconds: undefined
+		});
+	});
+
+	it('prefers the library’s movement, and carries its bout', () => {
+		const view = viewOfState(started());
+		expect(ownTarget(view, LEG_PRESS, library('hinge', 45))).toEqual({
+			name: planned.name,
+			pattern: 'hinge',
+			defaultSeconds: 45
+		});
+	});
+
+	it('is none for a position the workout does not have', () => {
+		expect(ownTarget(viewOfState(started()), 99, null)).toBeNull();
+	});
+});
+
+describe('saveOwn (v2/11e: the form’s Save)', () => {
+	const OWN = {
+		name: 'Sandbag shouldering',
+		aliases: [],
+		pattern: 'hinge',
+		primaryMuscles: ['glutes'],
+		secondaryMuscles: [],
+		equipment: [],
+		substitutionGroup: null,
+		skillLevel: 'beginner',
+		repMin: null,
+		repMax: null,
+		defaultSeconds: null,
+		unilateral: false,
+		measure: 'reps',
+		loadType: 'external',
+		tags: [],
+		disciplines: []
+	} as const;
+	const LIBRARY = { units: { weight: 'kg', distance: 'km' }, exercises: [] } as Library;
+	const store = () => ({
+		dispatch: vi.fn(),
+		getLibrary: vi.fn(async () => null),
+		saveLibrary: vi.fn(async () => {})
+	});
+
+	it('adds it after the last exercise, current, in one dispatch, with the exercise created first', () => {
+		const sent = store();
+		saveOwn(sent, viewOfState(started()), OWN, { library: LIBRARY, replacing: null }, AT);
+		expect(sent.dispatch).toHaveBeenCalledTimes(1);
+		const [created, added, goTo] = sent.dispatch.mock.calls[0]!;
+		expect(created).toMatchObject({ type: 'exercise.create', payload: OWN });
+		expect(added).toMatchObject({
+			type: 'exercise.add',
+			exercise: { exercise: { name: OWN.name } }
+		});
+		expect(goTo).toMatchObject({ type: 'goTo', position: KIT.exercises.length + 1 });
+	});
+
+	it('replaces what the position performs, today only, with the swap sent beside it', () => {
+		const sent = store();
+		saveOwn(sent, viewOfState(started()), OWN, { library: LIBRARY, replacing: LEG_PRESS }, AT);
+		expect(sent.dispatch).toHaveBeenCalledTimes(1);
+		const [created, swap] = sent.dispatch.mock.calls[0]!;
+		expect(created.type).toBe('exercise.create');
+		expect(swap).toMatchObject({
+			type: 'exercise.substitute',
+			payload: { position: LEG_PRESS, toExerciseId: created.entityId, reason: 'owner_choice' }
+		});
+	});
+
+	it('sends nothing from the picker when this device holds no library', () => {
+		const sent = store();
+		saveOwn(sent, viewOfState(started()), OWN, { library: null, replacing: null }, AT);
+		expect(sent.dispatch).not.toHaveBeenCalled();
+	});
+
+	it('still swaps, with no library, when nothing fits', () => {
+		const sent = store();
+		saveOwn(sent, viewOfState(started()), OWN, { library: null, replacing: LEG_PRESS }, AT);
+		expect(sent.dispatch).toHaveBeenCalledTimes(1);
 	});
 });

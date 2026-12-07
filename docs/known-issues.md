@@ -1389,6 +1389,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   precache 294 files and 1,080.7 KB of 300 and 1,100) is from one local build; CI's budgets job is the
   figure. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
   spec's own order of tests (today already holds a weigh-in by then): the test says `today’s`.
+- **`/workout` is 0.5 KB over the budget plan's +0.3 KB for v2/11e.** The row measured 59.4 KB
+  against the merge base's 58.6 KB (CI run 47784458500); its fix round, 59.3 KB on a local Node
+  build (limit 62, docs/performance.md). The strength view hosts the picker's and the form's
+  screens in the initial chunk. Closed by: a later row's deletion taking it back (`v2/11f`'s), or
+  the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
   (CI run 47769440978; `v2/17h` took 0.8 KB and `v2/18d` 0.4 KB, so 0.5 KB is left for `v2/18e` and `v2/18f`), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on

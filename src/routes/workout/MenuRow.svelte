@@ -20,6 +20,8 @@
   still to run), `column` sets the trailing words in a 110 px column, right-aligned, so the rows
   of one list line up, and `data-state` is the list's own state word (done, current, todo) for the
   screens and tests that read it. None of the three changes a row that does not use it.
+  v2/11e (Add an exercise): `line` is a second line under the words, in the caption size and the
+  tertiary colour ('Needs a barbell'), and makes the row 72 px; it is part of the row's name.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -54,6 +56,8 @@
 		disabled?: boolean;
 		/** The row doing the write: aria-busy (the row held beside it is only disabled). */
 		busy?: boolean;
+		/** A second line under the words (a result's equipment): caption, tertiary, a 72 px row. */
+		line?: string;
 		/** The id of the words that say what pressing it does (aria-describedby). */
 		describedby?: string;
 		'data-testid'?: string;
@@ -86,6 +90,7 @@
 		plus = false,
 		disabled = false,
 		busy = false,
+		line,
 		describedby,
 		'data-testid': testId,
 		'data-state': state,
@@ -104,6 +109,7 @@
 	class:danger
 	class:quiet
 	class:dim
+	class:lined={line !== undefined}
 	{onclick}
 	{onpointerdown}
 	{onfocus}
@@ -115,7 +121,10 @@
 	data-testid={testId}
 	data-state={state}
 >
-	<span class="words">{@render children()}</span>
+	<span class="words"
+		>{#if line !== undefined}<span>{@render children()}</span><span class="line">{line}</span
+			>{:else}{@render children()}{/if}</span
+	>
 	{#if trailing}<span class="trailing" class:column>{trailing}</span>{/if}
 	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span
 		>{:else if plus}<span class="chevron plus"><Icon name="plus" size={14} /></span>{/if}
@@ -192,6 +201,22 @@
 		flex: 1;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	/* A second line: the words over it, 4 apart, in a 72 px row (Paper D2). */
+	.lined {
+		min-height: 4.5rem; /* 72, Paper */
+	}
+
+	.lined .words {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.line {
+		font: var(--type-caption);
+		color: var(--color-text-tertiary);
 	}
 
 	.row[aria-current] .words {

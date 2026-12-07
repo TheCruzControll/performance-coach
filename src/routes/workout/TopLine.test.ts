@@ -48,6 +48,29 @@ describe('TopLine’s back link', () => {
 	});
 });
 
+describe('TopLine’s close mark (v2/11e: Add an exercise, Add my own)', () => {
+	const close = (label = 'Close', testid = 'screen-close') => ({
+		label,
+		testid,
+		mark: 'close' as const,
+		onclick: () => {}
+	});
+
+	it('is a × named by its label, in the ×’s own box, with no back link', () => {
+		const html = draw({ back: close() });
+		expect(html).toMatch(
+			/<div class="close" data-mark="close"><button[^>]*aria-label="Close"[^>]*data-testid="screen-close"/
+		);
+		expect(html).not.toContain('back-link');
+		expect(html).not.toContain('chevron');
+	});
+
+	it('is the back link by default, and when asked for', () => {
+		expect(draw({ back: back('Back squat') })).toContain('back-link');
+		expect(draw({ back: { ...back('Back squat'), mark: 'back' } })).toContain('back-link');
+	});
+});
+
 describe('TopLine’s dot', () => {
 	it('is the word and the clock’s separator: a hidden ·, its two spaces kept', () => {
 		expect(draw({})).toContain('<span class="dot" aria-hidden="true"> · </span>');

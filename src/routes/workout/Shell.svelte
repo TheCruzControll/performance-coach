@@ -254,7 +254,14 @@
 	const topBack = $derived.by(() => {
 		const { aside, back } = active;
 		if (reviewing) return { label: 'Workout', testid: 'keep-going', onclick: keepGoing };
-		if (aside) return { label: aside.label, testid: aside['data-testid'], onclick: aside.onback };
+		if (aside) {
+			return {
+				label: aside.label,
+				testid: aside['data-testid'],
+				mark: aside.mark,
+				onclick: aside.onback
+			};
+		}
 		return back ? { label: back.label, testid: 'keep-going', onclick: back.go } : undefined;
 	});
 

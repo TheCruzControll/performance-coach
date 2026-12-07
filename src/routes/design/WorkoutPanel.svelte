@@ -443,7 +443,8 @@
 					}}
 					onaddintent={() => {}}
 					onadd={() =>
-						(exercisesSaid = 'Add an exercise: the workout opens the picker over this screen')}
+						(exercisesSaid =
+							'Add an exercise: the workout opens the picker in this screen’s place')}
 				/>
 			</div>
 		{/if}

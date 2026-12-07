@@ -128,6 +128,38 @@ and updates milestones.md.
   `canClear` (default true). Storage and the values are unchanged. e2e: `workout-settings` edits a
   rest through its row and the sheet; the desktop walk goes row, sheet and switch by keyboard;
   `design-inputs` gains the switch row. The e2e and unit runs are CI's to prove.
+- **Instrument v2 adding an exercise, and your own, are screens (`v2/11e`), the fifth of eleven for
+  `v2/11`.** The clock sheet's Add an exercise, All exercises' last row and an empty session's
+  button open `ExercisePicker.svelte` as a screen in the set's place (D2, D3), not a sheet: the
+  heading 'Add an exercise' (the page's one h1, focused), the search field ('Name, or short name
+  like RDL') and a `MenuRow` per result with the equipment it needs under its name (`MenuRow`'s new
+  `line`, 72 px); 'Nothing called sled push.' and 'Add sled push as my own' when nothing matches;
+  'Keep typing to narrow n more'; the offline and failed states say so with Try again. The top
+  line shows a × named Close (`ActiveWorkout.aside` gains `mark: 'back' | 'close'`, `TopLine`'s
+  `back` too; the Shell passes it on) and no clock. 'Your own exercise' (D4,
+  `CustomExerciseSheet.svelte` with `as="screen"`, still a sheet for Fix) is the name and a row
+  each for Measured in, Load and Movement (`PickRow`), a timed bout (`StepperRow`, no 'I don't
+  know') and 'Muscles and gear' (`SheetRow`), then 'Add it' or 'Use it instead'; a refused save
+  puts the focus on the first row at fault. × and Escape return to where the screen was opened
+  from (the picker keeps its search while the form shows; the clock; All exercises' last row), and
+  Add it, or a pick, ends on that exercise's set. `StrengthView` hosts both (`aside: 'exercises' |
+'add' | 'own'`) and runs the add (`actions.ts` `saveOwn`, `ownTarget`); `ExerciseActionsSheet` no
+  longer hosts the form (`onaddown`). An empty session is D5: 'No exercises yet', 'Add one from
+  your list. It saves on this device as you go.' and one 'Add an exercise' (an h2: the top line
+  holds the h1). Page titles 'Add an exercise · Performance Coach' and 'Your own exercise ·
+  Performance Coach'. e2e: `workout-add-exercise` and `workout-custom-exercise` walk the screens
+  (rows and sheets for the form, `screen-close`, the desktop column by keyboard), `workout-flow`'s
+  picker test goes back to All exercises, `workout-start` reads D5's words. CI measured it
+  (run 47784458500): `/workout` 59.4 KB gzip, +0.8 KB over the merge base's 58.6 KB, against an
+  estimate of +0.3 KB, and the precache 1,081.9 KB (docs/performance.md). Fix round 1 (the
+  review): the picker waits for the clock's closing dialog before it draws (`StrengthView`'s
+  `dialogsClosed`), so typing at once is no longer lost to the inert page; the form's 40 px sits on
+  the form, not the h1; Try again puts the focus on the search once the list arrives; a bout takes
+  any whole second from 1 (`NumberStepper`'s new `snap`, `parseBout` reads a bare number as
+  seconds); Add my own from the picker hands over the list the picker holds, so it cannot fail
+  quietly; the Up next button's `aria-haspopup` and the sheet's dead description are gone. The
+  e2e's 'sled push' is 'yoke walk' (the catalogue holds Sled push). The e2e and unit runs are
+  CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a

@@ -1,6 +1,7 @@
 /**
- * Add my own exercise on /workout (CustomExerciseSheet.svelte, custom-exercise.ts, library.ts
- * addCustomExercise, actions.ts replaceWithOwn, fix/exercises.ts), against the real server:
+ * Add my own exercise on /workout (CustomExerciseSheet.svelte, a screen in the set's place since
+ * v2/11e and still a sheet for Fix; custom-exercise.ts, library.ts addCustomExercise, actions.ts
+ * replaceWithOwn, fix/exercises.ts), against the real server:
  * - offline, in an ad-hoc strength session, an exercise of the owner's own is created from the
  *   picker and logged; back online, Postgres holds it under the device's id, with its sets
  * - a time-measured one asks how long one bout lasts, and its sets log seconds
@@ -10,7 +11,9 @@
  * - a name the owner retired is refused by the server; Fix reopens the form, and renamed it lands
  *   once under the device's id, with its sets
  * - after a reload, the picker finds it by name
- * - axe in both themes, the screens, and the desktop dialog by keyboard, with hover and focus.
+ * - nothing matching the search names the form, and × and Escape return to the picker with its
+ *   search kept
+ * - axe in both themes, the screens, and the desktop column by keyboard, with hover and focus.
  * Serial: programs, workouts, exercises and the profile are the one owner's.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -18,15 +21,23 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import type { CustomExercise } from '../src/lib/domain/training/types';
 import type { SyncResponse } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
-import { captureScreen, profileAction, query, resetTrainingProfile, SAME_ORIGIN } from './support';
+import {
+	captureScreen,
+	pick,
+	profileAction,
+	query,
+	resetTrainingProfile,
+	SAME_ORIGIN
+} from './support';
 import {
 	afterDone,
 	closeSheet,
 	enterNumbers,
 	exerciseName,
 	goToExercise,
+	openAllExercises,
 	openClock,
 	openSets,
 	readOutbox,
@@ -47,8 +58,10 @@ const heading = exerciseName;
 const picker = (page: Page) => page.getByTestId('exercise-picker');
 const search = (page: Page) => picker(page).getByTestId('picker-search');
 const options = (page: Page) => picker(page).getByTestId('picker-option');
-// The open form: the picker's and the sync sheet's Fix each mount one.
+// The open form: the screen beside the set, or the sync sheet's Fix, which is a sheet.
 const form = (page: Page) => page.getByTestId('custom-exercise').filter({ visible: true });
+/** The top line's × while the picker or the form shows: the screen's way out. */
+const closeScreen = (page: Page) => page.getByTestId('screen-close');
 const sheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
 
 /** Starts a strength session of the owner's own from the empty workout screen. */
@@ -73,21 +86,31 @@ async function openPicker(page: Page) {
 	if (await first.isVisible()) await first.click();
 	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
-	await expect(search(page)).toBeVisible();
+	// Usable at once: the clock's sheet has closed (its modal dialog leaves the page inert while it
+	// does, and typed words would go nowhere), so the heading has the focus.
+	await expect(picker(page).getByRole('heading', { level: 1 })).toBeFocused();
 }
 
 /** Opens the form from the picker. */
 async function openForm(page: Page, text = '') {
 	await openPicker(page);
+	await expect(search(page)).toBeEnabled();
 	if (text) await search(page).fill(text);
 	await picker(page).getByTestId('picker-add-own').click();
 	await expect(form(page)).toBeVisible();
 	await expect(picker(page)).toBeHidden();
 }
 
-/** Picks a pill in one of the form's choice groups by its label (the radio covers its text). */
-const choose = (page: Page, group: string, label: string) =>
-	form(page).getByTestId(group).getByRole('radio', { name: label, exact: true }).check();
+/** The question each of the form's rows asks, which titles the sheet it opens. */
+const QUESTION = {
+	'custom-measure': 'Measured in',
+	'custom-load': 'Load',
+	'custom-pattern': 'Movement'
+} as const;
+
+/** Answers one of the form's rows: its sheet opens, the answer is picked and the sheet closes. */
+const choose = (page: Page, group: keyof typeof QUESTION, label: string) =>
+	pick(form(page), page, QUESTION[group], label);
 
 /** Fills the form: the name, how it is measured and loaded, and its movement. */
 async function fill(
@@ -176,8 +199,12 @@ const offline = (context: BrowserContext, on: boolean) => context.setOffline(on)
  */
 async function warm(page: Page) {
 	await openForm(page);
-	await form(page).getByRole('button', { name: 'Close' }).click();
+	// × goes back to the picker it came from, and again to the set.
+	await closeScreen(page).click();
 	await expect(form(page)).toBeHidden();
+	await expect(picker(page)).toBeVisible();
+	await closeScreen(page).click();
+	await expect(picker(page)).toBeHidden();
 	await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 		timeout: 15_000
 	});
@@ -199,7 +226,7 @@ test.describe('from the picker', () => {
 			load: 'Added weight',
 			pattern: 'Hinge'
 		});
-		await expect(form(page).getByTestId('custom-summary')).toHaveText(
+		await expect(form(page).getByTestId('custom-more-toggle')).toContainText(
 			'Glutes, Hamstrings · No equipment'
 		);
 		await captureScreen(page, testInfo, 'workout-custom-exercise');
@@ -246,8 +273,15 @@ test.describe('from the picker', () => {
 		await expect(form(page).getByTestId('custom-seconds')).toHaveCount(0);
 		await fill(page, { name: 'Bulgarian bag spin', measure: 'Time', load: 'Added weight' });
 		const seconds = form(page).getByTestId('custom-seconds');
-		await expect(seconds).toHaveValue('30');
-		await seconds.fill('40');
+		await expect(seconds).toContainText('0:30');
+		await seconds.click();
+		const bout = page.getByRole('dialog', { name: 'How long is one bout or hold?' });
+		// A bout always has a length: nothing to say "I don’t know" to.
+		await expect(bout.getByRole('button', { name: 'I don’t know' })).toHaveCount(0);
+		await bout.getByRole('spinbutton').fill('0:40');
+		await bout.getByRole('button', { name: 'Use 0:40' }).click();
+		await expect(bout).toBeHidden();
+		await expect(seconds).toContainText('0:40');
 		await choose(page, 'custom-pattern', 'Rotation');
 		await form(page).getByTestId('custom-save').click();
 		await expect(heading(page)).toHaveText('Bulgarian bag spin');
@@ -263,6 +297,50 @@ test.describe('from the picker', () => {
 		expect(await setsOn(row!.id)).toEqual([{ reps: null, seconds: 40, weight: 12.5 }]);
 	});
 
+	test('nothing called yoke walk: the row names it, the form starts with it, × and Escape return to the search, and it joins All exercises (v2/11e)', async ({
+		page
+	}) => {
+		await startAdHocStrength(page);
+		await openPicker(page);
+		await search(page).fill('yoke walk');
+		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called yoke walk.');
+		const own = picker(page).getByTestId('picker-add-own');
+		await expect(own).toHaveText(/^Add yoke walk as my own\s*$/);
+
+		for (const leave of ['×', 'Escape']) {
+			await own.click();
+			await expect(form(page)).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own exercise');
+			await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+			await expect(form(page).getByTestId('custom-name')).toHaveValue('yoke walk');
+			if (leave === '×') await closeScreen(page).click();
+			else await page.keyboard.press('Escape');
+			// Back to the picker it came from: its search kept, the row that opened the form focused.
+			await expect(form(page)).toBeHidden();
+			await expect(picker(page)).toBeVisible();
+			await expect(search(page)).toHaveValue('yoke walk');
+			await expect(own, `the focus back on the row after ${leave}`).toBeFocused();
+		}
+
+		await own.click();
+		await choose(page, 'custom-measure', 'Distance');
+		await expect(form(page).getByTestId('custom-measure')).toContainText('Distance');
+		await choose(page, 'custom-load', 'Added weight');
+		await choose(page, 'custom-pattern', 'Carry');
+		await form(page).getByTestId('custom-save').click();
+		await expect(form(page)).toBeHidden();
+		await expect(picker(page)).toBeHidden();
+		await expect(heading(page)).toHaveText('yoke walk');
+
+		const list = await openAllExercises(page);
+		await expect(
+			list.getByTestId('exercise-row-name').filter({ hasText: 'yoke walk' })
+		).toHaveCount(1);
+		await synced(page);
+		const [row] = await ownExercise('yoke walk');
+		expect(row).toMatchObject({ measure: 'distance', load_type: 'external', pattern: 'carry' });
+	});
+
 	test('a catalogue name is refused in the form, before anything is sent', async ({ page }) => {
 		await startAdHocStrength(page);
 		await openForm(page);
@@ -276,6 +354,8 @@ test.describe('from the picker', () => {
 		await expect(form(page).getByTestId('custom-name')).toHaveAccessibleDescription(
 			'Already in the library as Back squat'
 		);
+		// The first row that is wrong takes the focus.
+		await expect(form(page).getByTestId('custom-name')).toBeFocused();
 		await expect(form(page)).toBeVisible();
 		// The session's own start may sync meanwhile; no exercise is queued or stored.
 		const queued = (await readOutbox(page)).filter((e) => e.envelope.type === 'exercise.create');
@@ -307,9 +387,11 @@ test.describe('when nothing fits', () => {
 		await empty.getByTestId('empty-add-own').click();
 
 		await expect(form(page)).toBeVisible();
-		await expect(form(page)).toContainText('It replaces Power clean for this session');
-		// The movement comes from the power clean.
-		await expect(form(page).getByTestId('custom-pattern').getByLabel('Olympic lift')).toBeChecked();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own exercise');
+		await expect(page).toHaveTitle('Your own exercise · Performance Coach');
+		// It replaces the power clean: Use it instead, and the movement comes from the power clean.
+		await expect(form(page).getByTestId('custom-save')).toHaveText('Use it instead');
+		await expect(form(page).getByTestId('custom-pattern')).toContainText('Olympic lift');
 		await form(page).getByTestId('custom-name').fill('Jump squat to stand');
 		await choose(page, 'custom-measure', 'Reps');
 		await choose(page, 'custom-load', 'Bodyweight');
@@ -433,44 +515,68 @@ test.describe('a name the owner retired', () => {
 test.describe('desktop', () => {
 	test.use(DESKTOP);
 
-	test('the form is a dialog, usable by keyboard, with hover and focus states', async ({
+	test('the form is a screen, usable by keyboard, with hover and focus states', async ({
 		page
 	}, testInfo) => {
 		await startAdHocStrength(page);
 		await openForm(page);
-		const dialog = page.getByRole('dialog', { name: 'Add my own exercise' });
-		await expect(dialog).toBeVisible();
+		// A screen, not a dialog: the 390 px column from the top, its heading 40 under the top line.
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		const title = page.getByRole('heading', { level: 1, name: 'Your own exercise' });
+		await expect(title).toBeFocused();
+		const [line, heading40, column] = await Promise.all([
+			boxOf(page.getByTestId('workout-header')),
+			boxOf(title),
+			boxOf(page.getByTestId('workout-main'))
+		]);
+		expect(Math.abs(heading40.y - (line.y + line.height) - 40)).toBeLessThanOrEqual(1);
+		expect(Math.abs(column.width - 390)).toBeLessThanOrEqual(1);
 
+		// Tab goes from the heading to the name, then down the rows.
+		await page.keyboard.press('Tab');
 		const name = form(page).getByTestId('custom-name');
-		await name.focus();
+		await expect(name).toBeFocused();
 		await page.keyboard.type('Sandbag shouldering');
-		// Tab into the measure, arrows choose within it.
 		await page.keyboard.press('Tab');
-		await page.keyboard.press('Space');
-		await expect(form(page).getByTestId('custom-measure').getByLabel('Reps')).toBeChecked();
-		await page.keyboard.press('Tab');
-		await page.keyboard.press('Space');
-		await expect(form(page).getByTestId('custom-load').getByLabel('Added weight')).toBeChecked();
-		await page.keyboard.press('Tab');
-		await page.keyboard.press('ArrowRight');
-		await expect(form(page).getByTestId('custom-pattern').getByLabel('Hinge')).toBeChecked();
-
-		const toggle = form(page).getByTestId('custom-more-toggle');
-		await toggle.focus();
-		await expect(toggle).toHaveCSS('outline-style', 'solid');
-		// A ghost has no fill: its hover brightens the text.
-		const before = await toggle.evaluate((el) => getComputedStyle(el).color);
-		await toggle.hover();
-		await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).color)).not.toBe(before);
+		const measure = form(page).getByTestId('custom-measure');
+		await expect(measure).toBeFocused();
+		await expect(measure).toHaveCSS('outline-style', 'solid');
 		await page.keyboard.press('Enter');
-		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		await expect(form(page).getByTestId('custom-muscles').getByLabel('Glutes')).toBeChecked();
+		const sheet = page.getByRole('dialog', { name: 'Measured in' });
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('radio', { name: 'Reps', exact: true }).click();
+		await expect(sheet).toBeHidden();
+		await expect(measure).toContainText('Reps');
+		await expect(measure).toBeFocused();
+
+		// Hover tints a row.
+		const load = form(page).getByTestId('custom-load');
+		const paint = () => load.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const before = await paint();
+		await load.hover();
+		await expect.poll(paint).not.toBe(before);
+		await choose(page, 'custom-load', 'Added weight');
+		await choose(page, 'custom-pattern', 'Hinge');
+
+		const more = form(page).getByTestId('custom-more-toggle');
+		// By keyboard, as the rows above: a script's focus() after mouse taps draws no ring.
+		await page.keyboard.press('Tab');
+		await expect(more).toBeFocused();
+		await expect(more).toHaveCSS('outline-style', 'solid');
+		await page.keyboard.press('Enter');
+		const gear = page.getByRole('dialog', { name: 'Muscles and gear' });
+		await expect(gear.getByLabel('Glutes')).toBeChecked();
+		await page.keyboard.press('Escape');
+		await expect(gear).toBeHidden();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-custom-exercise-desktop');
 
-		await form(page).getByTestId('custom-save').focus();
+		// Add it is the column's full width.
+		const save = form(page).getByTestId('custom-save');
+		expect(Math.abs((await boxOf(save)).width - (column.width - 56))).toBeLessThanOrEqual(2);
+		await save.focus();
 		await page.keyboard.press('Enter');
-		await expect(dialog).toBeHidden();
+		await expect(form(page)).toBeHidden();
 		await expect(heading(page)).toHaveText('Sandbag shouldering');
 	});
 });

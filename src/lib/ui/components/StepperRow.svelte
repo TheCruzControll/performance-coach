@@ -33,6 +33,8 @@
 		min?: number;
 		max?: number;
 		step?: number;
+		/** The grid a typed or stepped number lands on, when finer than `step` (NumberStepper). */
+		snap?: number;
 		/** The stepper's PageUp/PageDown jump. */
 		bigStep?: number;
 		/** After the number, on the row, in the stepper and on "Use" ("km", "bpm", "a km"). */
@@ -58,6 +60,7 @@
 		min = 0,
 		max = 9999,
 		step = 1,
+		snap,
 		bigStep,
 		unit,
 		decimals,
@@ -132,6 +135,7 @@
 					{min}
 					{max}
 					{step}
+					{snap}
 					{bigStep}
 					{unit}
 					{decimals}

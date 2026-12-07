@@ -28,6 +28,18 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   clock; a row shows that exercise with the focus on its heading; the page's title is 'All
   exercises · Performance Coach' meanwhile. Walk: `verify run e2e/workout-flow.e2e.ts` (its All
   exercises tests) and `verify run e2e/workout-strength.desktop.e2e.ts`.
+- `add-exercise` is the clock sheet's Add an exercise row (and All exercises' last row, and an empty
+  session's one button), a screen in the set's place with a × in the top line and no clock: the
+  heading 'Add an exercise', a field ('Name, or short name like RDL'), a row a result with its
+  equipment under the name, 'Keep typing to narrow n more'. 'rdl' finds Romanian deadlift by its
+  alias; a name that matches nothing reads 'Nothing called sled push.' with 'Add sled push as my
+  own', which opens 'Your own exercise' (Name 'sled push', rows for Measured in, Load and Movement,
+  Muscles and gear, and 'Add it'). Picking, or Add it, ends on that exercise's set; × and Escape
+  return to where it was opened from (the picker keeps its search; the clock; All exercises); with
+  no list on the device and offline it says so with Try again. An ad-hoc session with nothing in it
+  reads 'No exercises yet' with 'Add an exercise'. Walk: `verify run
+  e2e/workout-add-exercise.serial.e2e.ts` and `verify run e2e/workout-custom-exercise.serial.e2e.ts`
+  (one at a time).
 - `finish` ends the workout and shows it in History and in the exercise's own history.
 - `this-hurts` offers Stop and gentler options, and never push-through wording.
 - `dislike` removes an exercise from next week and lists it in Profile.
