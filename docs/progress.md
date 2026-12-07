@@ -400,8 +400,8 @@ and updates milestones.md.
   `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
   'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
   to prove.
-- **Instrument v2 rows open or being built.** On a train (PR 904): `v2/11g` (PR 898) and `v2/11h`
-  (PR 900). `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
+- **Instrument v2 rows open or being built.** `v2/11g` (PR 898) and `v2/11h` (PR 900) merged
+  through train PR 904. `v2/13h` (PR 906) is in review. `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
   Still to build: `v2/11k` and `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress`
   and needs the goal's code kept out of the home's initial JS, or an owner decision). `v2/05`,
   `v2/08`, `v2/10`, `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
