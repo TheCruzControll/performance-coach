@@ -1745,6 +1745,7 @@ keeps its importers. `scripts/progress-leaf-imports.test.ts` holds both.
 The precache lost a file and 4.3 KB (the two chunks, less `bodies.ts`'s); `InlineHow`'s chunk is
 loaded on demand, which the tabs' precache leaves out. `precacheKb` and `precacheFiles` are
 unchanged.
+
 ## A proposal's page beside History (v2/20g) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head `38f7616d` (run 47715971045), against main's run
