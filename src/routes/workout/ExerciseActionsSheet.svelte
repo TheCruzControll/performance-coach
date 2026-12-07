@@ -1,103 +1,112 @@
 <!--
   @component
-  An exercise's quick actions (PRD §8; substitution.ts says what each one means), in a
-  BottomSheet (a centred dialog from 1024 px), code-split and loaded on the card's Options
-  button's first intent. Each tap opens it afresh at its list:
-  - Machine unavailable and Suggest an alternative open the kit's alternatives (AlternativeList,
-    ranked for the reason); choosing one swaps the exercise for this session only.
-  - I don't like this exercise opens them too, then asks first: Cancel changes nothing, and only
-    the confirmation sends the dislike, which also stops it being prescribed.
-  - This hurts opens the pain sheet over it (PainSheet.svelte, loaded then): the choice made there
-    is sent with its pain report (actions.ts reportPain); End the workout here then opens Finish
-    (`onfinish`).
-  - Skip exercise skips its remaining sets and moves on.
-  - Ask the coach opens Coach with 'Can we change today's workout?' about this workout (a link:
-    ui/ask-link.ts, so the workout loads no coach module; the workout stays on the device).
-  Everything comes from the start kit, so it all works offline. When nothing fits, the list says
-  why and offers Add my own exercise (`onaddown`: the strength view draws the form as a screen in
-  the set's place, v2/11e, and runs the new exercise and today's swap to it, actions.ts
-  replaceWithOwn) and Skip exercise. Each change is one dispatch, written on the device first.
+  The exercise sheet (v2/11f, Paper C5–C8): the set screen's exercise line opens it, titled by the
+  exercise, in a BottomSheet (a centred dialog from 1024 px), code-split and loaded on the line's
+  first intent. Each tap opens it afresh at its rows, in Paper's order, each a sentence with a
+  chevron:
+  - Swap it for today opens the kit's alternatives (AlternativeList, ranked for equipment that is
+    unavailable, which is the reason the swap records); choosing one swaps the exercise for this
+    session only. "Add my own" and, when nothing fits, Add my own exercise hand the form to the
+    strength view (`onaddown`: a screen in the set's place, actions.ts replaceWithOwn) and Skip
+    skips its remaining sets and moves on.
+  - Plates for 100 kg (an exercise loaded with a bar or plates, `request.plates`) opens the plate
+    calculator over this sheet at the set at hand's weight (`onplates`; the strength view hosts it).
+  - Ask the coach about it opens Coach with 'Can we change today's workout?' about this workout (a
+    link: ui/ask-link.ts, so the workout loads no coach module; the workout stays on the device).
+  - Don't give me this again opens the same alternatives as "Pick a replacement", then asks first:
+    Cancel changes nothing, and only the confirmation sends the dislike, which also stops it being
+    prescribed.
+  This hurts and Skip exercise are What happened?'s now, so they are here only where What happened?
+  is not: with no planned set at hand (an extra set, or every planned set done), as Something hurts
+  (the pain sheet, over this one) and Skip this exercise. No row goes Back: Escape and × close the
+  whole sheet. Everything comes from the start kit, so it all works offline. Each change is one
+  dispatch, written on the device first.
 -->
 <script lang="ts">
-	import type { ChunkLoad } from '#lib/client/workout/active.svelte.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
-	import {
-		ALTERNATIVES_COPY,
-		dislikeConfirmation,
-		QUICK_ACTION_COPY
-	} from '#lib/domain/workout/copy.ts';
+	import { ALTERNATIVES_COPY, dislikeConfirmation } from '#lib/domain/workout/copy.ts';
 	import type { KitAlternative, WorkoutView } from '#lib/domain/workout/index.ts';
 	import { slotAt } from '#lib/domain/workout/selectors.ts';
 	import { effectsOf } from '#lib/domain/workout/substitution.ts';
-	import type { PainChoice } from '#lib/domain/workout/substitution.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
-	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import { tick } from 'svelte';
-	import { alternativesFor, dislike, reportPain, skipExercise, substitute } from './actions.ts';
-	import type { PainDetails, SwapAction } from './actions.ts';
+	import { alternativesFor, dislike, skipExercise, substitute } from './actions.ts';
+	import type { SwapAction } from './actions.ts';
 	import AlternativeList from './AlternativeList.svelte';
-	import type PainSheet from './PainSheet.svelte';
+	import MenuRow from './MenuRow.svelte';
+	import type { PlatesRequest } from './sheet-rows.ts';
+	import { platesLabel } from './sheet-words.ts';
 
 	interface Props {
 		view: WorkoutView;
-		/** The tapped card's slot, a new object per tap: each opens the sheet afresh. */
-		request: { position: number };
+		/**
+		 * The exercise line's slot and its plates, a new object per tap: each opens the sheet afresh.
+		 * `plates` is the calculator's request for the set at hand, or false for an exercise with
+		 * no bar or plates. `more` is no planned set at hand (an extra set, or every planned set
+		 * done): What happened? is not there, so Something hurts and Skip this exercise are.
+		 */
+		request: { position: number; plates: PlatesRequest | false; more: boolean };
 		store: WorkoutStore;
-		/** The page's chunk loader, for the pain sheet. */
-		load: ChunkLoad;
-		/** Opens Finish, after End the workout here. */
-		onfinish: () => void;
 		/** Add my own exercise, in place of the one at `position` for this session: the form. */
 		onaddown: (position: number) => void;
+		/** Plates for the set at hand: the calculator, over this sheet. */
+		onplates: (request: PlatesRequest) => void;
+		/** The plates row's first touch: fetch the calculator. */
+		onplatesintent?: () => void;
+		/** Something hurts, with no planned set at hand: the pain sheet, over this one. */
+		onpain: (event: MouseEvent) => void;
 	}
 
-	let { view, request, store, load, onfinish, onaddown }: Props = $props();
+	let { view, request, store, onaddown, onplates, onplatesintent, onpain }: Props = $props();
 
 	type Step =
 		| { kind: 'menu' }
-		| { kind: 'alternatives'; action: SwapAction }
+		| { kind: 'swap'; action: Extract<SwapAction, 'machine_unavailable' | 'dislike'> }
 		| { kind: 'confirm'; replacement: KitAlternative };
 
 	let open = $state(false);
 	let step = $state.raw<Step>({ kind: 'menu' });
 	let body: HTMLDivElement | undefined = $state();
+	/**
+	 * The view as it was when a change was sent: the sheet is still drawn while it closes, and
+	 * must not redraw with the new slot's words (the swapped exercise's name, its own alternatives).
+	 */
+	let held = $state.raw<WorkoutView | null>(null);
 	$effect.pre(() => {
 		void request;
 		step = { kind: 'menu' };
+		held = null;
 		open = true;
 	});
 
 	const position = $derived(request.position);
-	const slot = $derived(slotAt(view, position));
-	const name = $derived((slot && view.exercises[slot.exerciseId]?.name) ?? 'Exercise');
-	const MENU = ['machine_unavailable', 'suggest_alternative', 'dislike', 'pain', 'skip'] as const;
+	const shown = $derived(held ?? view);
+	const slot = $derived(slotAt(shown, position));
+	const name = $derived((slot && shown.exercises[slot.exerciseId]?.name) ?? 'Exercise');
+	const alternatives = $derived(
+		step.kind === 'swap' && slot ? alternativesFor(slot, step.action) : []
+	);
 
-	/** Moves to a step, focus on its first control. */
+	/** Moves to a step, focus on its safe control: its first row, and C8's Cancel. */
 	async function go(next: Step) {
 		step = next;
 		await tick();
-		body?.querySelector<HTMLElement>('button')?.focus();
+		const safe = next.kind === 'confirm' ? '[data-testid="dislike-cancel"]' : 'button';
+		body?.querySelector<HTMLElement>(safe)?.focus();
 	}
 
 	function send(...actions: Parameters<WorkoutStore['dispatch']>) {
-		store.dispatch(...actions);
+		held = view;
 		open = false;
+		store.dispatch(...actions);
 	}
 
 	const now = () => new Date().toISOString();
 
-	let Pain = $state.raw<typeof PainSheet | null>(null);
-	let hurting = $state(false);
-
-	function choose(action: (typeof MENU)[number]) {
-		if (action === 'pain') {
-			return void load(() => import('./PainSheet.svelte')).then((module) => {
-				if (module) [Pain, hurting] = [module.default, true];
-			});
-		}
-		if (action !== 'skip') return void go({ kind: 'alternatives', action });
+	function skip() {
 		const { mutation, followUps } = skipExercise(view, position, now());
 		send(mutation, ...followUps);
 	}
@@ -108,162 +117,123 @@
 		send(substitute(view, position, to, action, now()));
 	}
 
-	// Add my own exercise, when nothing fits: the strength view draws the form in the set's place.
+	// Add my own exercise: the strength view draws the form in the set's place.
 	function addOwn() {
 		open = false;
 		onaddown(position);
 	}
 
-	function report(choice: PainChoice, details: PainDetails) {
-		const { mutations, followUps } = reportPain(view, position, choice, details, now());
-		const [first, ...rest] = mutations;
-		if (first) send(first, ...rest, ...followUps);
-		if (choice.action === 'ended_workout') onfinish();
+	/** A row that opens a sheet over this one, which gives the focus back to the row. */
+	function over(opens: (event: MouseEvent) => void) {
+		return (event: MouseEvent) => {
+			// Safari never focuses a tapped button.
+			(event.currentTarget as HTMLElement).focus();
+			opens(event);
+		};
 	}
+
+	/** The plates row opens a calculator over this sheet, which gives the focus back to the row. */
+	const weigh = (plates: PlatesRequest) => over(() => onplates(plates));
 
 	const confirmation = $derived(
 		step.kind === 'confirm' && slot
 			? dislikeConfirmation(
-					{ exercise: name, replacement: step.replacement.exercise.name },
+					inSentence(name),
+					inSentence(step.replacement.exercise.name),
 					effectsOf('dislike', slot).changesProgram
 				)
 			: null
 	);
-	const title = $derived(
-		step.kind === 'alternatives'
-			? ALTERNATIVES_COPY[step.action].title
-			: (confirmation?.title ?? 'Exercise options')
-	);
-	const description = $derived(
-		step.kind === 'alternatives' ? ALTERNATIVES_COPY[step.action].note : name
-	);
+	/** C8's sentence is the dialog's description, so a screen reader hears it with the title. */
+	const description = $derived(step.kind === 'confirm' ? (confirmation ?? undefined) : undefined);
+	const title = $derived.by(() => {
+		if (step.kind === 'confirm') return `No more ${inSentence(name)}?`;
+		if (step.kind !== 'swap') return name;
+		if (alternatives.length === 0) return ALTERNATIVES_COPY.empty.title;
+		return step.action === 'dislike' ? ALTERNATIVES_COPY.dislike.title : `Swap ${inSentence(name)}`;
+	});
 </script>
 
 <BottomSheet bind:open {title} {description} data-testid="exercise-actions-sheet">
-	<div class="body" bind:this={body}>
+	<div bind:this={body}>
 		{#if step.kind === 'menu'}
-			<ul class="menu">
-				{#each MENU as action (action)}
-					<li>
-						<button
-							type="button"
-							class="entry"
-							onclick={() => choose(action)}
-							data-testid={`action-${action}`}
-						>
-							<span class="label">{QUICK_ACTION_COPY[action].label}</span>
-							<span class="detail">{QUICK_ACTION_COPY[action].detail}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-			<ListRow
-				icon="coach"
-				title="Ask the coach"
-				subtitle={ASK_QUESTIONS.workout}
-				href={askHref(ASK_QUESTIONS.workout, 'workout', { type: 'workout', id: view.workout.id })}
-				data-testid="ask-coach"
-			/>
-		{:else if step.kind === 'alternatives' && slot}
+			<div class="rows">
+				<MenuRow
+					next
+					onclick={() => go({ kind: 'swap', action: 'machine_unavailable' })}
+					data-testid="action-machine_unavailable">Swap it for today</MenuRow
+				>
+				{#if request.plates}
+					<MenuRow
+						opens
+						onclick={weigh(request.plates)}
+						onpointerdown={onplatesintent}
+						data-testid="action-plates"
+						>{platesLabel(request.plates.target, request.plates.unit)}</MenuRow
+					>
+				{/if}
+				<MenuRow
+					next
+					href={askHref(ASK_QUESTIONS.workout, 'workout', { type: 'workout', id: view.workout.id })}
+					data-testid="ask-coach">Ask the coach about it</MenuRow
+				>
+				<MenuRow
+					next
+					onclick={() => go({ kind: 'swap', action: 'dislike' })}
+					data-testid="action-dislike">Don’t give me this again</MenuRow
+				>
+				{#if request.more}
+					<MenuRow opens onclick={over(onpain)} data-testid="action-pain">Something hurts</MenuRow>
+					<MenuRow onclick={skip} data-testid="action-skip">Skip this exercise</MenuRow>
+				{/if}
+			</div>
+		{:else if step.kind === 'swap' && slot}
 			{@const action = step.action}
+			{#if alternatives.length > 0}
+				<p class="sentence">{ALTERNATIVES_COPY[action].note}</p>
+			{/if}
 			<AlternativeList
-				alternatives={alternativesFor(slot, action)}
+				{alternatives}
 				blocked={slot.kit?.blocked ?? []}
 				onchoose={(alternative) => pick(action, alternative)}
-				onskip={() => choose('skip')}
-				onaddown={addOwn}
+				skipLabel={`Skip ${inSentence(name)}`}
+				onskip={skip}
+				onaddown={action === 'dislike' && alternatives.length > 0 ? undefined : addOwn}
 			/>
-			<Button variant="ghost" icon="chevron-left" onclick={() => go({ kind: 'menu' })}>Back</Button>
 		{:else if step.kind === 'confirm' && confirmation}
 			{@const to = step.replacement.exercise.id}
-			<p class="confirm" data-testid="dislike-confirmation">{confirmation.body}</p>
-			<div class="actions">
-				<Button variant="secondary" onclick={() => (open = false)} data-testid="dislike-cancel">
-					{confirmation.cancel}
-				</Button>
+			<div class="action">
 				<Button
+					size="lg"
+					block
+					variant="secondary"
 					onclick={() => send(dislike(view, position, to, now()))}
-					data-testid="dislike-confirm"
+					data-testid="dislike-confirm">Stop giving it to me</Button
 				>
-					{confirmation.confirm}
-				</Button>
+				<Button variant="link" onclick={() => (open = false)} data-testid="dislike-cancel"
+					>Cancel</Button
+				>
 			</div>
 		{/if}
 	</div>
 </BottomSheet>
 
-{#if Pain}
-	<Pain bind:open={hurting} {view} {position} onreport={report} />
-{/if}
-
 <style>
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.body,
-	.menu {
+	.rows {
 		display: grid;
-		gap: var(--space-2);
 	}
 
-	.body {
-		gap: var(--space-4);
-	}
-
-	.entry {
-		display: grid;
-		gap: var(--space-0-5);
-		width: 100%;
-		min-height: 56px;
-		padding: var(--space-3);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface-2);
-		color: var(--color-text);
-		font: inherit;
-		text-align: start;
-		cursor: pointer;
-		transition:
-			border-color var(--duration-fast) var(--ease-standard),
-			background-color var(--duration-fast) var(--ease-standard);
-	}
-
-	.entry:active {
-		background: var(--color-surface-3);
-	}
-
-	.entry:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.entry:hover {
-			border-color: var(--color-border-strong);
-			background: var(--color-surface-3);
-		}
-	}
-
-	.label {
-		font-weight: var(--weight-semibold);
-	}
-
-	.detail {
-		font-size: var(--text-sm);
+	/* C6's sentence, 16 above the rows. */
+	.sentence {
+		margin-bottom: var(--space-4);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
+		overflow-wrap: anywhere;
 	}
 
-	.confirm {
-		line-height: var(--leading-normal);
-	}
-
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
+	.action {
+		display: grid;
+		justify-items: center;
 		gap: var(--space-2);
 	}
 </style>

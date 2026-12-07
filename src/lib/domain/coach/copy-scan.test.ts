@@ -33,10 +33,10 @@ function literals(text: string): string[] {
 
 /** Arguments each exported function is rendered with, so each of its branches is scanned. */
 const SAMPLES: Record<string, unknown[][]> = {
-	needsLine: [[[]], [['machines']], [[...EQUIPMENT]]],
+	needsLine: [[[]], [['machines']], [[...EQUIPMENT]], [[...EQUIPMENT], true]],
 	dislikeConfirmation: [
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, true],
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, false]
+		['leg press', 'hack squat', true],
+		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
 	noGentler: BODY_AREAS.map((area) => [area])

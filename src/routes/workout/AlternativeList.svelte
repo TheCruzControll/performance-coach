@@ -1,18 +1,23 @@
 <!--
   @component
-  The alternatives a quick action offers for an exercise, best first, each one a button: its name,
-  why it fits (M3's reasons), what it needs, and its own last top set when it has one. Choosing
-  one hands it back. Tab reaches each option, and the arrow keys move between them (Home and End
-  to the ends). When nothing fits, it says so and why (the kit's reasons), with Add my own
-  exercise and Skip exercise.
+  The alternatives a quick action offers for an exercise, best first, as rows (v2/11f, C6): each
+  one's name over a line that says why it fits, what it needs and its own last top set when it has
+  one (alternativeLine), no chevron. Choosing one hands it back. Tab reaches each option, and the
+  arrow keys move between them (Home and End to the ends). `onaddown` adds an "Add my own" row
+  under them (a quiet row that goes on to the form).
+  When nothing fits (C7), it says so and why: the sentence, the kit's reasons as quiet lines, then
+  Add my own exercise and a row that skips the exercise (`onskip`, worded by `skipLabel`). The
+  sheet's title ("Nothing fits right now") is the caller's: the exercise sheet's and Fix's.
   `error` is why the server refused the last choice (Fix), shown above the list.
-  Loaded with the actions sheet and the substitute's Fix, never before.
+  Loaded with the actions sheet, the pain sheet's gentler options and the substitute's Fix, never
+  before.
 -->
 <script lang="ts">
 	import { ALTERNATIVES_COPY, needsLine } from '#lib/domain/workout/copy.ts';
 	import type { KitAlternative } from '#lib/domain/workout/index.ts';
-	import Button from '#lib/ui/components/Button.svelte';
 	import { doneText } from '#lib/ui/workout/set-words.ts';
+	import MenuRow from './MenuRow.svelte';
+	import { alternativeLine } from './sheet-words.ts';
 
 	interface Props {
 		alternatives: KitAlternative[];
@@ -22,11 +27,21 @@
 		onchoose: (alternative: KitAlternative) => void;
 		/** Skip exercise, offered when nothing fits. */
 		onskip?: () => void;
-		/** Add my own exercise, offered when nothing fits. */
+		/** The skip row's words ("Skip power clean"). */
+		skipLabel?: string;
+		/** Add my own exercise: a row under the options, and when nothing fits. */
 		onaddown?: () => void;
 	}
 
-	let { alternatives, blocked, error = null, onchoose, onskip, onaddown }: Props = $props();
+	let {
+		alternatives,
+		blocked,
+		error = null,
+		onchoose,
+		onskip,
+		skipLabel = 'Skip exercise',
+		onaddown
+	}: Props = $props();
 
 	const STEPS: Record<string, (i: number, n: number) => number> = {
 		ArrowDown: (i, n) => (i + 1) % n,
@@ -38,13 +53,25 @@
 	function move(event: KeyboardEvent) {
 		const step = STEPS[event.key];
 		const options = [
-			...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.option')
+			...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+				'[data-testid="alternative"]'
+			)
 		];
 		const at = options.indexOf(document.activeElement as HTMLElement);
 		if (!step || at < 0) return;
 		event.preventDefault();
 		options[step(at, options.length)]?.focus();
 	}
+
+	/** Why it fits, what it needs and its last top set, in one line (or none). */
+	const lineOf = (alternative: KitAlternative) =>
+		alternativeLine({
+			reason: alternative.reasons[0],
+			needs: alternative.equipment.length > 0 ? needsLine(alternative.equipment, true) : null,
+			last: alternative.lastTopSet
+				? `last time ${doneText({ ...alternative.lastTopSet, rpe: null })}`
+				: null
+		});
 </script>
 
 {#if error}
@@ -53,45 +80,37 @@
 
 {#if alternatives.length > 0}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<ul class="list" aria-label="Alternatives" onkeydown={move} data-testid="alternatives">
+	<ul class="rows" aria-label="Alternatives" onkeydown={move} data-testid="alternatives">
 		{#each alternatives as alternative (alternative.exercise.id)}
 			<li>
-				<button
-					type="button"
-					class="option"
+				<MenuRow
+					line={lineOf(alternative)}
 					onclick={() => onchoose(alternative)}
-					data-testid="alternative"
+					data-testid="alternative">{alternative.exercise.name}</MenuRow
 				>
-					<span class="name">{alternative.exercise.name}</span>
-					{#if alternative.reasons.length > 0}
-						<span class="detail">{alternative.reasons.join(' · ')}</span>
-					{/if}
-					<span class="detail">{needsLine(alternative.equipment)}</span>
-					{#if alternative.lastTopSet}
-						<span class="detail">Last top set · {doneText(alternative.lastTopSet)}</span>
-					{/if}
-				</button>
 			</li>
 		{/each}
 	</ul>
+	{#if onaddown}
+		<div class="rows">
+			<MenuRow quiet next onclick={onaddown} data-testid="swap-add-own">Add my own</MenuRow>
+		</div>
+	{/if}
 {:else}
-	<div class="empty" data-testid="alternatives-empty">
-		<p class="title">{ALTERNATIVES_COPY.empty.title}</p>
-		<p class="detail">{ALTERNATIVES_COPY.empty.note}</p>
-		{#if blocked.length > 0}
-			<ul class="reasons" data-testid="alternatives-blocked">
-				{#each blocked as reason, i (i)}<li>{reason}</li>{/each}
-			</ul>
-		{/if}
+	<p class="sentence" class:alone={blocked.length === 0} data-testid="alternatives-empty">
+		{ALTERNATIVES_COPY.empty.note}
+	</p>
+	{#if blocked.length > 0}
+		<ul class="why" data-testid="alternatives-blocked">
+			{#each blocked as reason, i (i)}<li>{reason}</li>{/each}
+		</ul>
+	{/if}
+	<div class="rows">
 		{#if onaddown}
-			<Button variant="secondary" icon="plus" onclick={onaddown} data-testid="empty-add-own">
-				Add my own exercise
-			</Button>
+			<MenuRow next onclick={onaddown} data-testid="empty-add-own">Add my own exercise</MenuRow>
 		{/if}
 		{#if onskip}
-			<Button variant="secondary" icon="arrow-right" onclick={onskip} data-testid="empty-skip">
-				{ALTERNATIVES_COPY.empty.skip}
-			</Button>
+			<MenuRow onclick={onskip} data-testid="empty-skip">{skipLabel}</MenuRow>
 		{/if}
 	</div>
 {/if}
@@ -103,54 +122,28 @@
 		padding: 0;
 	}
 
-	.list {
+	.rows {
 		display: grid;
-		gap: var(--space-2);
 	}
 
-	.option {
-		display: grid;
-		gap: var(--space-0-5);
-		width: 100%;
-		min-height: 44px;
-		padding: var(--space-3);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface-2);
-		color: var(--color-text);
-		font: inherit;
-		text-align: start;
-		cursor: pointer;
-		transition:
-			border-color var(--duration-fast) var(--ease-standard),
-			background-color var(--duration-fast) var(--ease-standard);
-	}
-
-	.option:active {
-		background: var(--color-surface-3);
-	}
-
-	.option:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.option:hover {
-			border-color: var(--color-border-strong);
-			background: var(--color-surface-3);
-		}
-	}
-
-	.name,
-	.title {
-		font-weight: var(--weight-semibold);
+	.sentence {
+		margin-bottom: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
 		overflow-wrap: anywhere;
 	}
 
-	.detail {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
+	.sentence.alone {
+		margin-bottom: var(--space-4);
+	}
+
+	/* C7's blocked reasons, one a line, under the sentence. */
+	.why {
+		display: grid;
+		gap: var(--space-1);
+		margin-bottom: var(--space-4);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 		overflow-wrap: anywhere;
 	}
 
@@ -158,26 +151,5 @@
 		margin-bottom: var(--space-3);
 		font-size: var(--text-sm);
 		color: var(--color-danger);
-	}
-
-	.empty {
-		display: grid;
-		justify-items: start;
-		gap: var(--space-2);
-		padding: var(--space-4);
-		border-radius: var(--radius-md);
-		border: 1px dashed var(--color-border-strong);
-	}
-
-	.reasons {
-		display: grid;
-		gap: var(--space-1);
-		margin-bottom: var(--space-2);
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.reasons li::before {
-		content: '· ';
 	}
 </style>

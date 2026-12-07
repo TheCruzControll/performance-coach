@@ -277,6 +277,12 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(page.getByTestId('sets-sheet')).toBeHidden();
 		await expect(line(page)).toHaveText(/^Leg press · extra set/);
 		await expect(logger(page).getByTestId('set-xl-value')).toHaveText('100');
+		// No What happened? on an extra set: its exercise sheet has Something hurts and Skip.
+		await line(page).click();
+		const options = page.getByTestId('exercise-actions-sheet');
+		await expect(options.getByTestId('action-pain')).toHaveText('Something hurts');
+		await expect(options.getByTestId('action-skip')).toHaveText('Skip this exercise');
+		await closeSheet(page, 'exercise-actions-sheet');
 		// Not now puts it away; the exercise's Add a set brings it back.
 		await expect(logger(page).getByTestId('set-more')).toHaveText('Not now');
 		await logger(page).getByTestId('set-more').click();
@@ -347,10 +353,18 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(options).toHaveText('Leg press, options');
 		await options.click();
 		const sheet = page.getByTestId('exercise-actions-sheet');
-		await expect(sheet.getByRole('heading', { name: 'Exercise options' })).toBeVisible();
-		await expect(sheet).toContainText('Leg press');
+		// The dialog is named after the exercise (v2/11f); with no set at hand, Plates is for the
+		// heaviest weight logged here.
+		await expect(page.getByRole('dialog', { name: 'Leg press' })).toBeVisible();
 		await expect(sheet.getByTestId('action-machine_unavailable')).toBeVisible();
+		await expect(sheet.getByTestId('action-plates')).toHaveText('Plates for 100 kg');
 		await expect(sheet.getByTestId('ask-coach')).toBeVisible();
+		// With no planned set at hand there is no What happened?, so pain and Skip are reachable here.
+		await expect(sheet.getByTestId('action-skip')).toHaveText('Skip this exercise');
+		await sheet.getByTestId('action-pain').click();
+		await expect(page.getByTestId('pain-sheet').getByTestId('pain-stop')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('pain-sheet')).toBeHidden();
 		await closeSheet(page, 'exercise-actions-sheet');
 	});
 
