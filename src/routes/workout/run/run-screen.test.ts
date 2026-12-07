@@ -755,8 +755,13 @@ describe('Before you start', () => {
 				seg('steady', { distanceMetres: 3000 })
 			])
 		).toBe('8 km');
-		// An effort-only plan has no minutes to say.
-		expect(subline([seg('easy', { targetRpe: 3 }), warmUp])).toBe('');
+		// A recovery given as a distance with no pace has no time either: the distance stands alone.
+		expect(
+			subline([
+				seg('easy', { distanceMetres: 5000, paceMinSecondsPerKm: 360 }),
+				seg('recovery', { distanceMetres: 200 })
+			])
+		).toBe('5 km');
 	});
 
 	it('says the distance in miles', () => {

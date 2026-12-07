@@ -200,8 +200,7 @@ test('the session screen’s Start starts it at its kind’s page, then reads Re
 
 	await start.click();
 	// A planned run is read in Before you start first (v2/13g), as a strength session is.
-	await startFromOverview(page);
-	await expect(page).toHaveURL(/\/workout\/run$/);
+	await startFromOverview(page, { path: /\/workout\/run$/ });
 	await expect(page.getByTestId('run-entry')).toBeVisible();
 	expect(await activeLineage(page)).toBe(lineageOf(RUN));
 
@@ -256,7 +255,7 @@ test('a session finished here is done on Today reached in the app, before the ba
 	await openToday(page);
 	await expect(page.getByTestId('resume-slot')).toBeAttached();
 	await todayDay(page).getByTestId('start-workout').click();
-	await startFromOverview(page, { path: /\/workout\/run$/ });
+	await startFromOverview(page);
 	await expect(exerciseHeading(page)).toHaveText('Back squat');
 	// The shell never loads its bar again in this document: Today reads only what it left behind.
 	await page.evaluate(() => (window.requestIdleCallback = () => 0));

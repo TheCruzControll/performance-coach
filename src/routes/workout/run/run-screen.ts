@@ -489,13 +489,14 @@ export const plannedItems = (segments: readonly RunSegment[]): SegmentItem[] =>
 /**
  * The line under Before you start's title: '14 km · about 82 min' when every segment but a
  * recovery has a distance, else 'About 38 min'. The minutes are minutesToRun's, said only when
- * every segment but a recovery has a time to take (its own, or its distance at its pace): else
- * the sum would understate the run. Without minutes the distance stands alone when every part
+ * every segment, recoveries included, has a time to take (its own, or its distance at its pace):
+ * else the sum would understate the run. Without minutes the distance stands alone when every part
  * has one, else the line says nothing ('').
  */
 export function beforeSubline(items: readonly SegmentItem[], unit: ProfileDistanceUnit): string {
 	const worked = items.filter((i) => i.kind !== 'recovery');
-	const timed = worked.length > 0 && worked.every((i) => prefillOf(i).durationSeconds !== null);
+	// A recovery counts too: one given as a distance with no pace would add nothing to the sum.
+	const timed = worked.length > 0 && items.every((i) => prefillOf(i).durationSeconds !== null);
 	const minutes = timed ? minutesToRun(items) : null;
 	const distances = worked.map((i) => i.target?.distanceMetres ?? null);
 	if (worked.length > 0 && distances.every((d) => d !== null)) {

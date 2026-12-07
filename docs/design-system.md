@@ -1172,7 +1172,8 @@ No workout page has a header any more: all three are focus mode.
   screen with its lines in place of the rows: a repeat group of work and recovery is one 84 px
   line (`6 × 400 m`, then `3:45 to 4:00 per km, 1:30 recovery` in secondary), each other segment
   one (`Warm-up`, `10 min, Zone 2`), a hairline under each but the last, and the line under the
-  title says `About 38 min` or `14 km · about 82 min`. A class, an ad-hoc start
+  title says `About 38 min` or `14 km · about 82 min`, the distance alone (`8 km`) when a part has
+  no time to take, or nothing. A class, an ad-hoc start
   and a link to the workout already in progress go straight on, and a conflict answers first.
 - **The menus.** The × menu (v2/11b): Come back to it later (Today, where the resume bar waits),
   Finish here and Discard it, three rows. Finish here asks first when planned sets are open, and

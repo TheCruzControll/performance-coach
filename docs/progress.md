@@ -39,8 +39,8 @@ and updates milestones.md.
 ## Recently merged
 
 - **A run's Before you start says what each part asks and how long it is (`v2/13h`), from
-  `v2/13g`'s review.** The line under the title gives minutes only when every part but a recovery
-  has a time, so an effort-only or part-paced plan no longer reads short (the distance alone, or
+  `v2/13g`'s review.** The line under the title gives minutes only when every part, recoveries
+  included, has a time, so an effort-only or part-paced plan no longer reads short (the distance alone, or
   nothing); a repeat group with no pace says its work segment's zone or effort; the code for a
   segment with neither a distance nor a time is gone (the plan schema forbids it).
   `startFromOverview` takes the path it waits for, and the five walks that start a run pass the

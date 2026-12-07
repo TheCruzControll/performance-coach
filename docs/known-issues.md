@@ -669,7 +669,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **A run's Before you start says the plan and no more (v2/13g).** Paper's `last week` lines
   are not built (v2/13's spec leaves them out), a repeat group of two work segments reads
   `4 × 400 m + 200 m` and drops its pace. The line under the title counts minutes by the plan's
-  targets, as Swap's bike does (`minutesToRun`), and says them only when every part but a recovery
+  targets, as Swap's bike does (`minutesToRun`), and says them only when every part, recoveries included,
   has a time (its own, or its distance at its pace); a plan with a part that has a distance and no
   pace, or only an effort, shows the distance alone when every part has one, else nothing. A kit
   saved on this device before the plan changed lists the old plan until Today saves it again
