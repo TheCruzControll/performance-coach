@@ -31,7 +31,7 @@ import { adherence } from './oracles/general';
 import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews';
 import { ANALYTICS_TZ, query, resetReviews, type ReviewTarget } from './review-support';
 import { captureScreen, gotoHydrated, toastWith } from './support';
-import { readOutbox } from './workout-support';
+import { readOutbox, startFromOverview } from './workout-support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 // Whole journeys through a workout, the review, Train, History and the inbox: past the default.
@@ -126,6 +126,8 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await expect(start).toHaveAttribute('href', `/workout?start=${s.lineages.pending}`);
 		await shoot(page, testInfo, 'today-start');
 		await start.click();
+		// The easy run is read in Before you start first (v2/13g); its Start opens the run.
+		await startFromOverview(page);
 		await expect(page).toHaveURL(/\/workout\/run$/);
 
 		// One segment is the screen (v2/13d): its big number opens the sheet, Use logs 5 km in 27:30,

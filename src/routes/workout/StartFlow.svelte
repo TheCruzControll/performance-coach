@@ -5,10 +5,10 @@
   In the Shell's body, at the readable width, centred from 1024 px.
   - Getting your session ready: a skeleton with aria-busy while the kit is read, from the kit saved
     on this device at once, or else from the fetched kit (at most 1.5 s).
-  - A planned strength session then shows Before you start (BeforeStart.svelte, v2/10h): the whole
-    session read once, and Start writes the workout, one workout.start, from that kit. Opening it
-    starts nothing. A planned run or class, and every ad-hoc start, write the workout at once, as
-    before. Either way the kind's route then replaces this URL, which fetches a saved kit's fresh
+  - A planned strength session or run then shows Before you start (BeforeStart.svelte, v2/10h and
+    v2/13g): the whole session read once, and Start writes the workout, one workout.start, from
+    that kit. Opening it starts nothing. A planned class, and every ad-hoc start, write the
+    workout at once, as before. Either way the kind's route then replaces this URL, which fetches a saved kit's fresh
     copy (kit-mark.ts).
   - A workout already in progress (v2/11i, A2): one page, no sheet, no second step: '{title} is
     still going', when it was started and what Discard does, Resume (the one filled button) and a
@@ -39,7 +39,7 @@
 	import type * as Starter from '#lib/client/workout/start.ts';
 	import type { InProgress, StartOutcome } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
-	import type { StrengthKit } from '#lib/domain/workout/types.ts';
+	import type { RunKit, StrengthKit } from '#lib/domain/workout/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
@@ -58,8 +58,8 @@
 		onheading
 	}: { load: ChunkLoad; inApp?: boolean; onheading?: (own: boolean) => void } = $props();
 
-	/** A planned strength session, read and not started: Before you start. */
-	type Ready = { status: 'ready'; kit: StrengthKit; fromSaved: boolean };
+	/** A planned strength session or run, read and not started: Before you start. */
+	type Ready = { status: 'ready'; kit: StrengthKit | RunKit; fromSaved: boolean };
 	type Shown = { status: 'loading' } | Ready | Exclude<StartOutcome, { status: 'started' }>;
 	let shown = $state.raw<Shown>({ status: 'loading' });
 	let discarding = $state(false);
@@ -83,7 +83,7 @@
 
 	/**
 	 * Reads what the link asks for and starts it, or stops at Before you start for a planned
-	 * strength session. `chosen`: that screen's Start, which writes it. `direct`: start at once, as
+	 * strength session or run. `chosen`: that screen's Start, which writes it. `direct`: start at once, as
 	 * Discard and start asked.
 	 */
 	async function begin(chosen?: Ready, direct = false) {
@@ -102,7 +102,11 @@
 			if ('lineage' in request) {
 				const planned = chosen ?? (await starter.planPlanned(request.lineage, { store }));
 				if (planned.status !== 'ready') outcome = planned;
-				else if (planned.kit.kind === 'strength' && !chosen && !direct) {
+				else if (
+					(planned.kit.kind === 'strength' || planned.kit.kind === 'run') &&
+					!chosen &&
+					!direct
+				) {
 					shown = { status: 'ready', kit: planned.kit, fromSaved: planned.fromSaved };
 					return;
 				} else outcome = await starter.beginPlanned(planned.kit, { store }, planned.fromSaved);
