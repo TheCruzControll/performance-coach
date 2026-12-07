@@ -10,8 +10,8 @@
   pressed is gone. 'Open the conversation' is not offered on an open proposal the conversation
   opened (`fromChat`), whose back link leads there:
   - Accept goes by id; the card then shows the proposal as the server answered (applied as version
-    N, waiting for the cycle review, or superseded), and the list is read again so it moves under
-    Decided.
+    N, waiting for the cycle review, or superseded), and History's list is read again so it moves
+    under Past proposals.
   - Not now opens RejectSheet, loaded on the first tap (v2/19f): Keep my plan rejects it by id with
     the owner's words as its reason; Ask for a new version opens the conversation it came from
     with that sheet and the words (`?revise=<id>`), where the coach drafts the revision; only while
@@ -92,7 +92,7 @@
 		pending = null;
 		if (result.kind === 'decided') {
 			answered = result.card;
-			void invalidateAll(); // the list moves it under Decided
+			void invalidateAll(); // the list moves it under Past proposals
 			focusOutcome();
 		} else if (result.retry) failure = decision;
 		else toast.show(ACTION_FAILED, { tone: 'danger' });
@@ -293,6 +293,14 @@
 		display: grid;
 		gap: var(--space-2);
 		padding-top: var(--space-7);
+	}
+
+	/* Beside History's list the back link is gone and the title is 40 px under where it was (Paper,
+	   14: the pane pads 48 + 22, +page.svelte). */
+	@media (width >= 64rem) {
+		.head {
+			padding-top: var(--space-10);
+		}
 	}
 
 	.title,

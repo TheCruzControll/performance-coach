@@ -1610,7 +1610,7 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-leave`                                         | The × asks to leave: later, Finish here (asked first with sets open), Discard it        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
-| `workout-run`, `workout-other`                          | A run segment by segment and a Muay Thai class, corrections after sync, audited once    |
+| `workout-run`, `workout-run-clock`, `workout-other`     | A run a screen a segment, its kept time and recovery, a class, corrections after sync   |
 | `workout-substitute`, `workout-pain`                    | Situational swaps, a confirmed dislike, This hurts with Stop first                      |
 | `workout-add-exercise`, `workout-custom-exercise`       | Add from the cached library offline; the owner's own exercise under the device's id     |
 | `workout-finish`, `workout-history`, `exercise-history` | The last set, Done and Finished; History newest first; an exercise's sheet, offline too |
@@ -1670,7 +1670,8 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
 - Actions and finish: `workout-substitute`, `workout-substitute-empty`, `workout-dislike-confirm`,
   `workout-pain`, `workout-add-exercise`, `workout-add-exercise-no-library`,
   `workout-custom-exercise`, `workout-custom-exercise-fix`, `workout-finish`, `workout-summary`,
-  `workout-completed-offline`, `workout-discard`, `workout-run`, `workout-muay-thai`.
+  `workout-completed-offline`, `workout-discard`, `workout-run`, `workout-run-done`,
+  `workout-muay-thai`.
 - History: `history-list`, `history-detail`, `history-empty`, `exercise-history`,
   `exercise-history-error`.
 - Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`,
@@ -1938,13 +1939,16 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   `coach-journey.serial.e2e.ts` decides its desktop journeys in the panel.
 - `coach-inbox.serial.e2e.ts`: History's proposals (Waiting for you, then Past proposals with Show
   older and its failed line; `/coach/proposals` landing on History, its old `?show=` filter
-  ignored), a proposal's own page and its decisions, the desktop split; a decision on a proposal's
+  ignored), a proposal's own page and its decisions; at 1440 × 900 (v2/20g) History and a proposal's
+  page in Profile's measure (x and y values, the picked row `aria-current`, one `h1`), the pane's
+  'Opening {title}' and its failed statements, axe in both themes; a decision on a proposal's
   page leaves focus where the owner moved it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive from the name to History's just-archived line
   (Undo, kept over a reload and cleared with the answer, a failed Undo, a late Undo or archive
   answered elsewhere: nothing read on Usage, a toast with Undo off History, the line on it), Show
   older past 20 conversations, the Archived page (paged, empty, failed with Try again), read-only
-  archived threads with their foot, Bring it back.
+  archived threads with their foot, Bring it back (an answer that lands mid-navigation to Archived loads
+  it again; a late archive on History with a row opening leaves the tap alone and toasts).
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
   was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget

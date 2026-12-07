@@ -294,15 +294,3 @@ export function targetText(target: SegmentTarget | null, unit: ProfileDistanceUn
 	];
 	return parts.filter(Boolean).join(' · ') || 'As you feel';
 }
-
-/** What was run: '400 m · 1:32 · 3:50 /km · 162 bpm'. */
-export function actualText(s: SegmentValues, unit: ProfileDistanceUnit): string {
-	const pace = paceOf(s, unit);
-	const parts = [
-		s.distanceMetres !== null && distanceText(s.distanceMetres, unit),
-		s.durationSeconds !== null && formatDuration(s.durationSeconds),
-		pace,
-		s.avgHr !== null && `${s.avgHr} bpm`
-	];
-	return parts.filter(Boolean).join(' · ');
-}

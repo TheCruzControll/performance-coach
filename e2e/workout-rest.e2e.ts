@@ -521,21 +521,27 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(time(page)).toHaveText('2:00');
 	});
 
-	test('the run page’s clock is unchanged: a tap pauses it, and a paused clock opens Resume and Reset', async ({
+	test('the run page’s clock opens the clock’s sheet: it pauses and resumes, and has no list rows and no Reset', async ({
 		page
 	}) => {
 		const { run } = await workoutDay();
 		await seedWorkout(page, run);
 		await gotoWorkout(page, 'run');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
+		// A run's top line has the plain clock (v2/13d), which opens the sheet the strength view's does.
+		let sheet = await openClock(page);
+		await expect(sheet.getByTestId('menu-exercises')).toHaveCount(0);
+		await expect(sheet.getByTestId('menu-add-exercise')).toHaveCount(0);
+		await expect(sheet.getByTestId('clock-pause')).toHaveText('Pause the clock');
+		await sheet.getByTestId('clock-pause').click();
+		await expect(sheet).toBeHidden();
 		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
-		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
-		const stopped = page.getByTestId('stopwatch-sheet');
-		await expect(stopped.getByRole('button', { name: 'Reset workout time' })).toBeVisible();
-		await stopped.getByRole('button', { name: 'Resume workout time' }).click();
-		await expect(stopped).toBeHidden();
+		sheet = await openClock(page);
+		await expect(sheet.getByTestId('clock-pause')).toHaveText('Resume the clock');
+		// Its kept time reads the stopwatch from the start: a run's clock has no Reset.
+		await expect(sheet.getByTestId('clock-reset')).toHaveCount(0);
+		await sheet.getByTestId('clock-pause').click();
+		await expect(sheet).toBeHidden();
 		await expect(stopwatch(page)).not.toHaveAttribute('data-paused');
 	});
 

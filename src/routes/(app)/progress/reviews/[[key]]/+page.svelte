@@ -72,6 +72,9 @@
 	afterNavigate(({ type, from }) => {
 		if (type === 'enter' || !selected) return;
 		const fromPart = from?.url.searchParams.has('part') && from.url.pathname === location.pathname;
+		// A tap that keeps an exercise or moves the easier week stays on its page (replaceState, no
+		// scroll): the row that was tapped keeps the focus, where it is.
+		if (data.part !== null && fromPart && from?.url.searchParams.get('part') === data.part) return;
 		if (data.part !== null || fromPart) {
 			window.scrollTo(0, 0);
 			// A part whose code did not load has no heading: its way back is the first target.
@@ -146,10 +149,10 @@
 		<div class="pane">
 			{#if selected && data.part !== null}
 				{#if data.Parts}
-					<data.Parts review={selected} part={data.part} />
+					<data.Parts review={selected} part={data.part} choices={data.choices} />
 				{:else}
 					<!-- The parts' code did not load: the way back, and one red line with Try again. -->
-					{@const back = backOf(selected.key, data.part, detailLabel(selected))}
+					{@const back = backOf(selected.key, data.part, detailLabel(selected), data.choices)}
 					<section class="part-failed" data-testid="review-part-error">
 						<div class="top">
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by backOf (review-links.ts) -->
@@ -171,6 +174,7 @@
 						Body={data.Body}
 						body={data.body}
 						served={data.served}
+						choices={data.choices}
 					/>{/key}
 			{/if}
 		</div>
@@ -236,6 +240,58 @@
 
 	.pane {
 		min-width: 0;
+	}
+
+	/* The shell of a part of a review, which Parts and What changes (two chunks, each linked on every
+	   review page) share: said once here, so neither stylesheet repeats it. */
+	.reviews :global(.part) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.reviews :global(.part > .top) {
+		display: flex;
+		align-items: center;
+		min-height: var(--touch-target);
+	}
+
+	.reviews :global(.part > .top > .back-link) {
+		margin-top: 0;
+	}
+
+	.reviews :global(.part .back-link:focus-visible) {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+	}
+
+	.reviews :global(.part h2:focus) {
+		outline: none;
+	}
+
+	.reviews :global(.part > .head) {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-10);
+	}
+
+	.reviews :global(.part > .head > .title) {
+		margin: 0;
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+		color: var(--color-text);
+	}
+
+	.reviews :global(.part > .head > .subline) {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* A value that is a list wraps at 320 px, ending at the row's edge, and never truncates. */
+	.reviews :global(.part .rows .value) {
+		flex: 0 1 auto;
+		max-width: 65%;
+		text-align: end;
 	}
 
 	.part-failed .top {
@@ -310,8 +366,9 @@
 			margin-top: calc(var(--space-12) - 0.6875rem);
 		}
 
-		/* The pane's first line at 48, as a part's (Parts' .part). */
-		.part-failed {
+		/* The pane's first line at 48: the link's text, not its 44 px box, as the list's (12.2). */
+		.part-failed,
+		.reviews :global(.part) {
 			padding-top: calc(var(--space-12) - 0.6875rem);
 		}
 

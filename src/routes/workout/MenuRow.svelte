@@ -7,7 +7,8 @@
   (`opens`, which also says so with aria-haspopup) or moves on (`next`, v2/11a: the row goes on to
   a screen or another step, so the chevron without a popup). `trailing` is quiet words at its end
   ('1 of 2 sets'); `current` marks the one current row aria-current="step", its words in 600.
-  `onpointerdown` is a row's first touch, for fetching what it opens (Add an exercise's picker).
+  `onpointerdown` is a row's first touch, and `onfocus` its first key, for fetching what it opens
+  (Add an exercise's picker, Add a segment's kinds).
   v2/11b (Leaving): `href` makes it a link (Come back to it later), `danger` puts its words in the
   danger colour (Discard it; never with a chevron), `disabled` holds it while a write is under
   way (dimmed), and `busy` marks the one doing it aria-busy (Discard it; Keep going beside it is
@@ -33,6 +34,8 @@
 		haspopup?: boolean;
 		/** Its first touch: fetch what it opens. */
 		onpointerdown?: () => void;
+		/** Its focus, a key's first touch: fetch what it opens, as a pointer's does. */
+		onfocus?: () => void;
 		/** Quiet words at its end. */
 		trailing?: string;
 		/** The current one of its rows (All exercises' current exercise). */
@@ -73,6 +76,7 @@
 		next = false,
 		haspopup = false,
 		onpointerdown,
+		onfocus,
 		trailing,
 		current = false,
 		danger = false,
@@ -102,6 +106,7 @@
 	class:dim
 	{onclick}
 	{onpointerdown}
+	{onfocus}
 	disabled={href ? undefined : disabled}
 	aria-busy={busy ? 'true' : undefined}
 	aria-describedby={describedby}

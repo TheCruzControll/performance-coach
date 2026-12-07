@@ -35,7 +35,6 @@ function draw(
 		props: {
 			words,
 			title: view.workout.title,
-			itemKey: `${position}:${item.logged?.id ?? 'new'}`,
 			ondone: () => {},
 			onmore: () => {},
 			onnumber: () => {},
