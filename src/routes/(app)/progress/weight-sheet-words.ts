@@ -1,7 +1,7 @@
 /**
- * The words of Body weight's log sheet (spec v2/18 5.2, 5.3 and 5.9), built in the browser, in
- * the sheet's chunk: the day line, the hint under the stepper, the button, the days to pick from and
- * the toast. Pure and client-safe: it imports no analytics module (the guard in
+ * The words of Body weight's weight sheet (spec v2/18 5.2 to 5.4 and 5.9), built in the browser, in
+ * the sheet's chunk: the day line, the hint under the stepper, the button, the days to pick from,
+ * the change and delete steps and the toast. Pure and client-safe: it imports no analytics module (the guard in
  * scripts/analytics-client-imports.test.ts), so the range and the tolerance come to the sheet in
  * WeightParts. Route-local to Progress.
  *
@@ -37,6 +37,9 @@ export const RECENT_LIMIT = 60;
 
 /** The days Which day? lists, today first. */
 const PICK_DAYS = 4;
+
+/** A stored weight at the stepper's own places: 80.04 starts at 80.0, so a button says what it saves. */
+export const stepperValue = (weight: number): number => cleanFloat(weight, 1) + 0;
 
 /** A body weight's number: one decimal, always ('80.0'), as the stepper shows it. */
 export const weightFigure = (value: number): string => (cleanFloat(value, 1) + 0).toFixed(1);
@@ -96,7 +99,7 @@ export function startFor(
 	const own = recent.find((entry) => entry.day === day);
 	if (own) {
 		const words = `${dayName(day, today)} already has ${weightText(own.weight, unit)}. Saving replaces it.`;
-		return { value: cleanFloat(own.weight, 1) + 0, hint: words, replaces: true };
+		return { value: stepperValue(own.weight), hint: words, replaces: true };
 	}
 	const from = recent.find((entry) => entry.day < day) ?? recent[0];
 	// Older than every weigh-in of a full set: the day may have one this page does not hold.
@@ -108,7 +111,7 @@ export function startFor(
 			: null;
 	return {
 		// The stepper's own places: a stored 80.04 starts at 80.0, so Save says what it saves.
-		value: cleanFloat(from?.weight ?? FIRST_WEIGHT[unit], 1) + 0,
+		value: stepperValue(from?.weight ?? FIRST_WEIGHT[unit]),
 		hint,
 		replaces: false
 	};
@@ -185,3 +188,34 @@ export const logPayload = (
 	today: IsoDate
 ): { value: number; unit: WeightUnit; measuredOn?: IsoDate } =>
 	day === today ? { value, unit } : { value, unit, measuredOn: day };
+
+/** The change step's button: 'Change to 78.5 kg'. */
+export const changeLabel = (value: number, unit: WeightUnit): string =>
+	`Change to ${weightText(value, unit)}`;
+
+/** The toast after a change: 'Changed to 80.1 kg for yesterday', 'Changed to 78.5 kg for Sat 14 Nov'. */
+export const changedToast = (
+	value: number,
+	unit: WeightUnit,
+	day: IsoDate,
+	today: IsoDate
+): string => `Changed to ${weightText(value, unit)} for ${dayWords(day, today)}`;
+
+/** The toast after a delete. */
+export const DELETED_TOAST = 'Weigh-in deleted';
+
+/** What the change and delete steps say when the weigh-in is no longer there (a 404). */
+export const GONE = 'That weigh-in is already gone.';
+
+/**
+ * What the server says of a record that no longer exists (forms/profile.ts `attempt`, a 404):
+ * the one non-field message an edit or a delete answers with, which GONE puts in this sheet's words.
+ */
+export const SERVER_GONE = 'That no longer exists. Reload to see the latest.';
+
+/** What Save posts for a change: the entry and its weight; the day stays the entry's own. */
+export const changePayload = (
+	id: number,
+	value: number,
+	unit: WeightUnit
+): { id: number; value: number; unit: WeightUnit } => ({ id, value, unit });

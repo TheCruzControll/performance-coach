@@ -233,10 +233,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   so the class's INP at 4x CPU is unmeasured until that workflow runs on the head. Closed by: an
   e2e that rewrites Save's request, an offline Save case, and a perf run.
 - **`v2/13f` took bytes instead of giving them (+4.0 KB).** Spec 16.2 expected about -10 KB;
-  measured, the precache is 290 files and 1,085.8 KB against main's 294 and 1,081.8 KB, because
-  the three prerendered workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and
-  the Shell are one chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s
-  xl rules (0.5 KB) three times (`docs/performance.md`). It leaves 14.2 KB of the 1,100 KB limit.
+  measured by CI at the head with main merged in (run 47807496833), the precache is 290 files and
+  1,088.1 KB against main's 294 and 1,084.1 KB (run 47806204557), because the three prerendered
+  workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and the Shell are one
+  chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s xl rules (0.5 KB)
+  three times (`docs/performance.md`). It leaves 11.9 KB of the 1,100 KB limit.
   Closes when a later row gives bytes back, or `TopLine` loads its `IconButton` after the first
   paint.
 - **Code the header left behind (v2/13f).** `WorkoutMenu`'s More trigger with its Finish, Settings
@@ -648,12 +649,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Stop and the ticks (the time's text is tabular; an hour on, its box is checked); and no focus ring on
   Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
   heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
-- **Before you start adds one tap to every planned strength start (Q1, the default built by
-  v2/10h).** A planned strength link opens the overview, read once from the kit, and its Start
-  writes the workout; Today's Start no longer starts it at once, and a run, a class and an
-  ad-hoc start still do. Opening Today's session page instead would break starting with no signal.
-  Closes on the owner's answer: keep the tap, or drop the overview (`BeforeStart.svelte`, and
-  `StartFlow.svelte` starts the workout as `startPlanned` does).
+- **Before you start adds one tap to every planned strength start and every planned run (Q1, the
+  default built by v2/10h, and v2/13g for the run).** A planned strength or run link opens the
+  overview, read once from the kit, and its Start writes the workout; Today's Start no longer
+  starts it at once, and a class and an ad-hoc start still do. Opening Today's session page
+  instead would break starting with no signal. Closes on the owner's answer: keep the tap, or
+  drop the overview (`BeforeStart.svelte`, and `StartFlow.svelte` starts the workout as
+  `startPlanned` does).
+- **A run's Before you start says the plan and no more (v2/13g).** Paper's `last week` lines
+  are not built (v2/13's spec leaves them out), a repeat group of two work segments reads
+  `4 × 400 m + 200 m` and drops its pace, and a segment with neither a distance nor a time reads
+  as its kind alone. The line under the title counts minutes by the plan's targets, as Swap's
+  bike does (`minutesToRun`), so a plan with no pace and no time says nothing there. A kit saved
+  on this device before the plan changed lists the old plan until Today saves it again, as the
+  strength overview does (the entry below). Closes with the owner's word on the plan's detail.
+- **A `workout.abandon` write that fails for a start the server accepted drops the page to the
+  empty state while the device keeps the workout (v2/11i, found in its second review).**
+  Pre-existing: neither v2/11i nor v2/13g changed it, and no e2e drives it. It is recorded from
+  the review's note and was not reproduced here. Closes with a fix that keeps the page on the
+  workout and says the write was not saved, and an e2e that refuses the write.
 - **Before you start says less than the session page (v2/10h).** Its load column is the
   prescribed weight, 'find it' on a baseline set, and empty otherwise: the session page's 'RPE 8'
   and '72%' are not said, since the overview reads the kit on the device, which carries neither
@@ -1144,7 +1158,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
   1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
   sub-rows; it reached 61.7 KB, and `perf/progress-headroom` took it to 60.3 KB (CI's budgets, −1.4 KB,
-  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, a local build of its fix round), so 0.2 KB is left
+  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, CI run 47802006615), so 0.2 KB was left
   for `v2/18e` and `v2/18f`. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
@@ -1392,15 +1406,39 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   line under the red 'Not sent.' one. No sync spec raises a refusal of a skip
   cheaply (a skip carries a place and a unit, no value to bound), so that screen is read from the
   markup only. Closed by: a refusal the server gives a skip, injected in `workout-sync.serial`.
-- **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Written and not run here (no
-  Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: Log, the replaced day, Which
-  day?, An earlier day, offline, the failed chunk and its Try again, the first weigh-in, and the
-  dialog at a desk, each with axe in both themes. The fix round's own run, on one local Node build
-  (the whole file, Chromium, 27 passed), added the × and Back and Forward and a future date. The
-  budget (`/(app)/progress` 61.8 KB of 62 on that build; CI's first head read 61.5 KB and a precache
-  of 294 files and 1,080.7 KB of 300 and 1,100, +1.7 KB on main's 1,079.0 KB) is CI's budgets job's
-  figure. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
+- **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Proven by CI's e2e run on
+  the fix round's head (run 47802006615: 23 of 23 in `e2e/progress-weight.serial.e2e.ts`): Log, the
+  replaced day, Which day?, An earlier day, offline, the failed chunk and its Try again, the first
+  weigh-in, the dialog at a desk, the × and Back and Forward and a future date, each sheet step
+  with axe in both themes. The budget there was `/(app)/progress` 61.8 KB of 62 and a precache of
+  294 files and 1,084.1 KB of 300 and 1,100, +2.3 KB on main's 1,081.8 KB. **CI's WebKit leg does
+  not run this spec** (its serial job ran the journeys and the season's files), so the parts that
+  differ on WebKit stay unproven until `verify-coach` runs the spec on WebKit or a person tries it
+  on an iPhone: the focus after a sheet that a tap opened (a tap focuses no button, so
+  `BottomSheet` records no opener, and the sheet itself puts the focus on Log or the weigh-in
+  that was changed), the date field's `oninput` clearing its error, and the × press. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
   spec's own order of tests (today already holds a weigh-in by then): the test says `today’s`.
+- **What CI's e2e run must still prove on changing a weigh-in and Weigh-ins (`v2/18e`).** Written
+  and not run here (no Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: an entry
+  opens the sheet at its weight and day and Change saves it (same id), Delete asks once (Keep it
+  goes back with the focus on Delete this entry, Delete for good deletes and the focus goes to the
+  first row), a weigh-in deleted behind the sheet says it is already gone, Earlier entries opens
+  Weigh-ins by month with Show older three months at a time (the focus on the first row it
+  brought), a change and a delete from Weigh-ins, the failed read and Try again, the failed chunk,
+  and the desk's one readable column, with axe in both themes on each open step. Not proven: the
+  same WebKit parts as above for the entries' buttons (a tap that focuses nothing, then the
+  sheet's focus return); a second failed fetch of the sheet reloads with `?tool=weight`, which
+  Weigh-ins ignores (the owner taps the weigh-in again) and which opens the log, not a weigh-in,
+  on Body weight. `db:explain`'s `/progress/weight, 3 months` and the budgets job are CI's
+  (CI run 47814457341: `/(app)/progress` 61.8 KB of 62, `/progress/weight` 52.9 KB, the precache
+  290 files and 1,085.7 KB). Open, from the review: `/(app)/progress` has about 0.15 KB of room, so
+  `v2/18f` must keep its page-side code (the Goal button, the aside, the goal row's handler and its
+  sheet's wiring) in `FigureRows` or `ListRow` form and its logic in the lazy chunk. When an entry
+  is tapped on the home and the sheet's code is still on its way, the spinner shows on Log, not on
+  the entry (`busy={logSheet.busy}`): a fix would add bytes to the home's chunk. The home's entry
+  buttons (`FigureRows`) have no press tint (spec 3.5 asks for the `ListRow` tint on press; spec
+  13.4's fallback allows `FigureRows`, which only changes the name's colour on a fine pointer's
+  hover); Weigh-ins' rows have it.
 - **v2/11e is over the budget plan on `/workout` and on the precache.** CI on its fixed head (run 47790093376) against main at `231807da` (run 47783481199): `/workout` 58.5 to 59.3 KB (+0.8 KB,
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB

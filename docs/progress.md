@@ -61,6 +61,26 @@ and updates milestones.md.
   sheets nest in its dialog), a double tap on Delete it or Undo the skip acts once, a refused skip
   keeps the title 'Fix set n', Keep it is no longer described by Undo's sentence, and the two
   rows' sheets give focus back to their row (`BottomSheet`'s `returnTo`).
+- **Instrument v2 a planned run opens Before you start (`v2/13g`), the last of seven for `v2/13`.**
+  A planned run's link (`/workout?start=`) stops at the screen a strength session has had since
+  `v2/10h`: the title, a line under it (`About 38 min`, or `14 km · about 82 min` when every
+  segment but a recovery has a distance), then the plan in lines (a repeat group of work and
+  recovery is one, `6 × 400 m` over `3:45 to 4:00 per km, 1:30 recovery`; the warm-up
+  `10 min, Zone 2`; a run of one segment `14 km easy` over its pace) and Start, which writes the
+  one workout.start and opens `/workout/run`. One `BeforeStart` draws both; `beforeLines` and
+  `beforeSubline` are in `run-screen.ts`. A class and an ad-hoc start still start at once. The
+  owner's answer to Q1 (the extra tap) now covers runs as well. e2e written, CI's to run:
+  `workout-start.serial` (the run's Before you start: three lines, 84 px each, axe both themes,
+  nothing written until Start; the other run starts tap Start), and the walks that start a run by
+  its link (`journey-run-muay-thai.serial`, `journey-weekly-review.serial`, `workout-entry.serial`)
+  go through `startFromOverview`, which now waits for `/workout` or `/workout/run`. Unit:
+  `run-screen.test.ts` (the lines and the subline), `BeforeStart.test.ts`. Budget, measured on
+  local builds of the head and of its base: precache 290 files, 1,088.1 KB decoded against 1,085.8
+  KB (+2.3 KB, no file), 11.9 KB under the limit; `/workout` and `/workout/run` JS and CSS did not
+  move (`docs/performance.md`). Folded in from `v2/11i` and `v2/13f`'s reviews: a decisions row for
+  the class's Pause in the × menu, the desk test's Finish y (522, from the hint's lines) in place
+  of a repeated centring check, the precache figures against CI's runs, and the abandon write's
+  known issue.
 - **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
   the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
   the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the
@@ -342,8 +362,8 @@ and updates milestones.md.
   `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of
   room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
   1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). `v2/17h` then took
-  0.8 KB (61.1 KB), which left `v2/18d` 0.9 KB; `v2/18d` took 0.7 KB (61.8 KB, its fix round's local build; 61.5 KB
-  on the first head), which leaves `v2/18e` and `v2/18f` 0.2 KB between them. How is busy and empty
+  0.8 KB (61.1 KB), which left `v2/18d` 0.9 KB; `v2/18d` took 0.7 KB (61.8 KB, CI run 47802006615; 61.5 KB
+  on the first head), which left `v2/18e` and `v2/18f` 0.2 KB between them. How is busy and empty
   after a period change until its code arrives, never the last period's figures.
 - **Instrument v2 a finished block's review is the whole screen once (`v2/17h`), the last of eight for
   `v2/17`.** Progress's home now writes the due reviews first (`loadProgress` calls the prompt with
@@ -383,6 +403,28 @@ and updates milestones.md.
   `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
   on the run's Log segment was left open, and `v2/13d` closed it. `precacheKb` and
   `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
+- **Instrument v2 change or delete a weigh-in, and every one on Weigh-ins (`v2/18e`), the fifth of
+  six for `v2/18`.** A weigh-in under Body weight's chart is a button that opens the log's own
+  sheet (`WeightSheet`, `mode` edit): the stepper at its weight over its day, which stays, one
+  button (`Change to 80.1 kg`, toast `Changed to 80.1 kg for yesterday`) and `Delete this entry`,
+  which asks once in the same sheet (`Delete this weigh-in?`, `Delete for good` or `Keep it`; toast
+  `Weigh-in deleted`, the focus on the first row left). A weigh-in already gone says `That
+weigh-in is already gone.` and the page reads again as the sheet closes. `Earlier entries` (past
+  two weigh-ins) opens Weigh-ins, `/progress/weight` (`listWeighIns`, `weigh-ins.server.ts`,
+  `screens/weigh-ins.ts`, `WeightRows`): every weigh-in by calendar month, newest first, three
+  months and `Show older` for three more (`?months=`, 1 to 120), each a button into the same sheet;
+  nothing yet and a failed read (`pc-test-fail=progress-weigh-ins`) are statements. The home's budget
+  is why the entries are `FigureRows` button rows (`onopen`, `onintent`) and Earlier entries a
+  `ListRow` under its own hairline, as spec 13.4 plans: `/(app)/progress` is 61.8 KB (CI run
+  47814457341; 61.84 on a local build) of 62, with 10.9 KB CSS, and `/(app)/progress/weight`
+  52.9 KB and 7.4 KB, with the precache at 290 files and 1,085.7 KB (docs/performance.md); about
+  0.15 KB is left for `v2/18f`. The sheet restarts from the new day when the page's day
+  turns under it, and its focus return moved into it (the page's `logClosed` is gone). Not here: the
+  goal (`v2/18f`). Fix round 1: Weigh-ins lets go of its sheet when left (`leave()`), its rows
+  prefetch the sheet on pointerdown and show the tapped row busy, the focus lands after Try again
+  and after a weigh-in deleted elsewhere closes, and a save in flight is not dropped by the midnight
+  restart; the e2e of the sheet's chunk blocks the service worker. The e2e run (`e2e/progress-weight.serial.e2e.ts`), db:explain (`/progress/weight,
+3 months`) and the budgets job are CI's to prove.
 - **Instrument v2 log a weight for today or another day, from one stepper (`v2/18d`), the fourth of
   six for `v2/18`.** Body weight's foot is Log: `Log today’s weight` (`Log your first weight` with
   none), the screen's one filled button, which opens `WeightSheet` (`desktop="dialog"`: a 480 px
@@ -396,9 +438,9 @@ connection.` and stays open. The sheet is its own chunk, fetched on intent (`Laz
   `weight`, also `?tool=weight` after a second failed fetch), and a failed fetch says `Couldn’t
 open the log` above Log with Try again; without JavaScript Log says it needs it. The page adds
   only the button, the hook and what its foreground refresh and focus return need:
-  `/(app)/progress` is 61.8 KB of 62 (61.1 before; a local build of the fix round, 61.5 KB on the
-  first head), so 0.2 KB is left for `v2/18e` and `v2/18f`; the precache is 294 files and 1,080.7 KB
-  in CI against main's 1,079.0 KB (+1.7 KB, no file). Not here: changing or deleting an entry, Weigh-ins (`v2/18e`) and the goal (`v2/18f`).
+  `/(app)/progress` is 61.8 KB of 62 (61.1 before; CI run 47802006615; the first head read 61.5 KB),
+  so 0.2 KB was left for `v2/18e` and `v2/18f`; the precache is 294 files and 1,084.1 KB in CI
+  against main's 1,081.8 KB (+2.3 KB, no file). Not here: changing or deleting an entry, Weigh-ins (`v2/18e`) and the goal (`v2/18f`).
   The e2e run (`e2e/progress-weight.serial.e2e.ts`) and the budgets job are CI's to prove.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body

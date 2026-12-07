@@ -3,7 +3,7 @@
  * data access: every method is scoped to one owner. Validation, history and transaction
  * boundaries belong to the services (src/lib/server/services/weight).
  */
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
 import type { WeightSource } from '../../../domain/profile/catalog';
 import { bodyWeightEntries, weightGoalMilestones, weightGoals } from '../schema';
 import type { MilestoneSource, WeightGoalEndReason } from '../schema';
@@ -104,6 +104,16 @@ export function createWeightRepository(db: Executor) {
 					)
 				)
 				.orderBy(asc(bodyWeightEntries.measuredOn), asc(bodyWeightEntries.id));
+		},
+
+		/** The owner has a weigh-in on a day before `day` (one row of the day index answers it). */
+		async existsBefore(ownerId: string, day: string): Promise<boolean> {
+			const rows = await db
+				.select({ id: bodyWeightEntries.id })
+				.from(bodyWeightEntries)
+				.where(and(eq(bodyWeightEntries.ownerId, ownerId), lt(bodyWeightEntries.measuredOn, day)))
+				.limit(1);
+			return rows.length > 0;
 		},
 
 		async update(

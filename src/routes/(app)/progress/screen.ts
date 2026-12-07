@@ -183,6 +183,9 @@ export type WeightRow =
 	| { kind: 'link'; key: 'earlier' | 'older'; name: string; href: string; quiet?: boolean }
 	| { kind: 'goal'; name: string; answer: string; hold: boolean };
 
+/** A weigh-in row of Weigh-ins (WeightRows), as its button hands it to the page. */
+export type WeightEntryRow = Extract<WeightRow, { kind: 'entry' }>;
+
 /** What the weight view adds to its screen: its rows, and what its sheets start from (spec v2/18, 9.2). */
 export interface WeightParts {
 	unit: 'kg' | 'lb';
@@ -194,6 +197,11 @@ export interface WeightParts {
 	/** The newest weigh-ins, newest first, at most RECENT_WEIGH_INS (60), in any period. */
 	recent: WeighIn[];
 	rows: WeightRow[];
+	/**
+	 * The entries of `rows` as FigureRows draws them on Progress's home: a button row each, named
+	 * by its day and weight. Built here so the page, which has a budget, maps nothing.
+	 */
+	entries: FigureRow[];
 	/** The trend today; null with no weigh-in. */
 	trend: number | null;
 	goal: { targetWeight: number; targetOn: IsoDate; startWeight: number } | null;
@@ -202,6 +210,33 @@ export interface WeightParts {
 	phase: NutritionPhase | null;
 	/** 'Log today’s weight' | 'Log your first weight'. */
 	log: string;
+}
+
+/** What the weight sheet is for: logging a weight, or changing (and deleting) one weigh-in (spec v2/18, 5.1). */
+export type WeightMode = { kind: 'log' } | { kind: 'edit'; entry: WeighIn };
+
+/** What a weight sheet starts from: Body weight's parts, and Weigh-ins' own (spec v2/18, 9.2). */
+export type SheetWeight = Pick<WeightParts, 'unit' | 'today' | 'range' | 'tolerance' | 'recent'>;
+
+/** One month of Weigh-ins: its rows, newest first, named by weekday and date (spec v2/18, 6). */
+export interface WeighInGroup {
+	/** '2026-11'. */
+	month: string;
+	/** 'November', 'October 2025'. */
+	label: string;
+	rows: WeightRow[];
+}
+
+/** What Weigh-ins (/progress/weight) is sent (spec v2/18, 6, 9.2). */
+export interface WeighInsData {
+	failed: boolean;
+	/** The way back: Body weight, over the period it was left from. */
+	back: string;
+	groups: WeighInGroup[];
+	/** Show older, which ends the last month's list; with no month shown, the list alone. */
+	older: Extract<WeightRow, { kind: 'link' }> | null;
+	/** The sheets' start; null when the read failed. */
+	weight: SheetWeight | null;
 }
 
 /**

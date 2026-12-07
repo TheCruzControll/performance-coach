@@ -316,26 +316,27 @@ export async function openSets(page: Page) {
 }
 
 /**
- * Before you start (v2/10h): a planned strength session opened by its link (`/workout?start=`) is
- * read there, once, and starts nothing; Start writes the workout. A run, a class and the session
- * of a workout already in progress never show it.
+ * Before you start (v2/10h, and a planned run's since v2/13g): a planned strength session or run
+ * opened by its link (`/workout?start=`) is read there, once, and starts nothing; Start writes
+ * the workout. A class and the session of a workout already in progress never show it.
  */
 export const beforeStart = (page: Page) => page.getByTestId('before-start');
 
 /**
- * Taps Before you start's Start and waits for the workout page it opens (`/workout`, its query
- * gone). Every helper and journey that starts a planned strength session goes through it.
+ * Taps Before you start's Start and waits for the workout page it opens (`/workout`, or
+ * `/workout/run` for a run, its query gone). Every helper and journey that starts a planned
+ * strength session or run goes through it.
  */
 export async function startFromOverview(page: Page, { timeout = 15_000 } = {}) {
 	const overview = beforeStart(page);
 	await expect(overview).toBeVisible({ timeout });
 	await overview.getByTestId('start-workout').click();
-	await expect(page).toHaveURL(/\/workout$/, { timeout });
+	await expect(page).toHaveURL(/\/workout(\/run)?$/, { timeout });
 }
 
 /**
- * Opens the workout page of a planned session of any kind from its link: a strength session is
- * read in Before you start and its Start is tapped; a run or a class starts at once, on its own
+ * Opens the workout page of a planned session of any kind from its link: a strength session or a
+ * run is read in Before you start and its Start is tapped; a class starts at once, on its own
  * route. Waits for whichever comes and returns the page's path (`/workout`, `/workout/run` or
  * `/workout/session`). Never use it for a link whose session is already in progress.
  */
