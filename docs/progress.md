@@ -614,7 +614,7 @@ and updates milestones.md.
   gallery's new shots. Unit: `RunView.test.ts` (which screen), `settle.test.ts`. Not touched: the
   offline sync's model-checked files, `precacheKb`, `precacheFiles`. CI measured the budgets (run
   47710846167, the first fix round's head, against main's 47703661256): precache 287 files and
-  1,044.8 KB decoded to 292 files and 1,071.4 KB (+5 files, +26.6 KB: HTML +2.5, CSS +5.3, JS
+  1,044.8 KB decoded to 292 files and 1,071.5 KB (+5 files, +26.6 KB: HTML +2.5, CSS +5.3, JS
   +18.7), over spec 16.2's +9 KB, because 13c's components were never in main's build and the
   form's give-back is smaller than the table's (`docs/performance.md`); `/workout` initial JS
   58.3 to 58.7 KB, `/workout/run` and `/workout/session` 58.3 KB unchanged. CI re-measures the

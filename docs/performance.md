@@ -1907,7 +1907,7 @@ asks for; `run-screen.ts` is imported by the run's chunk and Done's alone. `prec
 
 CI measured it (run 47710846167, head `876fb2b0`, the review's first fix round, against main's run
 47703661256, `5d638e6f`): the precache went from **287 files and 1,044.8 KB decoded (445.2 KB
-gzip) to 292 files and 1,071.4 KB (453.7 KB gzip)**, +5 files and +26.6 KB, where spec 16.2 put
+gzip) to 292 files and 1,071.5 KB (453.7 KB gzip)**, +5 files and +26.6 KB, where spec 16.2 put
 the peak at about +9 KB. By kind: HTML 150.8 to 153.3 KB (+2.5, the focus rules now inlined into
 the two other pages), CSS 84 to 86 files and 150.0 to 155.3 KB (+5.3), JS 193 to 196 files and
 648.5 to 667.2 KB (+18.7). Initial JS of `/workout` went from 58.3 to 58.7 KB gzip, `/workout/run`

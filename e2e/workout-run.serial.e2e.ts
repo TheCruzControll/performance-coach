@@ -790,7 +790,8 @@ test.describe('on a desktop window', () => {
 		await page.keyboard.press('Enter');
 		await expect(sheet(page)).toBeVisible();
 		await expect(stepper(page, 'distance')).toBeFocused();
-		const panel = sheet(page).locator('.sheet');
+		// The sheet's own panel, the first: a pick-one row's sheet (SheetRow) nests inside its body.
+		const panel = sheet(page).locator('.sheet').first();
 		await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 		const dialog = await boxOf(panel);
 		expect(Math.abs(dialog.width - 480), `the sheet is ${dialog.width}px wide`).toBeLessThanOrEqual(

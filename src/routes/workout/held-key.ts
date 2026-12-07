@@ -6,7 +6,7 @@
 
 /**
  * The controls that move the screen: Done on a run segment, Start on a recovery or a rest, Finish
- * on Done's screen, a strength set's Done, and the effort radios. Holding Enter on one presses the
+ * on Done's screen, a strength set's Done, the last set's Finish, and the effort radios. Holding Enter on one presses the
  * next screen's control, where the focus has moved. Every other button is left alone: a
  * stepper's - and + repeat while their key is held, as a number field expects.
  */
@@ -15,6 +15,7 @@ export const HELD_KEY_CONTROLS = [
 	'[data-testid="start-next"]',
 	'[data-testid="finish-done"]',
 	'[data-testid="complete-set"]',
+	'[data-testid="up-next-finish"]',
 	'[data-testid="effort"] input[type="radio"]',
 	'[data-testid="effort-scale"] input[type="radio"]'
 ].join(', ');

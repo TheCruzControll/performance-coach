@@ -34,6 +34,7 @@ describe('a held key', () => {
 		'Start on a recovery or a rest': element({ testid: 'start-next' }),
 		'Finish on Done’s screen': element({ testid: 'finish-done' }),
 		'a strength set’s Done': element({ testid: 'complete-set' }),
+		'Finish after the last set’s Done': element({ testid: 'up-next-finish' }),
 		'an effort radio': element({ tag: 'input', type: 'radio', group: 'effort' }),
 		'an effort-scale radio': element({ tag: 'input', type: 'radio', group: 'effort-scale' })
 	};
@@ -53,8 +54,9 @@ describe('a held key', () => {
 	});
 
 	it('is not held back on a stepper: its − and + repeat while Enter is held', () => {
-		// NumberStepper's buttons, in every sheet that has one (the set, the settings, the run's entry).
-		const minus = element({ tag: 'button', testid: 'segment-distance-decrease' });
+		// NumberStepper's buttons carry no test id (only the stepper around them does), in every sheet
+		// that has one (the set, the settings, the run's entry).
+		const minus = element({ tag: 'button' });
 		const plus = element({ tag: 'button' });
 		expect(isHeldPress(press(minus))).toBe(false);
 		expect(isHeldPress(press(plus))).toBe(false);
@@ -71,7 +73,7 @@ describe('a held key', () => {
 	});
 
 	it('names only the controls that move the screen', () => {
-		expect(HELD_KEY_CONTROLS.split(', ')).toHaveLength(6);
+		expect(HELD_KEY_CONTROLS.split(', ')).toHaveLength(7);
 		expect(HELD_KEY_CONTROLS).not.toMatch(/\bbutton\b/);
 	});
 });
