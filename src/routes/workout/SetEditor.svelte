@@ -60,7 +60,6 @@
 	{editKey}
 	setIndex={set.setIndex}
 	exercise={{
-		name: exercise?.name ?? 'Exercise',
 		measure: exercise?.measure ?? 'reps',
 		loadType: exercise?.loadType ?? 'external'
 	}}

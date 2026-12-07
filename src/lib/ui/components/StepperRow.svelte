@@ -83,6 +83,7 @@
 	const chars = $derived(Math.max(numeral(min).length, numeral(max).length));
 
 	let open = $state(false);
+	let wrap: HTMLDivElement | undefined = $state();
 	/** The stepper's number while the sheet is open: the answer, or the suggestion. */
 	let shown = $state(0);
 	/** What is being typed, read as it would commit; null when nothing is, or it is unreadable. */
@@ -109,7 +110,7 @@
 <!-- A row that opens a number, not a list: no chevron. -->
 {#snippet plain()}{/snippet}
 
-<div class="stepper-row">
+<div class="stepper-row" bind:this={wrap}>
 	<ListRow
 		title={label}
 		value={value == null ? 'Add' : (answer ?? said)(value)}
@@ -123,7 +124,11 @@
 	/>
 	{#if error}<p class="error" id="{id}-error">{error}</p>{/if}
 
-	<BottomSheet bind:open title={question}>
+	<BottomSheet
+		bind:open
+		title={question}
+		returnTo={() => wrap?.querySelector<HTMLElement>(':scope > .row')}
+	>
 		<div class="body">
 			<!-- Typing counts once it reads as a number. Leaving the field (Enter, Escape, a tap on
 			     Use) settles it into the stepper's own number, so `typed` gives way to it. -->

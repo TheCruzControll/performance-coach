@@ -93,11 +93,10 @@ async function expectBenchMonth(page: Page) {
 	await expect(sheet(page).getByRole('heading', { name: 'Bench press' })).toBeVisible();
 	await expect(sessions(page)).toHaveCount(4);
 	for (const [n, kg] of ['87.5', '85', '82.5', '80'].entries()) {
-		await expect(sessions(page).nth(n)).toHaveText(new RegExp(`3 × 5\\s*${kg} kg\\s*$`));
+		await expect(sessions(page).nth(n)).toHaveText(new RegExp(`${kg} kg\\s*5, 5, 5\\s*$`));
 	}
-	await expect(sheet(page).getByTestId('history-best')).toContainText(
-		/^Best estimated max [\d.]+ kg/
-	);
+	// The estimate is the sheet's line under its title.
+	await expect(sheet(page)).toHaveAccessibleDescription(/^Best estimated max [\d.]+ kg/);
 }
 
 /** axe on the page as it is (the sheet open), in the dark and the light theme. */

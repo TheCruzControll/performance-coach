@@ -4,6 +4,9 @@ import type { Context, Requirement } from '../types.ts';
 const SUBSTITUTE = 'e2e/workout-substitute.serial.e2e.ts';
 const PAIN = 'e2e/workout-pain.serial.e2e.ts';
 const PAIN_WORDS = 'never suggests carrying on through pain, names no diagnosis, and offers Stop';
+const PAIN_ONE_CHOICE =
+	'one choice: Stop, its sentence names the next exercise, the footnote links Profile';
+const SWAP_INJURY = 'Swap it for today leaves out what a knee injury rules out';
 const PAIN_JOURNEY =
 	'journey 6: the knee report is in the memory panel, and a pain message gets the safety block with no banned phrase';
 const COACH_JOURNEY = 'e2e/coach-journey.serial.e2e.ts';
@@ -53,18 +56,15 @@ export const ROWS: readonly Requirement[] = [
 		id: '6.3',
 		quote: 'this hurts',
 		surface: 'screen',
-		meets: [...PAIN_SHEET, 'src/lib/domain/workout/substitution.ts'],
+		meets: [...PAIN_SHEET, 'src/routes/workout/actions.ts'],
 		proof: [
 			{
 				kind: 'e2e',
 				file: PAIN,
-				title: 'Stop: the exercise reads Stopped, and the report is stored with what was said'
+				title:
+					'Stop: the exercise reads Stopped, its sets are skipped, and the report is stored as stopped with no details'
 			},
-			{
-				kind: 'e2e',
-				file: PAIN,
-				title: 'Stop is first and in view, the details folded; the gentler options come second'
-			}
+			{ kind: 'e2e', file: PAIN, title: PAIN_ONE_CHOICE }
 		]
 	},
 	{
@@ -180,18 +180,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '6.10',
 		quote: 'offer a safer alternative or stopping the movement',
 		surface: 'screen',
-		meets: [...PAIN_SHEET, 'src/lib/domain/programming/pain.ts'],
+		meets: [
+			...PAIN_SHEET,
+			'src/routes/workout/ExerciseActionsSheet.svelte',
+			'src/lib/domain/programming/eligibility.ts'
+		],
 		proof: [
-			{
-				kind: 'e2e',
-				file: PAIN,
-				title: 'knee on the leg press: no deep knee bends; a gentler option swaps with reason pain'
-			},
-			{
-				kind: 'e2e',
-				file: PAIN,
-				title: 'with nothing gentler for the area, it says so and still offers Stop'
-			},
+			{ kind: 'e2e', file: PAIN, title: PAIN_ONE_CHOICE },
+			{ kind: 'e2e', file: SUBSTITUTE, title: SWAP_INJURY },
 			{ kind: 'e2e', file: COACH_JOURNEY, title: PAIN_JOURNEY }
 		]
 	},

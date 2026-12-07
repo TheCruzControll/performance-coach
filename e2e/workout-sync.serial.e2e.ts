@@ -460,7 +460,7 @@ test.describe('the workout sync status', () => {
 		);
 		await expect(editor.getByTestId('edit-load')).toHaveCount(1);
 		await expect(editor.getByTestId('edit-amount')).toHaveCount(1);
-		for (const id of ['edit-missed', 'edit-warmup', 'rpe-chips']) {
+		for (const id of ['edit-missed', 'edit-warmup', 'edit-rpe']) {
 			await expect(editor.getByTestId(id)).toHaveCount(0);
 		}
 		await expect(editor.getByRole('radio')).toHaveCount(0);
@@ -516,10 +516,17 @@ test.describe('the workout sync status', () => {
 		const editor = page.getByTestId('set-editor');
 		await expect(editor).toHaveAccessibleName('Fix set 1');
 		await expect(editor.getByTestId('fix-reason')).toContainText(/^Not sent\. RPE: /);
-		await expect(editor.getByTestId('rpe-chips')).toBeVisible();
+		// The effort is the row's answer (v2/11g): it opens its own sheet, whose pick closes it.
+		await expect(editor.getByTestId('edit-rpe')).toBeVisible();
 		await expect(editor.getByTestId('edit-missed')).toHaveCount(0);
 		await expect(editor.getByTestId('edit-warmup')).toHaveCount(0);
-		await editor.getByRole('radio', { name: '7', exact: true }).check();
+		await editor.getByTestId('edit-rpe').click();
+		await page
+			.getByRole('dialog', { name: 'RPE' })
+			.getByRole('radio', { name: '7', exact: true })
+			.check();
+		await expect(page.getByRole('dialog', { name: 'RPE' })).toBeHidden();
+		await expect(editor.getByTestId('edit-rpe')).toContainText('7');
 		await editor.getByTestId('save-set').click();
 
 		await synced(page);

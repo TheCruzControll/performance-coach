@@ -56,6 +56,7 @@
 
 	const id = $props.id();
 	let open = $state(false);
+	let wrap: HTMLDivElement | undefined = $state();
 
 	const picked = $derived(
 		multiple
@@ -98,7 +99,7 @@
 	}
 </script>
 
-<div class="pick">
+<div class="pick" bind:this={wrap}>
 	<ListRow
 		title={label}
 		value={answer ?? placeholder}
@@ -111,7 +112,12 @@
 	/>
 	{#if error}<p class="error" id="{id}-error">{error}</p>{/if}
 
-	<BottomSheet bind:open title={label} {description}>
+	<BottomSheet
+		bind:open
+		title={label}
+		{description}
+		returnTo={() => wrap?.querySelector<HTMLElement>(':scope > .row')}
+	>
 		{#if multiple}
 			<ChoiceGroup
 				legend={label}
