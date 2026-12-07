@@ -395,3 +395,4 @@ Summaries only. Status is as recorded in [adr/README.md](adr/README.md).
 | [0019](adr/0019-replans-as-versions.md)      | Re-plans as versions: four directives, three mechanisms           | Accepted   |
 | [0020](adr/0020-encrypted-backups.md)        | App-level encrypted backups: a daily cron to a private Blob store | Accepted   |
 | [0021](adr/0021-lifecycles-as-data.md)       | Lifecycles as data: a typed transition table per status list      | Accepted   |
+| [0022](adr/0022-coros-via-mcp.md)            | COROS through its MCP: a daily pull, runs into the log            | Accepted   |

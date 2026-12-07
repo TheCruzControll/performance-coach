@@ -409,6 +409,14 @@ and updates milestones.md.
 
 ## In flight
 
+- **COROS sync (ADR 0022, `plan/coros-fitness-sync.md`), on branch `feat/coros-s0-capture`, not
+  pushed.** Built and tested locally: the capture script, the snapshot parsers, storage (migration
+  0042), Profile → COROS (Connect, Sync now, Disconnect), the daily `/api/cron/coros` and Sync
+  now, and the coach's `get_coros_fitness`. Run locally on Postgres 18 (CI's version) under Node
+  26: the COROS, migration, backup and coach integration suites pass; CI has not run anything.
+  Waiting on: push access to the repository, and a recorded COROS run to capture
+  before runs are imported into the training log and `list_coros_activities` is built.
+
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads
   `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of

@@ -8,6 +8,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **COROS parsers for VO2max, race predictions, training load and recovery rest on assumed
+  shapes (ADR 0022).** The owner's watch is new, so COROS had not estimated them when the answers
+  were captured (2026-12-07). Their fixtures are named `*.assumed*` in `tests/fixtures/coros/`.
+  A line no parser knows is stored in the snapshot's `parse_warnings`, not dropped silently.
+  Closed by: rerunning `node scripts/coros-capture.ts` once COROS shows those figures, and
+  replacing the assumed fixtures with the captured ones.
+- **COROS runs are not imported yet, and the coach cannot list COROS activities (ADR 0022).**
+  The account had no recorded activity to capture, so the shape of `querySportRecords` and
+  `getActivityDetail` is unknown. Closed by: a capture after the first recorded run, then S5
+  and `list_coros_activities` in `plan/coros-fitness-sync.md`.
+- **Runna's plan is out of reach.** Runna has no public API. Only what COROS records, the runs
+  themselves, reaches the app. Closed by: nothing on our side.
+
 - **A coach set or run cited on its own never links.** A workout is named by its client id in every
   source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and

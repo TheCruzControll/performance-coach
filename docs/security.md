@@ -530,6 +530,13 @@ past them.
   email addresses and URL query strings, and caps strings at 2 KB (stacks at 8 KB). Client error
   and vitals paths are stored without their query strings.
 - `.env` is git-ignored; nothing secret is committed.
+- **COROS tokens** (ADR 0022) are stored only sealed: AES-256-GCM under `COROS_TOKEN_KEY`, with
+  the key id and the column in the AAD (`src/lib/server/coros/tokens.ts`). `COROS_TOKEN_KEY` is a
+  secret variable, so the redactor removes its value. Errors from COROS carry short codes only
+  (`last_sync_error` is checked to `^[a-z_]{1,64}(:[A-Za-z]{1,64})?$`), never a token or a value.
+  Sign-in uses PKCE and a 128-bit state kept server-side, taken once within 10 minutes by the
+  owner-only callback, so a forged or replayed callback finds nothing to finish. COROS's free
+  text (activity names, notes, training-load comments) reaches the coach as untrusted text.
 
 ## What is and isn't protected
 
