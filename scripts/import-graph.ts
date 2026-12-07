@@ -5,6 +5,7 @@
  *
  * - It reads static imports, re-exports and string-literal `import()`, in .ts files and in every
  *   `<script>` block of a .svelte file (instance and module).
+ *   `staticOnly` leaves `import()` out: what a route loads before it runs.
  * - `import type` and `export type` are erased; `import { type X }` still counts, because
  *   verbatimModuleSyntax keeps the import for its side effects.
  * - It resolves what Vite resolves for this repository: `#lib/` (package.json imports), `$lib/`
@@ -26,6 +27,11 @@ export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export interface GraphOptions {
 	/** A tree laid out like the repository (`src/lib/…`); the repository itself by default. */
 	root?: string;
+	/**
+	 * Static imports and re-exports alone, without `import()`: what a chunk loads before it runs,
+	 * which is a route's initial JavaScript (scripts/progress-leaf-imports.test.ts).
+	 */
+	staticOnly?: boolean;
 }
 
 /** Files whose imports the walker reads; any other file (CSS, SVG) is a leaf. */
@@ -44,7 +50,7 @@ const literal = (node: ts.Node | undefined) =>
 	node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
 
 /** The specifiers a module still imports once its types are erased, in source order. */
-export function runtimeImports(file: string): string[] {
+export function runtimeImports(file: string, options: GraphOptions = {}): string[] {
 	if (!CODE.test(file)) return [];
 	const source = ts.createSourceFile(file, scriptText(file), ts.ScriptTarget.Latest, true);
 	const found: string[] = [];
@@ -58,7 +64,11 @@ export function runtimeImports(file: string): string[] {
 			if (node.moduleSpecifier && !node.isTypeOnly) found.push(literal(node.moduleSpecifier)!);
 			return;
 		}
-		if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+		if (
+			!options.staticOnly &&
+			ts.isCallExpression(node) &&
+			node.expression.kind === ts.SyntaxKind.ImportKeyword
+		) {
 			const specifier = literal(node.arguments[0]);
 			if (specifier !== null) found.push(specifier);
 		}
@@ -120,7 +130,7 @@ export function chains(
 	const visit = (file: string, chain: string[]) => {
 		if (visited.has(file)) return;
 		visited.add(file);
-		for (const specifier of runtimeImports(file)) {
+		for (const specifier of runtimeImports(file, options)) {
 			const target = resolve(file, specifier, options);
 			if (!target) packages.add(specifier);
 			const next = [...chain, target ? name(target) : specifier];

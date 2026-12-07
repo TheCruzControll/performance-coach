@@ -38,6 +38,17 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a note per exercise syncs as `exercise.note` (`v2/11j`), the data layer of the
+  notes in `v2/11`.** A new wire v1 type (17 now, after `exercise.create`): a strength
+  slot's note, null to clear, at most 500 characters, a new row each time and the slot's note the
+  latest by when it was written (`SlotView.note`). It waits for a custom exercise's create
+  (`order.ts`), is carried by `CanonicalWorkout.exerciseNotes` (optional, so rows an older app stored
+  still read) and by a sync answer's changed rows, and reaches History's detail only; the coach's
+  tools are unchanged. Server: `workout_exercise_notes` (migration 0040, its guards 0041, each
+  logged table's), `apply/notes.ts`, one more query in the canonical read. A refused note lists as
+  'Note on Back squat' and can only be discarded. No screen: the sheet is `v2/11k`.
+  `verification/workout-sync/check.sh` passes, and the sync commit moves (ADR 0012, the skill).
+  The integration, e2e and budget runs are CI's to prove.
 - **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
   seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
   (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal
@@ -217,6 +228,12 @@ and updates milestones.md.
 
 ## In flight
 
+- **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
+  `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads
+  `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of
+  room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
+  1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). How is busy and empty
+  after a period change until its code arrives, never the last period's figures.
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being

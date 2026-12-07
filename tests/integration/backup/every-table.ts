@@ -220,6 +220,19 @@ export async function seedEveryTable(db: Executor, ctx: EveryTableContext): Prom
 	});
 	const applied = await applyMutation(ownerId, JSON.parse(JSON.stringify(pain)), deps);
 	if (applied.status !== 'applied') throw new Error(`pain.report ${applied.status}`);
+	// One exercise.note through the sync path: a sync_mutations row and a workout_exercise_notes row.
+	const note = createMutation('exercise.note', {
+		workoutId: strengthClientId,
+		at: '2026-11-09T17:25:00Z',
+		payload: {
+			position: 1,
+			plannedLineage: null,
+			exerciseId: ctx.exercises.back_squat,
+			note: 'Left knee felt stiff on the way down.'
+		}
+	});
+	const noted = await applyMutation(ownerId, JSON.parse(JSON.stringify(note)), deps);
+	if (noted.status !== 'applied') throw new Error(`exercise.note ${noted.status}`);
 
 	// Telemetry.
 	await recordVitals(

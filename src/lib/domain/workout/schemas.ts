@@ -160,6 +160,8 @@ export const PAYLOAD_SCHEMAS = {
 	'exercise.substitute': z.object({ ...swapped, reason: swap.reason }).check(differentExercise),
 	'exercise.dislike': z.object({ ...swapped, note }).check(differentExercise),
 	'exercise.create': customExerciseSchema,
+	// null clears the note; the device sends an empty or blank one as null, which `note` refuses.
+	'exercise.note': z.object({ ...slot, exerciseId: logged.exerciseId, note }),
 	'pain.report': z
 		.object({
 			...slot,

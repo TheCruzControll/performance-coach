@@ -22,6 +22,7 @@ import {
 	runRecords,
 	runRecordSegments,
 	setRecords,
+	workoutExerciseNotes,
 	workouts,
 	workoutSubstitutions
 } from '../schema';
@@ -110,6 +111,11 @@ export function createWorkoutSyncRepository(db: Executor) {
 				.from(painReports)
 				.where(eq(painReports.workoutId, workoutId))
 				.orderBy(asc(painReports.reportedAt), asc(painReports.id));
+			const exerciseNotes = await db
+				.select()
+				.from(workoutExerciseNotes)
+				.where(eq(workoutExerciseNotes.workoutId, workoutId))
+				.orderBy(asc(workoutExerciseNotes.notedAt), asc(workoutExerciseNotes.id));
 			const [run] = await db.select().from(runRecords).where(eq(runRecords.workoutId, workoutId));
 			const segments = run
 				? await db
@@ -126,6 +132,7 @@ export function createWorkoutSyncRepository(db: Executor) {
 				...found,
 				substitutions,
 				pain,
+				exerciseNotes,
 				run: run ?? null,
 				segments,
 				other: other ?? null
