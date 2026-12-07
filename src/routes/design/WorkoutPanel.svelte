@@ -209,7 +209,11 @@
 	let specimenStatus = $state.raw<OutboxStatus | null>(null);
 	let stopSpecimen: (() => void) | null = null;
 
-	onDestroy(() => stopSpecimen?.());
+	let unmounted = false;
+	onDestroy(() => {
+		unmounted = true;
+		stopSpecimen?.();
+	});
 
 	async function openSync(event: MouseEvent, kind: SyncSpecimenKind) {
 		focusOn(event);
@@ -221,13 +225,18 @@
 		specimenStatus = next.status();
 		stopSpecimen = next.store.onChange(() => (specimenStatus = next.status()));
 		syncing = true;
-		if (kind === 'fix') void pressFix();
+		if (kind === 'fix') void pressFix(next);
 	}
 
-	/** The fix specimen opens its Fix it, once the sheet has read the outbox and drawn its rows. */
-	async function pressFix() {
+	/**
+	 * The fix specimen opens its Fix it, once the sheet has read the outbox and drawn its rows. It
+	 * gives up when another specimen opens, the sheet closes or the panel goes: it presses only the
+	 * row of the specimen it was started for.
+	 */
+	async function pressFix(own: SyncSpecimen) {
 		for (let tries = 0; tries < 100; tries++) {
 			await new Promise((done) => setTimeout(done, 50));
+			if (unmounted || specimen !== own || !syncing) return;
 			const row = document.querySelector<HTMLElement>(
 				'[data-testid="sync-sheet"] [data-testid="fix-change"]'
 			);

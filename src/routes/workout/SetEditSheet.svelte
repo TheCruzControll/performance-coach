@@ -32,6 +32,7 @@
 	import {
 		AMOUNT_STEPS,
 		MISSED_REPS_MAX,
+		fixShows,
 		missingInput,
 		NEEDS_AMOUNT,
 		NEEDS_WEIGHT,
@@ -57,7 +58,10 @@
 		onclose?: () => void;
 		/** Fixing a refused change: why it was refused. */
 		fix?: string;
-		/** Fixing: the last segment of each path the refusal names, such as `rpe`. */
+		/**
+		 * Fixing: the last segment of each path the refusal names that has a control (`fixableFields`),
+		 * such as `rpe`. Empty shows every field: nothing says which one is wrong.
+		 */
 		fixFields?: readonly string[];
 		/** Whether the set can be deleted from here; false in History, where nothing is deleted. */
 		deletable?: boolean;
@@ -103,8 +107,11 @@
 	let edits = $state.raw<Edits>(fresh(''));
 	const mine = $derived(edits.key === editKey ? edits : fresh(editKey));
 	const set = $derived<LoggedSet>({ ...values, ...mine.set });
-	/** Fixing: whether the refusal names this field (the others stay out of the way). */
-	const named = (field: string) => fixFields.includes(field);
+	/**
+	 * Fixing: whether this field shows. The refusal's named fields only, the others out of the way,
+	 * unless it names none the editor can fix: then every field shows.
+	 */
+	const named = (field: string) => fixShows(fixFields, field);
 	const edit = (change: Partial<LoggedSet>) =>
 		(edits = { ...mine, set: { ...mine.set, ...change }, error: null });
 

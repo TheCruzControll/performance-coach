@@ -28,6 +28,7 @@
 	import {
 		finishMutation,
 		finishStart,
+		fieldsShowError,
 		finishWorkout,
 		hintFor,
 		noteOf,
@@ -94,7 +95,12 @@
 			Finishing now leaves {left === 1 ? 'it' : 'them'} not done, in the summary and in History.
 		</p>
 	{:else}
-		{#if problem}<p class="fix" role="alert" data-testid="fix-reason">Not sent. {problem}</p>{/if}
+		{#if problem}
+			<!-- The refusal is announced once: at its field when one shows it, else by this line. -->
+			<p class="fix" role={fieldsShowError(errors) ? undefined : 'alert'} data-testid="fix-reason">
+				Not sent. {problem}
+			</p>
+		{/if}
 		{#if view}
 			<Summary
 				{view}

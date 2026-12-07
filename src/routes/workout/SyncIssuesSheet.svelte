@@ -47,6 +47,7 @@
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { fixableFields } from '#lib/ui/workout/set-input.ts';
 	import {
 		attentionLine,
 		attentionNote,
@@ -58,6 +59,7 @@
 		discardCount,
 		keptLine,
 		sheetKind,
+		saveToast,
 		SHEET_WORDS,
 		signedOutLine
 	} from '#lib/ui/workout/sync-sheet-words.ts';
@@ -114,7 +116,7 @@
 		position: number;
 		values: LoggedSet;
 		problem: string;
-		/** The last segment of each path the refusal names ('payload.rpe' is 'rpe'). */
+		/** The fields the refusal names that the editor can fix (`fixableFields`); none shows them all. */
 		fields: string[];
 	}
 	let editing = $state.raw<Editing | null>(null);
@@ -353,7 +355,7 @@
 			values:
 				m.type === 'set.skip' ? { ...EMPTY, unit: m.payload.unit } : { ...EMPTY, ...m.payload },
 			problem: problemOf(entry),
-			fields: Object.keys(entry.parked?.errors ?? {}).map((path) => path.split('.').at(-1)!)
+			fields: fixableFields(Object.keys(entry.parked?.errors ?? {}))
 		};
 		editorOpen = true;
 	}
@@ -380,6 +382,8 @@
 		let lost = false;
 		/** The fix reached the store: whatever follows, the owner's Save was kept. */
 		let wrote = false;
+		/** The totals the fix brings were not written, though the fix was. */
+		let totalsLost = false;
 		const answer = await act(async () => {
 			try {
 				const [{ validate }, { envelopeSchema }] = await Promise.all([
@@ -408,13 +412,19 @@
 			await store.fix(seq, next);
 			// The change is re-queued: a store that closes after this one did not lose the Save.
 			wrote = true;
-			if (then) await store.dispatch(then).saved;
+			if (then) {
+				try {
+					await store.dispatch(then).saved;
+				} catch (error) {
+					totalsLost = true;
+					throw error;
+				}
+			}
 		});
 		if (answer === 'busy') return;
 		if (answer === 'failed') open = false;
-		if (!wrote && (lost || answer === 'gone' || answer === 'failed')) {
-			toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
-		}
+		const line = saveToast({ answer, lost, wrote, totalsLost });
+		if (line) toast.show(line, { tone: 'danger' });
 	}
 
 	const exerciseOf = (id: string) => view?.exercises[id];

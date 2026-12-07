@@ -778,9 +778,17 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   sheet's focus is put back each frame until it lands inside the sheet, since an editor's Save
   answers while that editor is still closing (an e2e asserts it); and the rule that a refused Save
   closes the sheet is a decision row. No file under `src/lib/client/workout` or the server
-  changed. Precache: about +0.3 KB estimated (one red-line rule in four chunks, one button
-  branch and one shared import); CI's budgets are the measure, and the unit run, the e2e run and
-  the budgets are CI's to prove.
+  changed. The first round's fixes: a fix never shows fewer fields than it needs (a refusal that
+  names no field, or only ones with no control, such as the unit, shows every field:
+  `fixableFields` and `fixShows` in `set-input.ts`); the totals a run fix brings are told apart from
+  the fix (`saveToast`: `The fix was saved, but its new totals weren’t.` when only they failed);
+  the refusal is announced once, by its field when one shows it and else by the red line
+  (`fieldsShowError`, for the summary and the session editors); and the design page's Fixing a
+  set button presses only its own specimen's row. Precache, measured by CI's budgets on the first
+  head (run 47772556842): **292 files and 1,054.8 KB decoded**, +1.0 KB over the merge base's
+  1,053.8 KB and over this row's 0.5 KB; the second round's helpers add a little more, which CI's
+  budgets measure. The overrun is in `docs/known-issues.md`; the unit run, the e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

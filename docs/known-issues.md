@@ -437,6 +437,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
   56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
   v2/11 restyles the editor (C3) and removes the pin.
+- **`v2/12d` is 0.5 KB over its precache share.** CI measured its first head at 292 files and
+  1,054.8 KB decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, where the row's
+  share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
+  `docs/performance.md`). It leaves under 46 KB of the 1,100 KB limit for the rest of the
+  redesign. Closes when a later row gives bytes back, or the limit moves with the owner's say.
 - **The class page keeps the 20 px gutter until v2/13f.** The strength workout has the app's 28 px
   since v2/10d and the run's since v2/13d; `src/routes/workout/Shell.svelte` keeps 20 px, and the
   40 rem readable column from 1024 px, for the page without focus mode. Closes when v2/13f

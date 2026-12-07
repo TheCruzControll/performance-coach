@@ -519,7 +519,7 @@ test.describe('the workout sync status', () => {
 		await expect(editor.getByTestId('rpe-chips')).toBeVisible();
 		await expect(editor.getByTestId('edit-missed')).toHaveCount(0);
 		await expect(editor.getByTestId('edit-warmup')).toHaveCount(0);
-		await editor.getByRole('radio', { name: '8', exact: true }).check();
+		await editor.getByRole('radio', { name: '7', exact: true }).check();
 		await editor.getByTestId('save-set').click();
 
 		await synced(page);
@@ -528,7 +528,7 @@ test.describe('the workout sync status', () => {
 			'select rpe::float8 as rpe from set_records where client_mutation_id = $1',
 			[set.id]
 		);
-		expect(rows).toEqual([{ rpe: 8 }]);
+		expect(rows).toEqual([{ rpe: 7 }]);
 	});
 
 	test('a refused set stays in the top line while All exercises shows, which covers the set (v2/11d)', async ({

@@ -13,6 +13,7 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import {
 		checkValues,
+		fieldsShowError,
 		logMutation,
 		serverErrors,
 		templateOf,
@@ -59,7 +60,10 @@
 	description="Its type, time, effort, metrics and notes"
 	data-testid="other-fix"
 >
-	<p class="fix" role="alert" data-testid="fix-reason">Not sent. {problem}</p>
+	<!-- The refusal is announced once: at its field when one shows it, else by this line. -->
+	<p class="fix" role={fieldsShowError(shown) ? undefined : 'alert'} data-testid="fix-reason">
+		Not sent. {problem}
+	</p>
 	<SessionFields {values} errors={shown} {template} onchange={edit} />
 
 	{#snippet footer()}
