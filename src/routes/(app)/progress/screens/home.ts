@@ -587,7 +587,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			row({
 				key: 'load',
 				name: 'Training load',
-				value: shown === null ? null : `${shown} a week`,
+				// Paper and v2/14 4.3: the mean week's time alone ('8 h 20'), which fits the value column on
+				// one line; "a week" is in the name a screen reader says.
+				value: shown,
 				change: words.changeWords({ delta, trend: time.trend.result, flat: 'steady' }),
 				label: `Training load${shown ? `, ${shown} a week` : ''}${spoken ? `, ${spoken}` : ''}`,
 				href: progressHref('load', period),

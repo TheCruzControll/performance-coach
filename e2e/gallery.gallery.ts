@@ -316,6 +316,9 @@ const GROUPS: Group[] = [
 				await page.locator('[data-key^="c-"]').getByTestId('review-row').first().click();
 				await page.waitForURL(/\/progress\/reviews\/c-[0-9a-f-]{36}$/);
 				await page.getByTestId('next-cycle-preview-row').click();
+				// The row is a link to ?part=next: wait for that page to load (iPhone dark's first, cold
+				// load took over the 7.5 s an expectation waits) before looking for what it draws.
+				await page.waitForURL(/\?part=next$/);
 				await expect(page.getByTestId('next-cycle-preview')).toBeVisible();
 			});
 			let cycle = '';

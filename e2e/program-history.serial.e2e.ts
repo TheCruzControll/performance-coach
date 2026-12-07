@@ -146,13 +146,13 @@ test.describe('a program that starts next week', () => {
 			await expect(versions(page)).toHaveCount(3);
 			const links = page.getByTestId('version-link');
 			for (const [i, name] of [
-				'Moved Full body from Wed to Fri, Today, version 3',
-				'Moved Full body from Mon to Wed, Today, version 2',
+				'Full body moved to Friday, Today, version 3',
+				'Full body moved to Wednesday, Today, version 2',
 				'Plan created, Today, version 1'
 			].entries()) {
 				await expect(links.nth(i)).toHaveAttribute('aria-label', name);
 			}
-			await expect(links.nth(0)).toHaveText(/^\s*Moved Full body from Wed to Fri\s*Today\s*$/);
+			await expect(links.nth(0)).toHaveText(/^\s*Full body moved to Friday\s*Today\s*$/);
 			await expect(links.nth(2)).toHaveText(/^\s*Plan created\s*Today\s*$/);
 			// A line is the change, not its decisions: those are the change's page.
 			await expect(versions(page).getByTestId('decision')).toHaveCount(0);

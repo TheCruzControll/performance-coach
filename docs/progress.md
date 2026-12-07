@@ -38,6 +38,18 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Straight hairlines under rows, and the parity pass's visible defects (`v2/25a`).** A list
+  row's hairline no longer curls up at both ends: `ListRow`, `MenuRow`, `SwitchRow` and the rows
+  that copy them (the coach's list on Profile, Usage's disclosures, the next block's picks) have no
+  radius at rest and take it, with the hairline off, only while the tint or the ring is drawn. The
+  recovery code's placeholder is 15 px (the typed code stays 17 px, so iOS still does not zoom) and
+  fits a phone. Program history's list says a move as 'Long run moved to Sunday' (`changeLine`;
+  the change's page keeps the whole summary) and wraps rather than cutting a line. Progress's
+  Training load value is the mean week alone ('8 h 16', one line), 'a week' kept in its name. The
+  coach's thread reserves the composer's band and 28 px of air, a desk's 40 px foot included. The
+  recovery codes' numeral starts 48 px down on a desk. The error page's reference is its first 8
+  characters, the whole id in its title. The gallery's `cycle-review-next` waits for its page.
+  Units: `week-lines.test.ts`, `home.test.ts`, `error-view.test.ts`.
 - **Instrument v2 a note on an exercise, and on the workout, in one shape (`v2/11k`), the last of
   eleven for `v2/11`.** The exercise sheet (C5) has a row 'Add a note', or 'Change the note' once
   there is one, between Plates and Ask the coach; it opens a step titled 'A note on back squat' with

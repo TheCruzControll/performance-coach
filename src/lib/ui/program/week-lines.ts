@@ -221,5 +221,18 @@ export function changeDay(date: IsoDate, today: IsoDate): string {
 	return `${day} ${MONTHS[month - 1]}`;
 }
 
+const MOVED = /^Moved (.+) from (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) to (Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/;
+const DAY_NAME = Object.fromEntries(Object.values(WEEKDAY_INFO).map((d) => [d.short, d.label]));
+
+/**
+ * A change as its list line says it, short enough to read in full (Paper, 4 · Train: 'Long run
+ * moved to Sunday'): a move leads with the session and ends on the new day, which is the word the
+ * owner looks for. Any other summary is its own words. The change's page keeps the summary whole.
+ */
+export function changeLine(summary: string): string {
+	const moved = MOVED.exec(summary);
+	return moved ? `${moved[1]} moved to ${DAY_NAME[moved[2]!]}` : summary;
+}
+
 /** The changes' count under their title: 'Five since the plan began', 'None since the plan began'. */
 export const changesCount = (n: number) => `${capital(inWords(n))} since the plan began`;

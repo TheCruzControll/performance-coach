@@ -56,7 +56,6 @@
 		padding: var(--space-2) 0;
 		border: 0;
 		border-bottom: 1px solid var(--color-hairline);
-		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--color-text);
 		font: var(--type-row);
@@ -73,6 +72,14 @@
 		cursor: not-allowed;
 	}
 
+	/* The hairline is straight, so the row has no radius at rest. While a tint or a ring is drawn
+	   it takes the radius and lets the hairline go, so both are round (ListRow's way). */
+	.row:active:not(:disabled),
+	.row:focus-visible:not(:disabled) {
+		border-bottom-color: transparent;
+		border-radius: var(--radius-sm);
+	}
+
 	/* The tint reaches 8 px past the words (the box-shadow spread), so it never moves the layout. */
 	.row:active:not(:disabled) {
 		background: var(--color-surface-2);
@@ -81,6 +88,8 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.row:hover:not(:disabled) {
+			border-bottom-color: transparent;
+			border-radius: var(--radius-sm);
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}
