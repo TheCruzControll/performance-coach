@@ -364,6 +364,20 @@ test.describe('machine unavailable', () => {
 		await enterNumbers(page, { load: '120' });
 		await setScreen(page).getByTestId('exercise-line').click();
 		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for 120 kg');
+		await closeSheet(page, 'exercise-actions-sheet');
+
+		// With no set at hand it is the heaviest working set this exercise itself logged: the Hack
+		// squat's 120 kg, never the planned leg press's 230 kg that shares the slot.
+		const atHackSquat = async () =>
+			(await setScreen(page).isVisible()) &&
+			(await heading(page).textContent())?.trim() === 'Hack squat';
+		for (let n = 0; n < 4 && (await atHackSquat()); n++) {
+			await setScreen(page).getByTestId('complete-set').click();
+			await afterDone(page);
+		}
+		await goTo(page, 'Hack squat');
+		await main(page).getByTestId('exercise-state').getByTestId('exercise-line').click();
+		await expect(sheet(page).getByTestId('action-plates')).toHaveText('Plates for 120 kg');
 	});
 
 	test('a substitute’s set rows and logger never show the planned load; logged sets stay', async ({
@@ -561,6 +575,29 @@ test.describe('other cases', () => {
 			[workoutId]
 		);
 		expect(rows).toEqual([{ assistance: 20, weight: null, e1rm: null }]);
+	});
+
+	test('Swap it for today leaves out what a knee injury rules out', async ({ page, request }) => {
+		// A moderate knee injury leaves out deep knee bends (avoidance.ts); the hack squat is one.
+		await startFromKit(page, request, {
+			before: () =>
+				profileAction(request, '/profile/injuries?/save', {
+					injuries: [
+						{
+							bodyArea: 'knee',
+							side: 'left',
+							severity: 'moderate',
+							avoid: [],
+							notes: null,
+							active: true
+						}
+					]
+				})
+		});
+		await goTo(page, 'Leg press');
+		await act(page, 'machine_unavailable');
+		await expect(sheet(page).getByTestId('alternative').first()).toBeVisible();
+		await expect(option(page, 'Hack squat')).toHaveCount(0);
 	});
 
 	test('with bodyweight only nothing fits the power clean: why, and Skip exercise', async ({

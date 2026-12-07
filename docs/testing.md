@@ -1605,13 +1605,13 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-strength`, `workout-log`                       | The set as the screen, prefilled; one Done logs it in the frame, the same box each set  |
 | `workout-sets`                                          | Edit, delete, skip, missed reps and extra sets, the outbox in order                     |
 | `workout-flow`                                          | On by itself after a last set, said; All exercises kept on reload (phone only)          |
-| `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plate calculator from a set, settings, Train's timer |
+| `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plates from its sheet, settings, Train's timer       |
 | `workout-hold`                                          | A timed set held: Start, Stop's seconds, a double tap, a reload, leaving (phone only)   |
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-leave`                                         | The × asks to leave: later, Finish here (asked first with sets open), Discard it        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
 | `workout-run`, `workout-run-clock`, `workout-other`     | A run a screen a segment, its kept time and recovery, a class, corrections after sync   |
-| `workout-substitute`, `workout-pain`                    | Situational swaps, a confirmed dislike, This hurts with Stop first                      |
+| `workout-substitute`, `workout-pain`                    | Situational swaps, a confirmed dislike, Something hurts as one choice, Stop             |
 | `workout-add-exercise`, `workout-custom-exercise`       | Add from the cached library offline; the owner's own exercise under the device's id     |
 | `workout-finish`, `workout-history`, `exercise-history` | The last set, Done and Finished; History newest first; an exercise's sheet, offline too |
 | `history-fix`                                           | History's Fix: a set corrected, offline, session ended; no Fix on a run or a class      |

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { BODY_AREAS, EQUIPMENT } from '../profile/catalog';
 import * as copy from './copy';
 import source from './copy.ts?raw';
-import { QUICK_ACTIONS } from './substitution';
 
 /** What the pain copy must never say (the brief: never 'push through'). */
 const PUSH_THROUGH =
@@ -39,7 +38,12 @@ const SAMPLES: Record<string, unknown[][]> = {
 		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
-	noGentler: BODY_AREAS.map((area) => [area])
+	noGentler: BODY_AREAS.map((area) => [area]),
+	'PAIN_STOP.stop': [['leg press']],
+	'PAIN_STOP.sentence': [
+		['leg press', 'romanian deadlift'],
+		['leg press', null]
+	]
 };
 
 /** Every string a value holds or renders; a function without samples fails the test. */
@@ -61,6 +65,7 @@ const RENDERED = rendered(copy, '');
 const EVERY = [...LITERALS, ...RENDERED];
 const PAIN = [
 	...rendered(copy.PAIN_COPY, 'PAIN_COPY'),
+	...rendered({ PAIN_STOP: copy.PAIN_STOP }, ''),
 	...rendered(copy.SEVERITY_COPY, 'SEVERITY_COPY'),
 	...rendered({ gentlerHeading: copy.gentlerHeading, noGentler: copy.noGentler }, '')
 ];
@@ -115,18 +120,38 @@ describe('the quick-action copy', () => {
 		expect(PAIN).toContain(copy.PAIN_COPY.professional);
 	});
 
+	it('words Something hurts as one choice, Stop, naming where it goes (S7)', () => {
+		const { title, stop, sentence, footnote } = copy.PAIN_STOP;
+		expect(title).toBe('Stopping is always fine');
+		expect(stop('leg press')).toBe('Stop leg press');
+		expect(sentence('leg press', 'romanian deadlift')).toBe(
+			'I’ll mark the rest of leg press as skipped and take you to romanian deadlift.'
+		);
+		expect(sentence('leg press', null)).toBe(
+			'I’ll mark the rest of leg press as skipped. That was the last exercise.'
+		);
+		// The footnote keeps the safety intent: a lasting problem to Profile, sharp pain to a professional.
+		const words = `${footnote.before}${footnote.link}${footnote.after}`;
+		expect(footnote.link).toBe('add it to your injuries in Profile');
+		expect(words).toMatch(/keeps coming back/);
+		expect(words).toMatch(/Profile/);
+		expect(words).toMatch(/sharp/);
+		expect(words).toMatch(/lasts|persists/);
+		expect(words).toMatch(/doctor|physio/);
+		for (const text of [title, stop('leg press'), words, sentence('leg press', null)]) {
+			expect(PUSH_THROUGH.test(text), text).toBe(false);
+			expect(DIAGNOSIS.test(text), text).toBe(false);
+		}
+		expect(PAIN.some((s) => s.startsWith('Stop'))).toBe(true);
+	});
+
 	it('offers Stop first in words as in the rules, and names End the workout here', () => {
 		expect(copy.PAIN_COPY.stop.label).toBe('Stop this exercise');
 		expect(copy.PAIN_COPY.end.label).toBe('End the workout here');
 		expect(PAIN.some((s) => s.startsWith('Stop'))).toBe(true);
 	});
 
-	it('words every quick action and every slot state', () => {
-		expect(Object.keys(copy.QUICK_ACTION_COPY)).toEqual(
-			Object.keys(QUICK_ACTIONS).filter((action) => action !== 'pain' && action !== 'skip')
-		);
-		expect(copy.QUICK_ACTION_COPY.machine_unavailable.label).toBe('Machine unavailable');
-		expect(copy.QUICK_ACTION_COPY.dislike.label).toBe("I don't like this exercise");
+	it('words every slot state', () => {
 		expect(copy.SLOT_STATE_COPY).toEqual({
 			planned: null,
 			added: 'Added',

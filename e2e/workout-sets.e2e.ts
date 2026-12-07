@@ -368,6 +368,29 @@ test.describe('set actions (IndexedDB only)', () => {
 		await closeSheet(page, 'exercise-actions-sheet');
 	});
 
+	test('Something hurts from the exercise sheet: Stop moves on, and the focus is on the next exercise’s name', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		for (let set = 0; set < 3; set += 1) await complete(page);
+		await goToExercise(page, 'Leg press');
+		const state = page.getByTestId('exercise-state');
+		await state.getByTestId('exercise-line').click();
+		const sheet = page.getByTestId('exercise-actions-sheet');
+		await sheet.getByTestId('action-pain').click();
+		const pain = page.getByTestId('pain-sheet');
+		await expect(pain.getByTestId('pain-stop')).toHaveText('Stop leg press');
+		await pain.getByTestId('pain-stop').click();
+		await expect(pain).toBeHidden();
+		await expect(sheet).toHaveCount(0);
+		// The exercise sheet went with the report, so the focus has no opener to return to: it is
+		// on the heading of the exercise the sentence named, not on the page.
+		const next = page.getByTestId('workout-main').getByTestId('set-name');
+		await expect(next).toHaveText(/Romanian deadlift\s*$/);
+		await expect(next).toBeFocused();
+	});
+
 	test("the plank's editor offers its time and an added weight, never a weight, reps or missed reps", async ({
 		page
 	}) => {

@@ -9,7 +9,6 @@
  */
 import { EQUIPMENT_LABEL } from '../profile/catalog.ts';
 import type { BodyArea, Equipment, Severity } from '../profile/catalog.ts';
-import type { QuickAction } from './substitution.ts';
 import type { SlotState } from './types.ts';
 
 /** A choice's label, and the line under it. */
@@ -17,15 +16,6 @@ export interface ChoiceWords {
 	label: string;
 	detail: string;
 }
-
-export const QUICK_ACTION_COPY: Record<Exclude<QuickAction, 'pain' | 'skip'>, ChoiceWords> = {
-	machine_unavailable: { label: 'Machine unavailable', detail: 'Swap it for this session only' },
-	suggest_alternative: {
-		label: 'Suggest an alternative',
-		detail: 'Exercises that train the same thing'
-	},
-	dislike: { label: "I don't like this exercise", detail: 'Swap it, and stop it being prescribed' }
-};
 
 /**
  * A run's and a class's quick actions (SessionActionsSheet, 'What happened?', v2/13b), the
@@ -127,6 +117,28 @@ export const PAIN_COPY = {
 	professional: 'If the pain is sharp or persists, see a doctor or physiotherapist.',
 	save: 'Save',
 	fixTitle: 'Fix the pain report'
+};
+
+/**
+ * Something hurts in the strength workout (v2/11h, Paper S7): one choice, Stop. The title says
+ * stopping is always fine; `sentence` says what Stop does, in names in sentence case ('leg press',
+ * which this module cannot lower itself: the UI's `inSentence` does), naming the exercise it goes
+ * to or that it was the last; `footnote` points a lasting problem to Profile → Injuries (the
+ * link's words are `link`) and sharp or lasting pain to a doctor or physio. The details (where,
+ * how bad, a note) are Profile's; the run, the class and Fix keep PAIN_COPY.
+ */
+export const PAIN_STOP = {
+	title: 'Stopping is always fine',
+	stop: (name: string) => `Stop ${name}`,
+	sentence: (name: string, next: string | null) =>
+		next === null
+			? `I’ll mark the rest of ${name} as skipped. That was the last exercise.`
+			: `I’ll mark the rest of ${name} as skipped and take you to ${next}.`,
+	footnote: {
+		before: 'If it keeps coming back, ',
+		link: 'add it to your injuries in Profile',
+		after: ' later and I’ll plan around it. If it is sharp or it lasts, see a doctor or physio.'
+	}
 };
 
 export const SEVERITY_COPY: Record<Severity, ChoiceWords> = {

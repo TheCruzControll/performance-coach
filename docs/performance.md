@@ -2185,22 +2185,41 @@ not hidden. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
 v2/11f (the exercise sheet in five sentences, and swapping) was planned at no more than +1 file,
 +1.5 KB of precache and +0.3 KB on `/workout`. The base column is the builder's own Node build
 of its base (`3bfa5783`, v2/11e and its follow-ups merged); the head column is what CI measured
-on the pull request's head (run 47799771239, `pnpm budgets`):
+on the pull request's head (run 47804023303, `pnpm budgets`):
 
 | Measure                   | base       | head       | Change  |
 | ------------------------- | ---------- | ---------- | ------- |
 | `/workout` initial JS     | 58.9 KB    | 58.9 KB    | 0       |
 | `/workout` route CSS      | 8.7 KB     | 8.7 KB     | 0       |
 | `/workout/run` initial JS | 58.5 KB    | 58.5 KB    | 0       |
-| precache (294 files)      | 1,081.8 KB | 1,078.8 KB | -3.0 KB |
+| precache (294 files)      | 1,081.8 KB | 1,079.6 KB | -2.2 KB |
 
-CI's precache line: "294 files, 1078.8 KB decoded (456.5 KB gzip); budget ≤ 300 files, ≤ 1100 KB
+CI's precache line: "294 files, 1079.6 KB decoded (456.7 KB gzip); budget ≤ 300 files, ≤ 1100 KB
 decoded: pass". The deletions are the sheet's five card rows, the pain entry, `SetRow`'s plate
 button and the cards of `AlternativeList`; the additions are the rows' words (`alternativeLine`,
 `platesLabel`) and the plate request the view builds on a tap, all in lazy chunks or too small to
 move `/workout`'s 0.1 KB. The 11e overrun on `/workout` stays (it is the base's); the precache is
 back under it. The fix round's changes (two rows and a freeze of the sheet's view) are in lazy
 chunks too; CI's `pnpm budgets` on the final head has the last figure.
+
+v2/11h (something hurts is one choice, and exercise history is a line a session) was planned at no
+more than +1 file, +1.5 KB of precache and +0.3 KB on `/workout`. It adds no file. The base column
+is CI's run 47804023303 on v2/11f's head; the head column is the builder's own Node build of this
+head (`pnpm build && pnpm budgets`), whose precache figure has read about 3 KB above CI's on the
+same code (v2/11f's base, 1,081.8 KB here, was 1,078.8 KB on CI), so CI's figure for this head
+should be near 1,079.5 KB. CI's `pnpm budgets` on the pull request's head has the real one.
+
+| Measure                   | base       | head (local) | Change |
+| ------------------------- | ---------- | ------------ | ------ |
+| `/workout` initial JS     | 58.9 KB    | 58.9 KB      | 0      |
+| `/workout` route CSS      | 8.7 KB     | 8.7 KB       | 0      |
+| `/workout/run` initial JS | 58.5 KB    | 58.5 KB      | 0      |
+| precache (294 files)      | 1,079.6 KB | 1,082.4 KB   | n/a    |
+
+The pain sheet (a lazy chunk) lost its details fold, its gentler options and its `AlternativeList`
+import, and `copy.ts` lost `QUICK_ACTION_COPY`; the history sheet's lines and rep bests are in its
+own lazy chunk. Nothing is in `/workout`'s initial chunk, apart from `StrengthView`'s one changed
+condition and one focus call.
 
 ### Headroom and the M4 workout-screen plan
 

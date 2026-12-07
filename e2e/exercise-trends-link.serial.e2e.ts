@@ -63,7 +63,7 @@ async function openSheet(page: Page) {
 		.first()
 		.click();
 	await expect(sheet(page)).toBeVisible();
-	await expect(sheet(page).getByTestId('history-best')).toBeVisible();
+	await expect(sheet(page)).toHaveAccessibleDescription(/^Best estimated max /);
 }
 
 async function expectExerciseDetail(page: Page) {

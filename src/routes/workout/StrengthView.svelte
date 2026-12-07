@@ -44,9 +44,10 @@
     differently' opens What happened? (I got fewer reps, N2; Skip this set; Skip this exercise;
     Something hurts, the pain sheet); the dashes open Sets so far (SetsSheet: a logged or
     skipped row opens its editor, SetEditor.svelte, whose Save
-    sends a set.edit and whose Delete, confirmed, a set.delete; a barbell's row its plate
-    calculator; Add a set the extra set, whose link is Not now); the label line the exercise's
-    options (ExerciseActionsSheet: swap, dislike, pain, skip and Ask the coach); the hint, when it
+    sends a set.edit and whose Delete, confirmed, a set.delete; Add a set the extra set, whose
+    link is Not now); the label line the exercise's options (ExerciseActionsSheet: swap, plates,
+    Ask the coach, dislike, and, where What happened? is out of reach, Something hurts and Skip
+    this exercise); the hint, when it
     reads last time, the exercise's history (ExerciseHistorySheet; offline, the previous session
     this device holds). A chunk that cannot load turns the page to 'App updated'.
   - The clock's sheet (ClockSheet.svelte, in the Shell) gets this view's rows (ActiveWorkout.strength):
@@ -591,8 +592,13 @@
 			if (first) store.dispatch(first, ...rest, ...followUps);
 		});
 		happening = false;
+		// The exercise sheet unmounts with no motion of its own to settle: its pain row is gone when
+		// the pain sheet has closed, so the focus has nowhere to return to. Stop moves on to the next
+		// exercise (or leaves the exercise's own state), and the focus follows to its heading, once
+		// no dialog holds the page.
 		acting = null;
 		if (choice.action === 'ended_workout') active.finishing = true;
+		else void focusWhenFree(setHeading);
 	}
 
 	// Sets so far (M2), its editor and its plate calculator over it.
@@ -670,8 +676,10 @@
 		if (!slot) return;
 		focusTapped(event);
 		prefetchOptions();
-		// With no planned set at hand What happened? is out of reach: the sheet has its two rows.
-		acting = { position: slot.position, plates: platesOf(slot), more: !screen?.planned };
+		// With no set screen, or an extra set, What happened? is out of reach (the set's link says
+		// Not now): the sheet has Something hurts and Skip this exercise itself. An exercise added
+		// to the session, and a set this device could not save, have What happened? and so no rows.
+		acting = { position: slot.position, plates: platesOf(slot), more: !screen || screen.extra };
 	}
 
 	// The exercise's history: fetched on the hint's first intent, opened on each tap.

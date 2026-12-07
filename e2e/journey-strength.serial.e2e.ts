@@ -8,7 +8,7 @@
  *    every set, the rest (within 1 s) and the stopwatch exactly → Minimise, and Today's day is the
  *    workout in progress with Resume (it claims it from the resume line) → Finish → History, its
  *    detail and Back squat's exercise history → Today reads Done.
- * 5. 'This hurts' offers Stop and gentler options and never push-through copy; 'I don't like this
+ * 5. 'Something hurts' offers Stop and never push-through copy; 'I don't like this
  *    exercise' on the Romanian deadlift persists (SQL and Profile → Exercises), and next week's
  *    session no longer prescribes it.
  * Then a week 1 the real generator built (no fixture): a blank-1RM hybrid profile, Today → Build
@@ -553,11 +553,10 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await detail.getByTestId('exercise-history-open').filter({ hasText: 'Back squat' }).click();
 		const sheet = page.getByTestId('exercise-history-sheet');
 		await expect(sheet.getByRole('heading', { name: 'Back squat' })).toBeVisible();
-		// One session, as one row: four working sets of 5, 5, 5 and 4 reps, the heaviest 100 kg.
+		// One session, as one line: four working sets' reps (5, 5, 5 and 4), the heaviest 100 kg.
 		await expect(sheet.getByTestId('history-session')).toHaveCount(1);
-		await expect(sheet.getByTestId('history-session')).toContainText('4 × 4–5');
-		await expect(sheet.getByTestId('history-session')).toContainText('100 kg');
-		await expect(sheet.getByTestId('history-best')).toHaveText(/^Best estimated max [\d.]+ kg$/);
+		await expect(sheet.getByTestId('history-session')).toHaveText(/100 kg\s*(\d, ){3}\d\s*$/);
+		await expect(sheet).toHaveAccessibleDescription(/^Best estimated max [\d.]+ kg$/);
 		await shoot(page, testInfo, 'exercise-history');
 		await sheet.getByRole('button', { name: 'Close' }).click();
 		await expect(sheet).toBeHidden();
@@ -578,7 +577,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 // ---- Journey 5 --------------------------------------------------------------------------------
 
 const J5 =
-	"journey 5: This hurts offers Stop and gentler options, never push-through; I don't like this exercise persists and next week drops it";
+	"journey 5: Something hurts offers Stop, never push-through; I don't like this exercise persists and next week drops it";
 
 async function preferenceJourney(page: Page, request: APIRequestContext, testInfo: TestInfo) {
 	await withoutCoach(page);
@@ -587,24 +586,17 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 	expect(nextWeek.date > seeded.today).toBe(true);
 	const workoutId = await startFromToday(page, testInfo, 'pain-today-start');
 
-	await test.step('This hurts: Stop first, gentler options for the knee, never push-through', async () => {
+	await test.step('Something hurts: one choice, Stop, never push-through', async () => {
 		await goToExercise(page, 'Leg press');
-		// This hurts is What happened?'s now (v2/11f); its sheet still has the details until v2/11h.
+		// Something hurts is What happened?'s (v2/11f), and one choice (v2/11h).
 		await setScreen(page).getByTestId('set-more').click();
 		await page.getByTestId('what-happened').getByTestId('happened-pain').click();
 		await expect(painSheet(page)).toBeVisible();
-		// Where it hurts is folded under Add details (optional).
-		await painSheet(page).getByTestId('pain-details-toggle').click();
-		await painSheet(page)
-			.getByTestId('pain-area')
-			.getByRole('radio', { name: 'Knee', exact: true })
-			.check();
-		const choices = painSheet(page).locator(
-			'[data-testid="pain-stop"], [data-testid="alternative"]'
+		await expect(painSheet(page).getByTestId('pain-stop-sentence')).toHaveText(
+			'I’ll mark the rest of leg press as skipped and take you to Romanian deadlift.'
 		);
-		await expect(choices.first()).toHaveAttribute('data-testid', 'pain-stop');
-		await expect(painSheet(page).getByTestId('alternative').first()).toBeVisible();
-		expect(await painSheet(page).getByTestId('alternative').count()).toBeGreaterThan(0);
+		await expect(painSheet(page).getByTestId('pain-stop')).toHaveText('Stop leg press');
+		await expect(painSheet(page).getByTestId('alternative')).toHaveCount(0);
 		expect((await painSheet(page).innerText()).match(PUSH_THROUGH)).toBeNull();
 		await shoot(page, testInfo, 'pain');
 
@@ -615,13 +607,13 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 		expect((await main(page).innerText()).match(PUSH_THROUGH)).toBeNull();
 		await shoot(page, testInfo, 'pain-stopped');
 		await synced(page);
-		const reports = await query<{ area: string; action: string }>(
+		const reports = await query<{ area: string | null; action: string }>(
 			`select p.body_area as area, p.action
 			   from pain_reports p join workouts w on w.id = p.workout_id
 			  where w.client_id = $1 and p.deleted_at is null`,
 			[workoutId]
 		);
-		expect(reports).toEqual([{ area: 'knee', action: 'stopped' }]);
+		expect(reports).toEqual([{ area: null, action: 'stopped' }]);
 	});
 
 	let instead = '';

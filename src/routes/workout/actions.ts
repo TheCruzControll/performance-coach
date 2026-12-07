@@ -156,8 +156,18 @@ export function dislike(
 }
 
 /**
+ * The exercise Skip exercise (and Stop, in Something hurts) at `position` goes to: the next one
+ * with something to do after it, else the first before it; null when there is none. The pain
+ * sheet's sentence names it, so the sentence and the skip agree.
+ */
+export function nextAfterSkip(view: WorkoutView, position: number): SlotView | null {
+	const left = view.slots.filter((s) => s.position !== position && toDo(s) !== null);
+	return left.find((s) => s.position > position) ?? left[0] ?? null;
+}
+
+/**
  * Skip exercise at `position`: a skipped set for each planned set not done yet, and the move to
- * the next exercise with something to do (after it, else before it); none when there is none.
+ * the next exercise with something to do (nextAfterSkip); none when there is none.
  */
 export function skipExercise(
 	view: WorkoutView,
@@ -175,8 +185,7 @@ export function skipExercise(
 		sets
 	};
 	const mutation = createMutation('exercise.skip', { workoutId: view.workout.id, at, payload });
-	const left = view.slots.filter((s) => s.position !== position && toDo(s) !== null);
-	const next = left.find((s) => s.position > position) ?? left[0];
+	const next = nextAfterSkip(view, position);
 	const followUps: LocalAction[] = next
 		? [{ type: 'goTo', workoutId: view.workout.id, position: next.position }]
 		: [];
