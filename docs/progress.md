@@ -435,6 +435,9 @@ and updates milestones.md.
   build: `v2/18f` (the goal, which has 0.15 KB of room on `/(app)/progress` and needs the goal's
   code kept out of the home's initial JS, or an owner decision). `v2/05`, `v2/08`, `v2/10`, `v2/11`
   (with `v2/11k`), `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
+  through train PR 904, and `v2/13h` (PR 906) through train PR 909. `v2/15g` (PR 842) is parked over the lift route's JS budget and `v2/15h` waits on it.
+  `v2/11k` (PR 908) and `v2/18f` (the goal) are in review. `v2/05`,
+  `v2/08`, `v2/10`, `v2/12`, `v2/13`, `v2/14`, `v2/16`, `v2/17`, `v2/19` and `v2/20` are complete
   (`plan/queue.md`).
 - **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
   found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
@@ -451,6 +454,30 @@ and updates milestones.md.
   `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
   on the run's Log segment was left open, and `v2/13d` closed it. `precacheKb` and
   `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
+- **Instrument v2 the goal as a sheet, the phase it suggests, and each goal's way on (`v2/18f`), the
+  last of six for `v2/18`.** The goal is the weight sheet's last steps (`WeightSheet`, `mode` goal):
+  `Your goal` (a `Goal weight` stepper, `By` · the day ›, the rate line `That is about 0.2 kg a week
+from here.` or `That holds you where you are.`, `Save goal`, and `Clear the goal` with one set),
+  `By when?` (a date after today), and once a saved goal moves the weight by the tolerance and the
+  server suggests a phase, `Switch to a cut?` (`Switch to a cut`, toast `Goal saved. You’re on a cut
+now`, or a way to keep eating as now, `Keep holding my weight`, toast `Goal saved`; only the phase
+  is set, Q1). `Goal` (named `Goal, 78.0 kg by 28 March`) opens it at the goal, with a goal and a
+  weigh-in; `Set a goal` (no goal) and `What next` (the sentence says reached) open it at today's
+  trend and twelve weeks on. The home's budget decided the shape: every goal word is in the lazy
+  chunk or built on the server (`goalName`, `weight.more`, `ListRow` props), and Goal is one button
+  that CSS places at the end of the phone's top line and of the desk column's name line
+  (`/(app)/progress` 61.9 KB of 62 in CI run 47841538868; docs/performance.md). The
+  open questions Q1 to Q14 and C1 to C4 are known gaps until the owner answers. Folded in from the
+  `v2/18e` review: Try again on Weigh-ins puts the focus on the first row, the midnight restart no
+  longer wipes a failed save's line, and `/progress/weight` is 53.1 KB. Fix round 1: nothing is
+  posted once the sheet is closing (Keep, then Switch under the finger, wrote the declined phase); a
+  goal starts at the trend to one decimal, so holding at the stepper's start is a maintain goal
+  (`You are holding at 80, as planned`), not a gain of 0.04 kg reached at once; a goal's answer
+  that comes back after the sheet closed still says its words; the midnight restart waits for a
+  refused weight or day too, and gives the focus to the control that opened the step it left;
+  `Clear the goal` keeps the focus while it works; Switch is described by the question's words;
+  Goal is 44 px wide. The e2e run (the new tests in `e2e/progress-weight.serial.e2e.ts`) and the
+  budgets job are CI's to prove.
 - **Instrument v2 change or delete a weigh-in, and every one on Weigh-ins (`v2/18e`), the fifth of
   six for `v2/18`.** A weigh-in under Body weight's chart is a button that opens the log's own
   sheet (`WeightSheet`, `mode` edit): the stepper at its weight over its day, which stays, one
@@ -465,7 +492,8 @@ weigh-in is already gone.` and the page reads again as the sheet closes. `Earlie
   is why the entries are `FigureRows` button rows (`onopen`, `onintent`) and Earlier entries a
   `ListRow` under its own hairline, as spec 13.4 plans: `/(app)/progress` is 61.8 KB (CI run
   47814457341; 61.84 on a local build) of 62, with 10.9 KB CSS, and `/(app)/progress/weight`
-  52.9 KB and 7.4 KB, with the precache at 290 files and 1,085.7 KB (docs/performance.md); about
+  53.1 KB (CI run 47820000516, the fix round's head) and 7.4 KB, with the precache at 290 files and
+  1,085.7 KB (docs/performance.md); about
   0.15 KB is left for `v2/18f`. The sheet restarts from the new day when the page's day
   turns under it, and its focus return moved into it (the page's `logClosed` is gone). Not here: the
   goal (`v2/18f`). Fix round 1: Weigh-ins lets go of its sheet when left (`leave()`), its rows

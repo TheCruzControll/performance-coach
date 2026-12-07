@@ -1,7 +1,7 @@
 /**
- * The words of Body weight's weight sheet (spec v2/18 5.2 to 5.4 and 5.9), built in the browser, in
+ * The words of Body weight's weight sheet (spec v2/18 5.2 to 5.6 and 5.9), built in the browser, in
  * the sheet's chunk: the day line, the hint under the stepper, the button, the days to pick from,
- * the change and delete steps and the toast. Pure and client-safe: it imports no analytics module (the guard in
+ * the change and delete steps, the goal, its day and the phase it suggests, and the toasts. Pure and client-safe: it imports no analytics module (the guard in
  * scripts/analytics-client-imports.test.ts), so the range and the tolerance come to the sheet in
  * WeightParts. Route-local to Progress.
  *
@@ -10,9 +10,10 @@
  */
 import { addDays, daysBetween, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { dayWords } from '#lib/domain/coach/recorded.ts';
+import type { NutritionPhase } from '#lib/domain/profile/catalog.ts';
 import { cleanFloat, NBSP, type WeightUnit } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekday-info.ts';
-import type { WeighIn } from './screen.ts';
+import type { SheetWeight, WeighIn } from './screen.ts';
 
 const MONTHS = [
 	'January',
@@ -219,3 +220,123 @@ export const changePayload = (
 	value: number,
 	unit: WeightUnit
 ): { id: number; value: number; unit: WeightUnit } => ({ id, value, unit });
+
+// ---- The goal (5.5) and the phase it suggests (5.6), v2/18f ------------------------------------
+
+/** A new goal's day: twelve weeks from today (D16). */
+export const GOAL_DAYS = 84;
+
+/**
+ * Where the goal sheet starts: the goal's own target and day; with none, or from What next
+ * (`hold`), the trend today at the stepper's places and twelve weeks on (D16). A goal whose day has
+ * passed starts at twelve weeks on, a day it can be saved for.
+ */
+export function goalStart(
+	weight: Pick<SheetWeight, 'unit' | 'today' | 'recent' | 'trend' | 'goal'>,
+	hold: boolean
+): { value: number; by: IsoDate } {
+	const { today, goal } = weight;
+	const later = addDays(today, GOAL_DAYS);
+	if (goal && !hold) {
+		return {
+			value: stepperValue(goal.targetWeight),
+			by: goal.targetOn > today ? goal.targetOn : later
+		};
+	}
+	const from = weight.trend ?? weight.recent[0]?.weight ?? FIRST_WEIGHT[weight.unit];
+	return { value: stepperValue(from), by: later };
+}
+
+/**
+ * The rate line under By: the weight a week from the trend to the goal by its day, at least 0.1;
+ * within the tolerance of the trend it holds the owner where they are.
+ */
+export function goalRate(
+	target: number,
+	by: IsoDate,
+	trend: number,
+	today: IsoDate,
+	unit: WeightUnit,
+	tolerance: number
+): string {
+	const diff = Math.abs(target - trend);
+	if (diff < tolerance) return 'That holds you where you are.';
+	// A day on or before today (only a refused one) is read as one day, never as no time at all.
+	const weeks = Math.max(daysBetween(today, by), 1) / 7;
+	const rate = Math.max(0.1, cleanFloat(diff / weeks, 1));
+	return `That is about ${weightText(rate, unit)} a week from here.`;
+}
+
+/** What a goal's day must be: after today (the server's own words). */
+export const notAfterToday = (day: IsoDate, today: IsoDate): string | null =>
+	day <= today ? 'Pick a day after today' : null;
+
+/** What Save goal posts (?/setGoal): the target and its day, in the owner's unit. */
+export const goalPayload = (
+	targetWeight: number,
+	targetOn: IsoDate,
+	unit: WeightUnit
+): { targetWeight: number; targetOn: IsoDate; unit: WeightUnit } => ({
+	targetWeight,
+	targetOn,
+	unit
+});
+
+/** The phase a saved goal suggests (setGoal's `phasePrompt`). */
+export type PhasePrompt = 'cut' | 'bulk';
+
+/**
+ * Whether the phase question follows a saved goal (5.5): the server suggests a phase, and the goal
+ * moves the weight by the tolerance or more from where it starts.
+ */
+export const asksPhase = (
+	prompt: PhasePrompt | null | undefined,
+	target: number,
+	start: number,
+	tolerance: number
+): prompt is PhasePrompt => !!prompt && Math.abs(target - start) >= tolerance;
+
+/** How the owner eats now, by the profile's phase; none said, `null`. */
+const EATING: Record<NutritionPhase | 'none', string> = {
+	maintenance: 'you’re eating to hold your weight',
+	none: 'you haven’t said how you’re eating',
+	recomp: 'you’re eating to recomp',
+	bulk: 'you’re eating to gain',
+	cut: 'you’re eating to lose'
+};
+
+/** The way out of the phase question: keep eating as now (Paper's "Keep holding my weight"). */
+const KEEP: Record<NutritionPhase | 'none', string> = {
+	maintenance: 'Keep holding my weight',
+	none: 'Not now',
+	recomp: 'Keep my recomp',
+	bulk: 'Keep bulking',
+	cut: 'Keep cutting'
+};
+
+/** The phase step's title: 'Switch to a cut?' (Q2: no speed is named). */
+export const phaseTitle = (prompt: PhasePrompt): string => `Switch to a ${prompt}?`;
+
+/** Its one filled button: 'Switch to a cut'. */
+export const phaseSwitch = (prompt: PhasePrompt): string => `Switch to a ${prompt}`;
+
+/**
+ * Its words (Q1: only the phase is set, and the next plan is built for it): 'This goal means
+ * losing 1.4 kg, and you’re eating to hold your weight. If you switch, your next plan is built for
+ * a cut.'
+ */
+export const phaseWords = (
+	prompt: PhasePrompt,
+	change: number,
+	unit: WeightUnit,
+	phase: NutritionPhase | null
+): string =>
+	`This goal means ${prompt === 'cut' ? 'losing' : 'gaining'} ${weightText(change, unit)}, and ${EATING[phase ?? 'none']}. If you switch, your next plan is built for a ${prompt}.`;
+
+/** The quiet way out, by the phase now: 'Keep holding my weight', 'Not now'. */
+export const phaseKeep = (phase: NutritionPhase | null): string => KEEP[phase ?? 'none'];
+
+/** The toasts: a goal saved (the phase left as it was), with the phase switched, and cleared. */
+export const GOAL_SAVED = 'Goal saved';
+export const phaseToast = (prompt: PhasePrompt): string => `Goal saved. You’re on a ${prompt} now`;
+export const GOAL_CLEARED = 'Goal cleared';

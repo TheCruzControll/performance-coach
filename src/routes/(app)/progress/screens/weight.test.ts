@@ -268,7 +268,7 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 		expect('guide' in lineOf(view)).toBe(false);
 	});
 
-	it('lists the two newest weigh-ins as rows, with their words, then Earlier entries', () => {
+	it('lists the two newest weigh-ins as rows, with their words, then Earlier entries and Set a goal', () => {
 		expect(screen.weight!.rows).toEqual([
 			{
 				kind: 'entry',
@@ -286,7 +286,9 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 				name: 'Monday 16 November',
 				value: kg('80.0')
 			},
-			{ kind: 'link', key: 'earlier', name: 'Earlier entries', href: '/progress/weight' }
+			{ kind: 'link', key: 'earlier', name: 'Earlier entries', href: '/progress/weight' },
+			// No goal (v2/18f): the goal sheet, from today's trend.
+			{ kind: 'goal', name: 'Set a goal', answer: 'A weight and a date', hold: true }
 		]);
 	});
 
@@ -385,11 +387,12 @@ describe('two weigh-ins are two rows in any period, and Earlier entries leads to
 			expect(rows.map((r) => (r.kind === 'entry' ? r.day : r.kind))).toEqual([
 				day(-3),
 				day(-40),
-				'link'
+				'link',
+				'goal'
 			]);
 		}
 		const empty = weightScreen(viewOf({ weighIns: E, period: '4w' })).weight!.rows;
-		expect(empty.map((r) => r.kind)).toEqual(['entry', 'entry', 'link']);
+		expect(empty.map((r) => r.kind)).toEqual(['entry', 'entry', 'link', 'goal']);
 	});
 
 	it('leads to Weigh-ins over the period, the default left out, only past two weigh-ins', () => {
@@ -406,7 +409,7 @@ describe('two weigh-ins are two rows in any period, and Earlier entries leads to
 		expect(weighInsHref('26w')).toBe('/progress/weight?period=26w');
 		// Two weigh-ins are both shown: there is nothing earlier.
 		const two = weightScreen(viewOf({ weighIns: three.slice(1) })).weight!;
-		expect(two.rows.map((r) => r.kind)).toEqual(['entry', 'entry']);
+		expect(two.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'goal']);
 		expect(two.entries).toHaveLength(2);
 		expect(weightScreen(viewOf({ weighIns: [] })).weight!.entries).toEqual([]);
 	});
@@ -421,7 +424,8 @@ describe('two weigh-ins are two rows in any period, and Earlier entries leads to
 				weight: 85,
 				name: 'Thursday 1 May 2025',
 				value: kg('85.0')
-			}
+			},
+			{ kind: 'goal', name: 'Set a goal', answer: 'A weight and a date', hold: true }
 		]);
 	});
 });
@@ -493,7 +497,7 @@ describe('no weigh-in in the period, some before (S3)', () => {
 	});
 
 	it('keeps the rows, and the trend today for the sheets', () => {
-		expect(screen.weight!.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'link']);
+		expect(screen.weight!.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'link', 'goal']);
 		expect(screen.weight!.trend).toBe(80);
 		expect(screen.weight!.log).toBe('Log today’s weight');
 	});
@@ -524,7 +528,8 @@ describe('the first week (C)', () => {
 			chart: null,
 			state: null
 		});
-		expect(screen.weight!.rows).toHaveLength(2);
+		// The two weigh-ins, and Set a goal (v2/18f).
+		expect(screen.weight!.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'goal']);
 	});
 
 	it('explains the trend only, without the goal and the table', () => {
@@ -749,8 +754,9 @@ describe('a goal behind the plan (F)', () => {
 		const last = screen.how.twins[0]!.table.rows.at(-1) as ChartTableRow;
 		expect(last.values).toEqual(['80.0', '78.8']);
 		expect(screen.weight!.goal).toEqual({ targetWeight: 78, targetOn: day(70), startWeight: 79 });
-		// The Goal button arrives with the goal sheet (v2/18f).
-		expect(screen.weight!.goalName).toBeNull();
+		// Goal, named by what it opens on (v2/18f); no row to set one, and no What next.
+		expect(screen.weight!.goalName).toBe(`Goal, ${kg('78.0')} by 27 January`);
+		expect(screen.weight!.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'link']);
 	});
 });
 
@@ -952,5 +958,97 @@ describe('the sheets’ start and the phase', () => {
 		expect(weightHref('12w')).toBe('/progress?view=weight');
 		expect(weightHref('4w')).toBe('/progress?view=weight&period=4w');
 		expect(weightHref('all')).toBe('/progress?view=weight&period=all');
+	});
+});
+
+describe('the goal’s way on: Goal, Set a goal and What next (v2/18f)', () => {
+	const kinds = (screen: ReturnType<typeof weightScreen>) => screen.weight!.rows.map((r) => r.kind);
+	const goalRow = (screen: ReturnType<typeof weightScreen>) =>
+		screen.weight!.rows.find((r) => r.kind === 'goal');
+
+	it('offers Set a goal with no goal, and no Goal', () => {
+		const screen = weightScreen(viewOf({ weighIns: A }));
+		expect(goalRow(screen)).toEqual({
+			kind: 'goal',
+			name: 'Set a goal',
+			answer: 'A weight and a date',
+			hold: true
+		});
+		expect(screen.weight!.goalName).toBeNull();
+	});
+
+	it('gives the home the rows after the entries as ListRow’s props', () => {
+		expect(weightScreen(viewOf({ weighIns: A })).weight!.more).toEqual([
+			{ title: 'Earlier entries', href: '/progress/weight', 'data-testid': 'weight-earlier' },
+			{
+				title: 'Set a goal',
+				value: 'A weight and a date',
+				'aria-haspopup': 'dialog',
+				'data-testid': 'weight-goal-row'
+			}
+		]);
+		// Behind the goal: Earlier entries alone.
+		expect(weightScreen(viewOf({ weighIns: A, goal: F })).weight!.more).toEqual([
+			{ title: 'Earlier entries', href: '/progress/weight', 'data-testid': 'weight-earlier' }
+		]);
+	});
+
+	it('offers What next once the goal is reached, beside Goal', () => {
+		const screen = weightScreen(viewOf({ weighIns: A, goal: G }));
+		expect(screen.statement).toBe('You reached 80, two weeks early');
+		expect(goalRow(screen)).toEqual({
+			kind: 'goal',
+			name: 'What next',
+			answer: 'Hold here or a new goal',
+			hold: true
+		});
+		expect(screen.weight!.goalName).toBe(`Goal, ${kg('80.0')} by 8 December`);
+		expect(screen.weight!.more.at(-1)).toMatchObject({
+			title: 'What next',
+			value: 'Hold here or a new goal'
+		});
+	});
+
+	it('offers no What next while the sentence does not say reached: stale, or its first week', () => {
+		// The weight stopped ten days ago at the goal's weight: the sentence says since when.
+		const stale = weightScreen(viewOf({ weighIns: D, goal: { ...G, startOn: day(-45) } }));
+		expect(stale.statement).toMatch(/^You haven’t weighed in since/);
+		expect(kinds(stale)).toEqual(['entry', 'entry', 'link']);
+		expect(stale.weight!.goalName).toBe(`Goal, ${kg('80.0')} by 8 December`);
+		const first = weightScreen(
+			viewOf({
+				weighIns: C,
+				goal: { startOn: day(-2), startWeight: 82, targetOn: day(20), targetWeight: 80 }
+			})
+		);
+		expect(kinds(first)).toEqual(['entry', 'entry']);
+	});
+
+	it('keeps Goal, and offers nothing new, in an empty period with a goal', () => {
+		const goal = { startOn: day(-60), startWeight: 82, targetOn: day(30), targetWeight: 78 };
+		const screen = weightScreen(viewOf({ weighIns: E, period: '4w', goal }));
+		expect(kinds(screen)).toEqual(['entry', 'entry', 'link']);
+		expect(screen.weight!.goalName).toBe(`Goal, ${kg('78.0')} by 18 December`);
+	});
+
+	it('draws nothing of the goal with no weigh-in, a goal or none', () => {
+		const none = weightScreen(viewOf({ weighIns: [] }));
+		expect(none.weight!.rows).toEqual([]);
+		expect(none.weight!.more).toEqual([]);
+		expect(none.weight!.goalName).toBeNull();
+		const kept = weightScreen(viewOf({ weighIns: [], goal: F }));
+		expect(kept.weight!.goalName).toBeNull();
+		expect(kept.weight!.more).toEqual([]);
+	});
+
+	it('names Goal in the owner’s unit, with the year of a far day', () => {
+		const lb = weightScreen(
+			viewOf({
+				weighIns: daily(-20, -1, 176),
+				unit: 'lb',
+				goal: { startOn: day(-21), startWeight: 180, targetOn: '2028-03-28', targetWeight: 170 }
+			})
+		);
+		expect(lb.weight!.goalName).toBe(`Goal, 170.0${NBSP}lb by 28 March 2028`);
 	});
 });
