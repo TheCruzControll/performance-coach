@@ -52,6 +52,16 @@ describe('MenuRow', () => {
 		expect(draw()).not.toContain('data-state');
 	});
 
+	it('line draws a second line under the words, both in the row’s name (v2/11e, Add an exercise)', () => {
+		const html = draw({ line: 'Needs a barbell', 'data-testid': 'picker-option' });
+		expect(html).toContain('class="row lined"');
+		expect(html).toContain(
+			'<span class="words"><span><span>Warm-up</span></span><span class="line">Needs a barbell</span></span>'
+		);
+		expect(draw()).not.toContain('lined');
+		expect(draw()).not.toContain('class="line"');
+	});
+
 	it('marks the current row as the step, and each of the three with it', () => {
 		const html = draw({ current: true, column: true, trailing: 'Now', 'data-state': 'current' });
 		expect(html).toContain('aria-current="step"');

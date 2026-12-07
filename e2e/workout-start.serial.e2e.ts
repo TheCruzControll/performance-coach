@@ -470,7 +470,11 @@ test.describe('the kit held or unreachable', () => {
 		release();
 		await expect(page).toHaveURL(/\/workout$/);
 		// An ad-hoc strength workout starts with no exercises (adhoc.ts).
-		await expect(page.getByTestId('workout-no-exercises')).toBeVisible();
+		const empty = page.getByTestId('workout-no-exercises');
+		await expect(empty).toBeVisible();
+		await expect(empty.getByRole('heading', { name: 'No exercises yet' })).toBeVisible();
+		await expect(empty).toContainText('Add one from your list. It saves on this device as you go.');
+		await expect(empty.getByTestId('add-first-exercise')).toHaveText('Add an exercise');
 	});
 
 	test('with no kit saved, a kit that never comes is given up on within 1.5 s: the offline state', async ({

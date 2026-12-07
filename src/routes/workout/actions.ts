@@ -8,9 +8,17 @@
  *   under its own client id, and moves on to the next exercise with something left to do.
  * - This hurts sends the owner's choice with its pain report, the choice first (reportPain).
  * - Add my own exercise, when nothing fits: the new exercise under the device's client id, then
- *   today's swap to it (replaceWithOwn), so its sets log at once, offline too.
+ *   today's swap to it (replaceWithOwn), so its sets log at once, offline too. The form's Save
+ *   (saveOwn, v2/11e) makes it, from the picker or a swap, and ownTarget names what it replaces.
  */
-import { createExercise } from '#lib/client/workout/library.ts';
+import {
+	addCustomExercise,
+	createExercise,
+	customLibraryExercise,
+	joinLibrary,
+	type Library
+} from '#lib/client/workout/library.ts';
+import type { WorkoutStore } from '#lib/client/workout/store.ts';
 import type { BodyArea, Severity } from '#lib/domain/profile/catalog.ts';
 import type { CustomExercise } from '#lib/domain/training/types.ts';
 import type {
@@ -26,6 +34,7 @@ import { createMutation } from '#lib/domain/workout/mutations.ts';
 import { slotAt } from '#lib/domain/workout/selectors.ts';
 import { QUICK_ACTIONS, rankFor, unfinishedSets } from '#lib/domain/workout/substitution.ts';
 import type { PainChoice, QuickAction } from '#lib/domain/workout/substitution.ts';
+import type { Replaced } from './custom-exercise.ts';
 
 /** The quick actions that pick an alternative first. */
 export type SwapAction = Extract<
@@ -83,6 +92,49 @@ export function replaceWithOwn(
 ): [Mutation, Mutation] {
 	const created = createExercise(view.workout.id, exercise, at);
 	return [created, substitute(view, position, created.entityId, 'suggest_alternative', at)];
+}
+
+/**
+ * What the form starts from when it replaces what `position` performs (v2/11e): its name and its
+ * movement pattern (the cached library's, else the plan's) and bout; none when no pattern is known.
+ */
+export function ownTarget(
+	view: WorkoutView,
+	position: number,
+	library: Pick<Library, 'exercises'> | null
+): (Replaced & { name: string }) | null {
+	const slot = slotAt(view, position);
+	if (!slot) return null;
+	const listed = library?.exercises.find((e) => e.id === slot.exerciseId);
+	const planned = slot.kit?.exercise.id === slot.exerciseId ? slot.kit.exercise : null;
+	const pattern = listed?.pattern ?? planned?.pattern;
+	const name = view.exercises[slot.exerciseId]?.name ?? 'Exercise';
+	return pattern ? { name, pattern, defaultSeconds: listed?.defaultSeconds } : null;
+}
+
+/**
+ * The form's Save (v2/11e), in one dispatch: with `replacing` (a swap that found nothing fits) the
+ * new exercise in place of what that position performs, today only; else (the picker) after the
+ * session's last exercise and current. The new exercise joins the cached library too. From the
+ * picker there is nothing to add to without a library, which the picker never offers without.
+ */
+export function saveOwn(
+	store: Pick<WorkoutStore, 'dispatch' | 'getLibrary' | 'saveLibrary'>,
+	view: WorkoutView,
+	exercise: CustomExercise,
+	{ library, replacing }: { library: Library | null; replacing: number | null },
+	at: string
+): void {
+	if (replacing === null) {
+		if (library) void addCustomExercise(store, view, exercise, library.units, at);
+		return;
+	}
+	const [created, swap] = replaceWithOwn(view, replacing, exercise, at);
+	store.dispatch(created, swap);
+	if (library) {
+		const listed = customLibraryExercise(created.entityId, exercise, library.units);
+		void joinLibrary(store, listed).catch(() => {});
+	}
 }
 
 /** The confirmed dislike of what `position` performs, replaced by `toExerciseId`. */

@@ -14,13 +14,12 @@
   - Ask the coach opens Coach with 'Can we change today's workout?' about this workout (a link:
     ui/ask-link.ts, so the workout loads no coach module; the workout stays on the device).
   Everything comes from the start kit, so it all works offline. When nothing fits, the list says
-  why and offers Add my own exercise (CustomExerciseSheet, loaded then, in this sheet's place:
-  the new exercise and today's swap to it, actions.ts replaceWithOwn) and Skip exercise. Each
-  change is one dispatch, written on the device first.
+  why and offers Add my own exercise (`onaddown`: the strength view draws the form as a screen in
+  the set's place, v2/11e, and runs the new exercise and today's swap to it, actions.ts
+  replaceWithOwn) and Skip exercise. Each change is one dispatch, written on the device first.
 -->
 <script lang="ts">
 	import type { ChunkLoad } from '#lib/client/workout/active.svelte.ts';
-	import { customLibraryExercise, joinLibrary, type Library } from '#lib/client/workout/library.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
 	import {
@@ -28,7 +27,6 @@
 		dislikeConfirmation,
 		QUICK_ACTION_COPY
 	} from '#lib/domain/workout/copy.ts';
-	import type { CustomExercise } from '#lib/domain/training/types.ts';
 	import type { KitAlternative, WorkoutView } from '#lib/domain/workout/index.ts';
 	import { slotAt } from '#lib/domain/workout/selectors.ts';
 	import { effectsOf } from '#lib/domain/workout/substitution.ts';
@@ -37,18 +35,9 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { tick } from 'svelte';
-	import {
-		alternativesFor,
-		dislike,
-		replaceWithOwn,
-		reportPain,
-		skipExercise,
-		substitute
-	} from './actions.ts';
+	import { alternativesFor, dislike, reportPain, skipExercise, substitute } from './actions.ts';
 	import type { PainDetails, SwapAction } from './actions.ts';
 	import AlternativeList from './AlternativeList.svelte';
-	import type CustomExerciseSheet from './CustomExerciseSheet.svelte';
-	import type { Replaced } from './custom-exercise.ts';
 	import type PainSheet from './PainSheet.svelte';
 
 	interface Props {
@@ -60,9 +49,11 @@
 		load: ChunkLoad;
 		/** Opens Finish, after End the workout here. */
 		onfinish: () => void;
+		/** Add my own exercise, in place of the one at `position` for this session: the form. */
+		onaddown: (position: number) => void;
 	}
 
-	let { view, request, store, load, onfinish }: Props = $props();
+	let { view, request, store, load, onfinish, onaddown }: Props = $props();
 
 	type Step =
 		| { kind: 'menu' }
@@ -117,31 +108,10 @@
 		send(substitute(view, position, to, action, now()));
 	}
 
-	// Add my own exercise, when nothing fits: the form in this sheet's place, with the cached
-	// library for its name check and the exercise being replaced for its defaults.
-	let Custom = $state.raw<typeof CustomExerciseSheet | null>(null);
-	let creating = $state(false);
-	let library = $state.raw<Library | null>(null);
-	let replaced = $state.raw<(Replaced & { name: string }) | null>(null);
-	async function addOwn() {
-		const module = await load(() => import('./CustomExerciseSheet.svelte'));
-		if (!module || !slot) return;
-		library = await store.getLibrary().catch(() => null);
-		const listed = library?.exercises.find((e) => e.id === slot.exerciseId);
-		const planned = slot.kit?.exercise.id === slot.exerciseId ? slot.kit.exercise : null;
-		const pattern = listed?.pattern ?? planned?.pattern;
-		replaced = pattern ? { name, pattern, defaultSeconds: listed?.defaultSeconds } : null;
-		[Custom, open, creating] = [module.default, false, true];
-	}
-
-	function createOwn(exercise: CustomExercise) {
-		const [created, swap] = replaceWithOwn(view, position, exercise, now());
-		store.dispatch(created, swap);
-		if (library)
-			void joinLibrary(
-				store,
-				customLibraryExercise(created.entityId, exercise, library.units)
-			).catch(() => {});
+	// Add my own exercise, when nothing fits: the strength view draws the form in the set's place.
+	function addOwn() {
+		open = false;
+		onaddown(position);
 	}
 
 	function report(choice: PainChoice, details: PainDetails) {
@@ -201,7 +171,7 @@
 				blocked={slot.kit?.blocked ?? []}
 				onchoose={(alternative) => pick(action, alternative)}
 				onskip={() => choose('skip')}
-				onaddown={() => void addOwn()}
+				onaddown={addOwn}
 			/>
 			<Button variant="ghost" icon="chevron-left" onclick={() => go({ kind: 'menu' })}>Back</Button>
 		{:else if step.kind === 'confirm' && confirmation}
@@ -224,10 +194,6 @@
 
 {#if Pain}
 	<Pain bind:open={hurting} {view} {position} onreport={report} />
-{/if}
-
-{#if Custom}
-	<Custom bind:open={creating} exercises={library?.exercises} {replaced} oncreate={createOwn} />
 {/if}
 
 <style>

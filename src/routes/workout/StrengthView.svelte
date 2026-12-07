@@ -51,12 +51,17 @@
     this device holds). A chunk that cannot load turns the page to 'App updated'.
   - The clock's sheet (ClockSheet.svelte, in the Shell) gets this view's rows (ActiveWorkout.strength):
     All exercises and Add an exercise (ExercisePicker, over the library cached on this device).
-  - All exercises (v2/11d, ExercisesScreen.svelte) is a screen in the set's place, not a sheet: the
-    set's screens stay mounted under it, hidden, so its typed numbers, its rest and its hold go on.
-    The top line shows its way back ('‹ Back squat', ActiveWorkout.aside) with no status and no
-    clock. Back and Escape return to the set, the focus on the clock; a row is a goTo (stored with
-    the workout) and the focus lands on the set screen's heading. The page's title is the
-    screen's while it shows.
+  - All exercises, Add an exercise and Add my own (v2/11d, v2/11e: ExercisesScreen.svelte,
+    ExercisePicker.svelte, CustomExerciseSheet.svelte as a screen) are screens in the set's place,
+    not sheets: the set's screens stay mounted under them, hidden, so its typed numbers, its rest
+    and its hold go on. The top line shows their way back (ActiveWorkout.aside: '‹ Back squat' for
+    All exercises, a × named Close for the other two) with no status and no clock. Back and Escape
+    return to where the screen was opened from (Add my own to the picker it came from, with its
+    search; the picker to All exercises or the set), the focus on the control that opened it; a row
+    of All exercises is a goTo (stored with the workout) and the focus lands on the set screen's
+    heading. An exercise added, or one of the owner's own made, closes the screen and is the set.
+    The page's title is the screen's while it shows.
+  - An empty session (v2/11e, D5) says 'No exercises yet' with one Add an exercise.
   - A substitute's or an added exercise's last session is not in the kit: when such a slot is
     current, its previous sets are fetched and attached to the workout (previous.ts, loaded then,
     or with the picker); offline, the hint says 'No earlier sets on this device'.
@@ -74,6 +79,7 @@
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import type * as Feedback from '#lib/client/workout/feedback.ts';
 	import { haptic } from '#lib/client/workout/haptic.ts';
+	import type { Library } from '#lib/client/workout/library.ts';
 	import {
 		clearHold,
 		heldSeconds,
@@ -98,8 +104,8 @@
 	} from '#lib/domain/workout/selectors.ts';
 	import { REST_STEP_MS } from '#lib/domain/workout/timers.ts';
 	import type { PainChoice } from '#lib/domain/workout/substitution.ts';
+	import type { CustomExercise } from '#lib/domain/training/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import type ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
 	import {
 		exerciseStateWords,
@@ -111,7 +117,10 @@
 	import { announcement, upNextWords } from '#lib/ui/workout/up-next-words.ts';
 	import { beforeNavigate } from '$app/navigation';
 	import { onMount, tick, untrack } from 'svelte';
+	import type * as OwnActions from './actions.ts';
 	import type { PainDetails } from './actions.ts';
+	import type { Replaced } from './custom-exercise.ts';
+	import type CustomExerciseSheet from './CustomExerciseSheet.svelte';
 	import type ExerciseActionsSheet from './ExerciseActionsSheet.svelte';
 	import type ExercisePicker from './ExercisePicker.svelte';
 	import type ExercisesScreen from './ExercisesScreen.svelte';
@@ -662,12 +671,19 @@
 		};
 	}
 
-	// ---- All exercises, a screen in the set's place (v2/11d) ------------------------------------
+	// ---- Screens in the set's place: All exercises, Add an exercise, Add my own (v2/11d, v2/11e) ---
 
+	type Aside = 'exercises' | 'add' | 'own';
 	let Exercises = $state.raw<typeof ExercisesScreen | null>(null);
+	let Picker = $state.raw<typeof ExercisePicker | null>(null);
+	let Custom = $state.raw<typeof CustomExerciseSheet | null>(null);
 	/** The screen in the set's place, once its chunk has loaded; null shows the set. */
-	let aside = $state<'exercises' | null>(null);
-	const asideShown = $derived(aside !== null && Exercises !== null);
+	let aside = $state<Aside | null>(null);
+	const asideShown = $derived(
+		(aside === 'exercises' && Exercises !== null) ||
+			(aside === 'add' && Picker !== null && active.store !== null) ||
+			(aside === 'own' && Custom !== null)
+	);
 	/** The set's screens' headings, which a goTo lands on. */
 	const SET_HEADING = '[data-testid="set-name"], #last-title';
 
@@ -691,12 +707,19 @@
 		}
 	}
 
+	const byId = (id: string) => () => document.getElementById(id);
+	const byTestId = (id: string) => () =>
+		document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	/** The set screen's heading, which a goTo or a new exercise lands on. */
+	const setHeading = () =>
+		document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main');
+
 	async function openExercises() {
 		const module = await load(() => import('./ExercisesScreen.svelte'));
 		if (!module) return;
 		Exercises = module.default;
 		aside = 'exercises';
-		void focusWhenFree(() => document.getElementById('exercises-title'));
+		void focusWhenFree(byId('exercises-title'));
 	}
 
 	/**
@@ -738,42 +761,92 @@
 			settle.start();
 	});
 
-	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
+	/** Where Add an exercise was asked from: what Back returns to, and where the focus goes. */
+	type AddFrom = 'clock' | 'exercises' | 'empty' | 'last';
+	let addFrom: AddFrom = 'clock';
+	/** The control each opener of the picker gets the focus back on. */
+	const ADD_OPENER: Record<AddFrom, string> = {
+		clock: 'workout-clock',
+		exercises: 'exercise-list-add',
+		empty: 'add-first-exercise',
+		last: 'add-exercise'
+	};
+
+	/** Add my own, while its screen shows. */
+	interface Own {
+		/** What the name starts as: the search that found nothing. */
+		name: string;
+		/** Where Back returns to: the picker it came from, or the set (a swap's Add my own). */
+		from: 'add' | 'set';
+		/** The exercise at this position is replaced, for this session (C6, C7): its swap follows. */
+		replacing: { position: number } | null;
+		/** What it replaces, for the form's defaults and its Use it instead. */
+		replaced: (Replaced & { name: string }) | null;
+		/** The cached library, for the name check and to join it. */
+		library: Library | null;
+	}
+	let owning = $state.raw<Own | null>(null);
+	/** The code that makes the exercise, loaded with the form so Save is one synchronous dispatch. */
+	let ownCode: typeof OwnActions | null = null;
+
+	/** The screen leaves for the set at once: the aside closes, and `focus` is where the focus goes. */
+	function leaveAside(focus: () => HTMLElement | null) {
+		aside = null;
+		owning = null;
+		settle.start('inert');
+		void focusWhenFree(focus);
+	}
+
+	/** Back from the top line's × or way back, or Escape: to where the screen was opened from. */
 	function closeAside() {
 		if (aside === null) return;
-		aside = null;
-		settle.start('inert');
-		void focusWhenFree(() => document.querySelector<HTMLElement>('[data-testid="workout-clock"]'));
+		if (aside === 'own' && owning?.from === 'add') {
+			aside = 'add';
+			owning = null;
+			void focusWhenFree(byTestId('picker-add-own'));
+		} else if (aside === 'add' && addFrom === 'exercises') {
+			aside = 'exercises';
+			void focusWhenFree(byTestId(ADD_OPENER.exercises));
+		} else {
+			const opener =
+				aside === 'own' ? 'exercise-line' : ADD_OPENER[aside === 'add' ? addFrom : 'clock'];
+			leaveAside(byTestId(opener));
+		}
 	}
 
-	/** A row: that exercise is the set, the focus on its heading. */
+	/** A row of All exercises: that exercise is the set, the focus on its heading. */
 	function goToExercise(position: number) {
 		if (aside === null) return;
-		aside = null;
-		settle.start('inert');
+		leaveAside(setHeading);
 		goTo(position);
-		void focusWhenFree(
-			() => document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main')
-		);
 	}
 
-	// The top line's way back while the screen shows (the Shell draws it, with no status or clock).
+	// The top line's way back while a screen shows (the Shell draws it, with no status or clock).
 	$effect(() => {
 		if (!asideShown) return;
-		active.aside = {
-			label: slot ? nameOf(slot.exerciseId) : 'Workout',
-			'data-testid': 'exercises-back',
-			onback: closeAside
-		};
+		active.aside =
+			aside === 'exercises'
+				? {
+						mark: 'back',
+						label: slot ? nameOf(slot.exerciseId) : 'Workout',
+						'data-testid': 'exercises-back',
+						onback: closeAside
+					}
+				: { mark: 'close', label: 'Close', 'data-testid': 'screen-close', onback: closeAside };
 		return () => (active.aside = null);
 	});
 
 	// The page's title is the screen's while it shows. Not a <title> element: Svelte never puts a
 	// page's title back, and the workout's own must come back.
+	const ASIDE_TITLE = {
+		exercises: 'All exercises',
+		add: 'Add an exercise',
+		own: 'Your own exercise'
+	} as const;
 	$effect(() => {
-		if (!asideShown) return;
+		if (!asideShown || aside === null) return;
 		const before = document.title;
-		document.title = 'All exercises · Performance Coach';
+		document.title = `${ASIDE_TITLE[aside]} · Performance Coach`;
 		return () => (document.title = before);
 	});
 
@@ -783,21 +856,68 @@
 		if (!document.querySelector('dialog[open]')) closeAside();
 	}
 
-	// Add an exercise: the picker, fetched on a button's first intent, opened afresh on each tap. The
+	// Add an exercise: the picker, fetched on a button's first intent, mounted afresh on each tap. The
 	// exercise picked is current at once and asks for its last session (lookUp), so previous.ts
 	// comes with the picker: a session with no lookup yet (an empty one) adds offline too.
-	let Picker = $state.raw<typeof ExercisePicker | null>(null);
-	let picking = $state.raw<object | null>(null);
 	function prefetchPicker() {
 		void load(() => import('./ExercisePicker.svelte')).then((module) => {
 			if (module) Picker = module.default;
 		});
 		void load(() => import('#lib/client/workout/previous.ts'));
 	}
-	function openPicker(event: MouseEvent) {
-		focusTapped(event);
+	async function openAdd(from: AddFrom) {
 		prefetchPicker();
-		picking = {};
+		const module = await load(() => import('./ExercisePicker.svelte'));
+		if (!module) return;
+		addFrom = from;
+		Picker = module.default;
+		aside = 'add';
+		void focusWhenFree(byId('picker-title'));
+	}
+
+	/**
+	 * Add my own, from the picker (`name` is what its search found nothing for) or a swap that found
+	 * nothing (`position`: the exercise it replaces for this session): the form, in the set's place,
+	 * with the cached library for its name check and the exercise being replaced for its defaults.
+	 */
+	async function openOwn(from: 'add' | 'set', name = '', position: number | null = null) {
+		const store = active.store;
+		if (!store) return;
+		const [module, actions] = await Promise.all([
+			load(() => import('./CustomExerciseSheet.svelte')),
+			load(() => import('./actions.ts'))
+		]);
+		if (!module || !actions) return;
+		const cached = await store.getLibrary().catch(() => null);
+		ownCode = actions;
+		owning = {
+			name,
+			from,
+			replacing: position === null ? null : { position },
+			replaced: position === null ? null : actions.ownTarget(view, position, cached),
+			library: cached
+		};
+		Custom = module.default;
+		aside = 'own';
+		void focusWhenFree(byId('custom-title'));
+	}
+
+	/**
+	 * Save on the form: the new exercise (exercise.create) is added after the last one and current
+	 * (from the picker), or replaces what the swap was for, today only (from a swap that found
+	 * nothing), in one dispatch; the set it makes is the screen.
+	 */
+	function createOwn(exercise: CustomExercise) {
+		const own = owning;
+		const code = ownCode;
+		if (!own || !code) return;
+		const { replacing, library } = own;
+		if (!replacing && !library) return;
+		const at = new Date().toISOString();
+		active.write((store) =>
+			code.saveOwn(store, view, exercise, { library, replacing: replacing?.position ?? null }, at)
+		);
+		leaveAside(setHeading);
 	}
 
 	// The clock sheet's rows for this view: All exercises and Add an exercise.
@@ -805,7 +925,7 @@
 		active.strength = {
 			exercises: view.slots.length > 0,
 			onexercises: () => void openExercises(),
-			onadd: openPicker,
+			onadd: () => void openAdd('clock'),
 			onaddintent: prefetchPicker
 		};
 	});
@@ -1037,7 +1157,7 @@
 							aria-haspopup="dialog"
 							onpointerdown={prefetchPicker}
 							onfocus={prefetchPicker}
-							onclick={openPicker}
+							onclick={() => void openAdd('last')}
 							data-testid="add-exercise">Add an exercise</button
 						>
 					</div>
@@ -1104,24 +1224,23 @@
 					</div>
 				</section>
 			{:else}
-				<div class="empty">
-					<EmptyState
-						icon="plate"
-						tone="strength"
-						title="No exercises yet"
-						description="Add one from your exercise list. It's saved on this device as you log, even offline."
-						data-testid="workout-no-exercises"
-					>
-						{#snippet actions()}
-							<Button
-								icon="plus"
-								onpointerdown={prefetchPicker}
-								onclick={openPicker}
-								data-testid="add-first-exercise">Add exercise</Button
-							>
-						{/snippet}
-					</EmptyState>
-				</div>
+				<!-- An empty session (D5): the statement shape, one Add an exercise. -->
+				<section class="state" aria-labelledby="empty-title" data-testid="workout-no-exercises">
+					<div class="room" aria-hidden="true"></div>
+					<div class="block empty">
+						<h2 id="empty-title" class="statement">No exercises yet</h2>
+						<p class="words">Add one from your list. It saves on this device as you go.</p>
+					</div>
+					<div class="action">
+						<Button
+							size="lg"
+							block
+							onpointerdown={prefetchPicker}
+							onclick={() => void openAdd('empty')}
+							data-testid="add-first-exercise">Add an exercise</Button
+						>
+					</div>
+				</section>
 			{/if}
 		{/key}
 	</div>
@@ -1131,10 +1250,29 @@
 			{items}
 			current={slot?.position}
 			ongo={goToExercise}
-			onadd={openPicker}
+			onadd={() => void openAdd('exercises')}
 			onaddintent={prefetchPicker}
 			unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
 			onretry={retry}
+		/>
+	{/if}
+	{#if Picker && active.store && (aside === 'add' || (aside === 'own' && owning?.from === 'add'))}
+		<!-- Kept mounted, hidden, while its form shows: Back returns to its search. -->
+		<Picker
+			{view}
+			store={active.store}
+			hidden={aside !== 'add'}
+			onpicked={() => leaveAside(setHeading)}
+			onown={(name) => void openOwn('add', name)}
+		/>
+	{/if}
+	{#if Custom && aside === 'own' && owning}
+		<Custom
+			as="screen"
+			exercises={owning.library?.exercises}
+			name={owning.name}
+			replaced={owning.replaced}
+			oncreate={createOwn}
 		/>
 	{/if}
 	{#if Stepper && screen}
@@ -1199,11 +1337,10 @@
 			store={active.store}
 			{load}
 			onfinish={() => (active.finishing = true)}
+			onaddown={(position) => void openOwn('set', '', position)}
 		/>
 	{/if}
-	{#if Picker && picking && active.store}
-		<Picker {view} request={picking} store={active.store} {load} />
-	{/if}
+
 	{#if History && viewing}<History request={viewing} />{/if}
 	<p class="visually-hidden" role="status" data-testid="up-next-said">{said}</p>
 </div>
@@ -1370,8 +1507,8 @@
 		padding-bottom: max(var(--space-10), calc(var(--safe-bottom) + var(--space-2-5)));
 	}
 
-	.empty {
-		padding: var(--space-2) max(var(--gutter), var(--safe-right)) var(--space-8)
-			max(var(--gutter), var(--safe-left));
+	/* D5: the words 12 apart (Paper), the statement above them. */
+	.block.empty {
+		gap: var(--space-3);
 	}
 </style>
