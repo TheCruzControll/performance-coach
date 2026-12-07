@@ -2,8 +2,8 @@
  * The strength view in a desktop window (1440 × 900): the set screen alone in the main column
  * (v2/10d; v2/10e centres it), the session's exercises on All exercises, a screen beside the set
  * (v2/11d, the clock sheet's row opens it), the current one marked aria-current, long names fitting
- * both; 'Your plan changed' beside the column, so the
- * centred set never moves as it arrives (v2/10f).
+ * both; 'The plan changed' (v2/11i), a 480 px dialog over the centred set, which never moves as it
+ * arrives.
  */
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -11,7 +11,8 @@ import {
 	boxOf,
 	DESKTOP_WIDTHS,
 	expectNoSideScroll,
-	layoutShiftDuring
+	layoutShiftDuring,
+	layoutWidth
 } from './desktop';
 import { captureScreen } from './support';
 import {
@@ -122,7 +123,7 @@ test.describe('the strength view on a desktop', () => {
 		);
 	});
 
-	test('“Your plan changed” arrives beside the column, under the ×, and the set does not move', async ({
+	test('“The plan changed” is a 480 px dialog centred over the set, which does not move; both answers by keyboard', async ({
 		page
 	}, testInfo) => {
 		const { strength } = await workoutDay();
@@ -148,25 +149,60 @@ test.describe('the strength view on a desktop', () => {
 		];
 		const before = await Promise.all(parts.map((part) => boxOf(part)));
 
-		const notice = page.getByTestId('workout-replanned');
+		const dialog = page.getByRole('dialog', { name: 'The plan changed' });
 		const shift = await layoutShiftDuring(page, async () => {
 			answer();
-			await expect(notice).toBeVisible();
+			await expect(dialog).toBeVisible();
 		});
-		expect(shift, 'layout shift as the notice arrives').toBe(0);
+		expect(shift, 'layout shift as the dialog arrives').toBe(0);
 		for (const [i, part] of parts.entries()) {
 			const after = await boxOf(part);
 			expect(Math.abs(after.y - before[i]!.y), `${part} stays`).toBeLessThanOrEqual(1);
 			expect(Math.abs(after.x - before[i]!.x), `${part} stays`).toBeLessThanOrEqual(1);
 		}
-		// Left of the column, under the top line: it covers nothing of the set.
-		const box = await boxOf(notice);
-		const column = await boxOf(setScreen(page));
-		const line = await boxOf(page.getByTestId('workout-header'));
-		expect(box.x + box.width, 'left of the column').toBeLessThanOrEqual(column.x);
-		expect(box.y, 'under the top line').toBeGreaterThanOrEqual(line.y + line.height);
-		await expect(notice.getByRole('button', { name: 'Use the new plan' })).toBeVisible();
+		// Centred both ways, 480 wide: a dialog, not a notice beside the column. Measured once the sheet
+		// has risen (class `visible`) and its 8 px, 240 ms move has finished.
+		await expect(dialog).toHaveClass(/\bvisible\b/);
+		await expect
+			.poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).length), {
+				message: 'the dialog has finished moving'
+			})
+			.toBe(0);
+		const box = await boxOf(dialog.locator('.sheet'));
+		const window = page.viewportSize()!;
+		expect(Math.abs(box.width - 480), 'its width').toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.x + box.width / 2 - (await layoutWidth(page)) / 2),
+			'centred across'
+		).toBeLessThanOrEqual(2);
+		expect(
+			Math.abs(box.y + box.height / 2 - window.height / 2),
+			'centred down'
+		).toBeLessThanOrEqual(2);
+		await expect(dialog.getByRole('button', { name: /^\s*Use the new plan\s*$/ })).toBeVisible();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-replanned-desktop');
+
+		// By keyboard: Tab reaches both answers, each with a focus ring; Keep this one closes it.
+		const reached = new Set<string>();
+		for (let i = 0; i < 6 && reached.size < 2; i++) {
+			await page.keyboard.press('Tab');
+			const focused = await page.evaluate(() => {
+				const el = document.activeElement as HTMLElement | null;
+				const ring =
+					!!el && el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none';
+				return { id: el?.getAttribute('data-testid') ?? '', ring };
+			});
+			if (['replanned-use', 'replanned-keep'].includes(focused.id)) {
+				reached.add(focused.id);
+				expect(focused.ring, `${focused.id} shows its focus ring`).toBe(true);
+			}
+		}
+		expect([...reached].sort()).toEqual(['replanned-keep', 'replanned-use']);
+		await page.keyboard.press('Enter');
+		await expect(dialog).toBeHidden();
+		await expect(heading(page)).toHaveText(strength.exercises[0]!.exercise.name);
+		// No control opened it, so the focus goes to the page's h1, not the body.
+		await expect(page.locator('main#main h1')).toBeFocused();
 	});
 });

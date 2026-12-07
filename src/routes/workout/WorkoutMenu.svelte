@@ -28,6 +28,8 @@
   exported from here so it loads with the menu): the strength view's All exercises and Add an
   exercise, Pause the rest and Start the rest again, and Rest and sounds.
   The run and class pages' More menu keeps Finish, Settings and Discard.
+  ReplannedSheet.svelte (v2/11i, A5: 'The plan changed', which the Shell asks once before the first
+  set) is exported from here too, so it loads with the menu.
   FocusGuards.svelte (exported from here too, as `Guards`) is the focus pages' hold on a key held
   down and on a double tap on Done.
   While a class's live screen shows (v2/13, ActiveWorkout.session, Q12) the sheet's first rows are
@@ -36,6 +38,7 @@
 -->
 <script module lang="ts">
 	export { default as ClockSheet } from './ClockSheet.svelte';
+	export { default as ReplannedSheet } from './ReplannedSheet.svelte';
 	export { default as HeaderFinish } from './HeaderFinish.svelte';
 	export { default as Guards } from './FocusGuards.svelte';
 </script>

@@ -830,7 +830,18 @@ test.describe('losing the session', () => {
 		for (const set of sets) await injectMutation(page, set);
 
 		await expect(page.getByTestId('workout-signed-out')).toContainText('Signed out on this device');
-		await expect(page.getByTestId('workout-signed-out')).toContainText('2 changes waiting');
+		await expect(page.getByTestId('workout-signed-out')).toContainText(
+			'Two changes are waiting here. Sign in and they send, then your workout comes back.'
+		);
+		await expect(
+			page.getByTestId('workout-signed-out').getByRole('heading', { level: 1 })
+		).toHaveText('Signed out on this device');
+		// The statement's is the page's one h1: the top line draws none beside it.
+		await expect(page.locator('main#main h1')).toHaveCount(1);
+		await expect(page.getByTestId('signed-out-sign-in')).toHaveAttribute(
+			'href',
+			'/?next=%2Fworkout'
+		);
 		await expect(pill(page)).toHaveText('Sign in to sync');
 		const main = page.locator('main#main');
 		await expect(main).not.toContainText(kit.title);
@@ -889,7 +900,9 @@ test.describe('losing the session', () => {
 		await revoke(session);
 		await injectMutation(page, logOf(workoutId, 2));
 
-		await expect(page.getByTestId('workout-signed-out')).toContainText('2 changes waiting');
+		await expect(page.getByTestId('workout-signed-out')).toContainText(
+			'Two changes are waiting here. Sign in and they send, then your workout comes back.'
+		);
 		await expect(editor).toBeHidden();
 		await expect(sheet(page)).toBeHidden();
 		await expect(page.locator('body')).not.toContainText('Back squat');
@@ -902,7 +915,9 @@ test.describe('losing the session', () => {
 		await seedWorkout(page, kit); // its start not sent yet
 		await revoke(session);
 		await open(page);
-		await expect(page.getByTestId('workout-signed-out')).toContainText('1 change waiting');
+		await expect(page.getByTestId('workout-signed-out')).toContainText(
+			'One change is waiting here. Sign in and it sends, then your workout comes back.'
+		);
 
 		await page.route('**/api/workouts/**', (route) => route.abort());
 		// Never shown, not even before the sync engine loads.
@@ -916,7 +931,9 @@ test.describe('losing the session', () => {
 		await page.reload();
 
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await expect(page.getByTestId('workout-signed-out')).toContainText('1 change waiting');
+		await expect(page.getByTestId('workout-signed-out')).toContainText(
+			'One change is waiting here. Sign in and it sends, then your workout comes back.'
+		);
 		await expect(page.locator('main#main')).not.toContainText(kit.title);
 		expect(await page.evaluate(() => '__shown' in window)).toBe(false);
 	});
