@@ -12,10 +12,11 @@
  * each one.
  */
 import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
+import type { RunSegment } from '#lib/domain/training/types.ts';
 import type { RunSegmentKind } from '#lib/domain/training/vocabulary.ts';
 import { convertPace, formatDuration } from '#lib/domain/units.ts';
 import type { StopwatchState, WorkoutView } from '#lib/domain/workout/index.ts';
-import { segmentPace } from '#lib/domain/workout/run.ts';
+import { expandSegments, segmentPace } from '#lib/domain/workout/run.ts';
 import type { SegmentTarget } from '#lib/domain/workout/run.ts';
 import { startStopwatch, stopwatchElapsed } from '#lib/domain/workout/timers.ts';
 import type { RestReading } from '#lib/ui/workout/rest-words.ts';
@@ -23,6 +24,7 @@ import { restHint } from '#lib/ui/workout/set-screen-words.ts';
 import {
 	distanceText,
 	freeItem,
+	minutesToRun,
 	normalized,
 	SEGMENT_WORDS,
 	segmentTitle,
@@ -409,4 +411,98 @@ export function segmentsRows(
 				: row
 		)
 	};
+}
+
+// ---- Before you start ------------------------------------------------------------------------
+
+/** One line of Before you start: what the segments are, and what each asks for. */
+export interface BeforeLine {
+	title: string;
+	/** '' when the plan asks nothing more; the screen then draws the title alone. */
+	detail: string;
+}
+
+/** A segment's size, targetShort's: '400 m', '10 min', '1:30'; '' with neither. */
+const sizeWords = (target: SegmentTarget, unit: ProfileDistanceUnit) =>
+	target.distanceMetres === null && target.durationSeconds === null
+		? ''
+		: targetShort(target, unit);
+
+/** '3:45 to 4:00 per km', or ''. */
+function paceTargetWords(target: SegmentTarget, unit: ProfileDistanceUnit): string {
+	const pace = paceRangeWords(target, unit);
+	return pace ? `${pace.value} ${pace.unit}` : '';
+}
+
+const joined = (parts: readonly (string | false | null | undefined)[], by = ', ') =>
+	parts.filter(Boolean).join(by);
+
+/**
+ * The plan in lines for Before you start (11), `segments` as planned (a repeat group once): the
+ * group's work and recovery are one line, '6 × 400 m' with '3:45 to 4:00 per km, 1:30 recovery'
+ * (two work segments in a group read '400 m + 200 m', and their paces are left out); any other
+ * segment its kind, 'Warm-up' with '10 min, Zone 2'; a run of one segment its size and kind,
+ * '14 km easy', with its pace target (else its intensity).
+ */
+export function beforeLines(
+	segments: readonly RunSegment[],
+	unit: ProfileDistanceUnit
+): BeforeLine[] {
+	const lines: BeforeLine[] = [];
+	for (let first = 0; first < segments.length;) {
+		const head = segments[first]!;
+		let end = first + 1;
+		while (head.repeatGroup !== null && segments[end]?.repeatGroup === head.repeatGroup) end++;
+		const members = segments.slice(first, end);
+		first = end;
+
+		if (head.repeatGroup !== null) {
+			const work = members.filter((m) => m.kind !== 'recovery');
+			const recovery = members.filter((m) => m.kind === 'recovery');
+			const [only] = work;
+			const rest = recovery.map((m) => joined([sizeWords(m, unit), 'recovery'], ' ')).join(' + ');
+			lines.push({
+				title: `${head.repeats ?? 1} × ${work.map((m) => sizeWords(m, unit)).join(' + ')}`.trim(),
+				detail: joined([only && work.length === 1 && paceTargetWords(only, unit), rest])
+			});
+			continue;
+		}
+		const size = sizeWords(head, unit);
+		const intensity = intensityWords(head);
+		if (segments.length === 1) {
+			lines.push({
+				title: joined([size, SEGMENT_WORDS[head.kind].toLowerCase()], ' '),
+				detail: paceTargetWords(head, unit) || intensity
+			});
+		} else {
+			lines.push({
+				title: SEGMENT_WORDS[head.kind],
+				detail: joined([size, paceTargetWords(head, unit), intensity])
+			});
+		}
+	}
+	return lines;
+}
+
+/** A planned run's segments as the run would log them, none logged yet. */
+export const plannedItems = (segments: readonly RunSegment[]): SegmentItem[] =>
+	expandSegments(segments).map((p) => ({ ...p, logged: null }));
+
+/**
+ * The line under Before you start's title: '14 km · about 82 min' when every segment but a
+ * recovery has a distance, else 'About 38 min'; the minutes are minutesToRun's. Without minutes
+ * the distance stands alone, and a plan with neither says nothing ('').
+ */
+export function beforeSubline(items: readonly SegmentItem[], unit: ProfileDistanceUnit): string {
+	const minutes = minutesToRun(items);
+	const worked = items.filter((i) => i.kind !== 'recovery');
+	const distances = worked.map((i) => i.target?.distanceMetres ?? null);
+	if (worked.length > 0 && distances.every((d) => d !== null)) {
+		const total = distanceText(
+			distances.reduce<number>((sum, d) => sum + d!, 0),
+			unit
+		);
+		return minutes === null ? total : `${total} · about ${minutes} min`;
+	}
+	return minutes === null ? '' : `About ${minutes} min`;
 }
