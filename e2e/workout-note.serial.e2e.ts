@@ -121,7 +121,9 @@ const panel = (dialog: Locator) => dialog.locator(':scope > .sheet');
 
 /** A 480 px dialog, centred across the window and down it (Paper 13: every sheet at a desk). */
 async function expectCentredDialog(page: Page, dialog: Locator) {
-	// Once it has risen, or the step's change of height has settled.
+	// Once it has started to rise (BottomSheet adds `visible` a frame after showModal), then once
+	// it has risen or the step's change of height has settled.
+	await expect(dialog).toHaveClass(/\bvisible\b/);
 	await expect.poll(() => panel(dialog).evaluate((el) => el.getAnimations().length)).toBe(0);
 	const box = await boxOf(panel(dialog));
 	const width = await layoutWidth(page);
