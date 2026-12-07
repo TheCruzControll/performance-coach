@@ -57,6 +57,25 @@ and updates milestones.md.
   `workout-sets` (and `.desktop`, whose keyboard walk now goes through the rows' sheets),
   `workout-sync.serial`, `history-fix.serial`, `design-workout`. `precacheKb` and `precacheFiles`
   are not changed.
+- **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
+  the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
+  the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the
+  title, the class clock in 112 px numerals, one hint with the plan's minutes and effort, Finish
+  and 'Something hurts'), and Finish, or the × menu's Finish workout, goes to How was it? with
+  `‹ Workout` in the top line. Save is the one way to save and ends the class: the other.log and
+  the finish in one write, then History or Finished; Something hurts reports the pain and goes
+  to How was it? too. The × menu's Pause the clock (Resume the clock), Swap to a lighter
+  session and Ask the coach are the live screen's, so a paused class says where it resumes. `WorkoutHeader`, `HeaderFinish`, the Shell's header branch and its grid, 40 rem
+  column and 20 px gutter rules are deleted (`focus` is the Shell's required prop). `Stopwatch`
+  has `variant="xl"`, and `/design` shows it. e2e written, CI's to run: `workout-other.serial`
+  (the live screen, Save ending the class, the pain report, the × menu, the desk geometry; the
+  'rounds changed to 7 after it synced' test is gone, the edit of a synced other.log is the
+  integration test's), `journey-run-muay-thai.serial`, `season-story`, `workout-start.serial`,
+  `perf-workout`, `design-workout`. Unit: `OtherView.test.ts`. Budget, measured on a build of the
+  head and of main: precache 290 files, 1,085.8 KB decoded against main's 294 files, 1,081.8 KB
+  (+4.0 KB, not the -10 KB the spec expected); `/workout` 58.0 KB JS and 9.0 KB CSS, `/workout/session`
+  58.1 and 8.1, `/workout/run` 57.7 and 8.1 (gzip), all passing. The cost is the three prerendered
+  pages, which now inline `IconButton`'s and `Stopwatch`'s xl CSS (`docs/performance.md`).
 - **Instrument v2 a class's "How was it?" (`v2/13e`), the fifth of seven for `v2/13`.**
   `/workout/session` draws Paper's F8 in the page, still under the workout header (`v2/13f` takes
   the header away): the heading, the duration as a 60 px stepper, the effort question inline

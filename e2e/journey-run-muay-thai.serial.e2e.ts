@@ -6,8 +6,8 @@
  *   run on /workout/run one segment to a screen (v2/13d), on Playwright's clock: each Done and
  *   Start logs the time the app kept, and the run is finished from Done with its effort and a
  *   note, both read back from Postgres. Today then shows it done under the strength session; the
- *   class is started from its session page and logged on /workout/session with its minutes, RPE,
- *   rounds and sparring, then finished.
+ *   class is started from its session page: its live screen (the title, the plan's hint) and
+ *   Finish, then How was it? with its minutes, RPE, rounds and sparring, and Save, which ends it.
  * - Both sync: Postgres has the run's record and its 14 segments, each with its pace, and the
  *   class's record with rounds 6 and sparred true.
  * - Both are in History: the list, the run's detail with its segments and the class's with its
@@ -112,37 +112,6 @@ async function finishRun(
 	await historyAfterDone(page);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();
 	await expect(page.getByTestId('workout-notes')).toContainText(RUN_NOTE);
-	return new URL(page.url()).pathname.split('/').at(-1)!;
-}
-
-/**
- * Finishes the workout on screen from the header's menu, then opens its History detail. Logged in
- * seconds, a session starts the duration from the time logged in it, not the stopwatch's: the
- * summary's Duration line and the field say `duration`, unedited.
- */
-async function finish(
-	page: Page,
-	testInfo: Parameters<typeof captureScreen>[1],
-	name: string,
-	duration: { words: string; minutes: number }
-) {
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
-	const sheet = page.getByTestId('finish-sheet');
-	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
-	await expect(sheet.getByRole('list', { name: 'Totals' })).toContainText(
-		new RegExp(`Duration\\s*${duration.words}`)
-	);
-	const field = sheet.getByTestId('summary-duration');
-	await expect(field.getByRole('spinbutton')).toHaveAttribute(
-		'aria-valuetext',
-		`${duration.minutes} min`
-	);
-	await expect(field).toContainText('From the time you logged');
-	await captureScreen(page, testInfo, name);
-	await sheet.getByTestId('finish-done').click();
-	await historyAfterDone(page);
-	await expect(page.getByTestId('workout-detail')).toBeVisible();
 	return new URL(page.url()).pathname.split('/').at(-1)!;
 }
 
@@ -311,9 +280,23 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		await captureScreen(page, testInfo, 'journey-thai-start');
 	});
 
-	await test.step('the class logged: 90 min, RPE 8, rounds 6, sparred, and saved', async () => {
+	await test.step('the class is live: its title, the plan, the clock; Finish asks how it was', async () => {
 		const entry = page.getByTestId('session-entry');
-		const stepper = (testId: string) => entry.getByTestId(testId).getByRole('spinbutton');
+		await expect(page).toHaveTitle('Muay Thai class · Session · Performance Coach');
+		await expect(entry.getByTestId('session-label')).toHaveText(CLASS);
+		await expect(entry.getByTestId('session-hint')).toHaveText(
+			'90 min planned at effort 7. Finish when you’re out.'
+		);
+		await expect(entry.getByTestId('stopwatch')).toHaveAccessibleName(/^Class time, \d+:\d\d$/);
+		await captureScreen(page, testInfo, 'journey-thai-live');
+		await page.getByTestId('class-finish').click();
+		await expect(page.getByTestId('session-after')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'How was it?' })).toBeVisible();
+	});
+
+	await test.step('the class logged: 90 min, RPE 8, rounds 6, sparred, and Save ends it', async () => {
+		const after = page.getByTestId('session-after');
+		const stepper = (testId: string) => after.getByTestId(testId).getByRole('spinbutton');
 		/** Closes the open sheets, the top one first. */
 		const closeSheets = async () => {
 			const open = page.locator('dialog[open]');
@@ -323,32 +306,39 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 			}
 		};
 		await type(stepper('session-duration'), '90');
+		await expect(stepper('session-duration')).toHaveValue('90');
 		// Effort is on the page; the metrics are rows, each opening its sheet.
 		const radio = page.getByTestId('effort').getByRole('radio', { name: '8', exact: true });
 		await radio.check();
 		await expect(radio).toBeChecked();
 		await page.getByTestId('keep-rounds').click();
 		await type(page.getByTestId('metric-rounds').getByRole('spinbutton'), '6');
+		await expect(page.getByTestId('metric-rounds').getByRole('spinbutton')).toHaveValue('6');
 		await closeSheets();
 		await page.getByTestId('keep-sparred').click();
-		await page.getByTestId('metric-sparred').getByRole('switch', { name: 'Sparred' }).check();
+		const sparred = page.getByTestId('metric-sparred').getByRole('switch', { name: 'Sparred' });
+		await sparred.check();
+		await expect(sparred).toBeChecked();
 		await closeSheets();
+		await captureScreen(page, testInfo, 'journey-thai-logged');
 		await expect(page.getByTestId('save-session')).toHaveText('Save class');
 		await page.getByTestId('save-session').click();
-		await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
+		await historyAfterDone(page);
+		await expect(page.getByTestId('workout-detail')).toBeVisible();
+		finished.thai = new URL(page.url()).pathname.split('/').at(-1)!;
 		await synced(page);
-		await expect(page.getByTestId('sync-pill')).toHaveText('Saved');
-		await captureScreen(page, testInfo, 'journey-thai-logged');
 	});
 
 	await test.step('the class finished; Postgres has rounds 6 and sparred true', async () => {
-		finished.thai = await finish(page, testInfo, 'journey-thai-summary', {
-			words: '1 h 30 min',
-			minutes: 90
-		});
 		expect(await statusOf(finished.thai)).toBe('completed');
 		// The class's 90 minutes, not the stopwatch's.
 		expect(await durationOf(finished.thai)).toBe(5400);
+		// Save's finish carries the effort too.
+		const [rated] = await query<{ rpe: number | null }>(
+			'select session_rpe::float8 as rpe from workouts where client_id = $1',
+			[finished.thai]
+		);
+		expect(rated?.rpe).toBe(8);
 		const records = await query<{
 			kind: string;
 			minutes: number;
