@@ -21,6 +21,7 @@ const ROW = '00000000-0000-4000-8000-0000000000a1';
 const SQUAT = '00000000-0000-4000-8000-0000000000e1';
 const LEG_PRESS = '00000000-0000-4000-8000-0000000000e2';
 const SWAP = '00000000-0000-4000-8000-0000000000c1';
+const runValues = { distance: null, durationSeconds: null, avgHr: null, rpe: null };
 
 let n = 0;
 const freshId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -92,6 +93,7 @@ const PAYLOADS: { [T in MutationType]: MutationPayloads[T] } = {
 		tags: [],
 		disciplines: []
 	},
+	'exercise.note': { ...slot, exerciseId: LEG_PRESS, note: 'Left knee felt stiff' },
 	'pain.report': {
 		...slot,
 		exerciseId: LEG_PRESS,
@@ -303,6 +305,30 @@ describe('M4’s own fields', () => {
 		}
 		const unsure = { ...pain, area: null, severity: null };
 		expect(errorsOf(make('pain.report', unsure))).toEqual({});
+	});
+
+	it('takes a note with its text, or null to clear it, and refuses an empty or a long one', () => {
+		const note = (text: unknown) =>
+			make('exercise.note', { ...PAYLOADS['exercise.note'], note: text });
+		expect(errorsOf(note('Left knee felt stiff on the way down. Fine by set two.'))).toEqual({});
+		expect(errorsOf(note(null))).toEqual({});
+		expect(errorsOf(note('x'.repeat(500)))).toEqual({});
+		// The shared bound is M3's run notes: an empty (or blank) note is sent as null instead.
+		const bound = validate(editRunSchema, { ...runValues, notes: '' });
+		const refused = bound.ok ? {} : { 'payload.note': bound.errors.notes };
+		expect(errorsOf(note(''))).toEqual(refused);
+		expect(errorsOf(note('   '))).toEqual(refused);
+		expect(errorsOf(note('x'.repeat(501)))).toEqual({ 'payload.note': 'Up to 500 characters' });
+		expect(errorsOf(note(undefined))).not.toEqual({});
+		expect(
+			errorsOf(make('exercise.note', { ...PAYLOADS['exercise.note'], exerciseId: 'x' }))
+		).toEqual({ 'payload.exerciseId': 'Unknown id' });
+	});
+
+	it('trims a note as it parses', () => {
+		const m = make('exercise.note', { ...PAYLOADS['exercise.note'], note: '  stiff  ' });
+		const parsed = validate(envelopeSchema, m);
+		expect(parsed.ok && parsed.data.payload).toMatchObject({ note: 'stiff' });
 	});
 
 	it('takes a pain report naming no exercise, never with a gentler option', () => {

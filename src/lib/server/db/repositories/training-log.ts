@@ -1,7 +1,8 @@
 /**
  * Training-log persistence (schema/training-log.ts): workouts, their sets and in-workout
- * substitutions, runs with their segments, other sessions and recovery notes. Plain data access:
- * validation and the replay contract belong to src/lib/server/services/training/log.ts.
+ * substitutions and exercise notes, runs with their segments, other sessions and recovery notes.
+ * Plain data access: validation and the replay contract belong to
+ * src/lib/server/services/training/log.ts.
  *
  * - A create inserts ON CONFLICT DO NOTHING on its device id, then returns the stored row, and
  *   whether this call wrote it. The stored row is read by owner, so a device id never returns
@@ -24,6 +25,7 @@ import {
 	runRecords,
 	runRecordSegments,
 	setRecords,
+	workoutExerciseNotes,
 	workouts,
 	workoutSubstitutions
 } from '../schema';
@@ -32,9 +34,11 @@ import type { Executor } from '../types';
 export type WorkoutRow = typeof workouts.$inferSelect;
 export type SetRow = typeof setRecords.$inferSelect;
 export type SubstitutionRow = typeof workoutSubstitutions.$inferSelect;
+export type ExerciseNoteRow = typeof workoutExerciseNotes.$inferSelect;
 export type NewWorkout = typeof workouts.$inferInsert;
 export type NewSet = typeof setRecords.$inferInsert;
 export type NewSubstitution = typeof workoutSubstitutions.$inferInsert;
+export type NewExerciseNote = typeof workoutExerciseNotes.$inferInsert;
 export type RunRow = typeof runRecords.$inferSelect;
 export type RunSegmentRow = typeof runRecordSegments.$inferSelect;
 export type OtherSessionRow = typeof otherSessionRecords.$inferSelect;
@@ -134,6 +138,19 @@ export function createTrainingLogRepository(db: Executor) {
 			return row ?? null;
 		},
 
+		async exerciseNote(ownerId: string, clientMutationId: string) {
+			const [row] = await db
+				.select()
+				.from(workoutExerciseNotes)
+				.where(
+					and(
+						eq(workoutExerciseNotes.ownerId, ownerId),
+						eq(workoutExerciseNotes.clientMutationId, clientMutationId)
+					)
+				);
+			return row ?? null;
+		},
+
 		/** Null only when another owner's row holds the device id. */
 		async insertWorkout(values: NewWorkout): Promise<Stored<WorkoutRow> | null> {
 			const [row] = await db
@@ -165,6 +182,17 @@ export function createTrainingLogRepository(db: Executor) {
 				.returning();
 			if (row) return { row, created: true };
 			const stored = await repo.substitution(values.ownerId, values.clientMutationId);
+			return stored && { row: stored, created: false };
+		},
+
+		async insertExerciseNote(values: NewExerciseNote): Promise<Stored<ExerciseNoteRow> | null> {
+			const [row] = await db
+				.insert(workoutExerciseNotes)
+				.values(values)
+				.onConflictDoNothing({ target: workoutExerciseNotes.clientMutationId })
+				.returning();
+			if (row) return { row, created: true };
+			const stored = await repo.exerciseNote(values.ownerId, values.clientMutationId);
 			return stored && { row: stored, created: false };
 		},
 

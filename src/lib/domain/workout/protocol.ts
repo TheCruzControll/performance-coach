@@ -121,6 +121,18 @@ export interface CanonicalSubstitution extends Substitution, Tombstone {
 	id: string;
 }
 
+/** One note on an exercise's slot: append-only, and the slot's note is its latest row. */
+export interface CanonicalExerciseNote extends Tombstone {
+	/** workout_exercise_notes.client_mutation_id: its exercise.note's id. */
+	id: string;
+	position: number;
+	plannedLineage: string | null;
+	exerciseId: string;
+	/** null clears the note. */
+	note: string | null;
+	notedAt: Instant;
+}
+
 export interface CanonicalPainReport extends PainReport, Tombstone {
 	id: string;
 	reportedAt: Instant;
@@ -145,6 +157,8 @@ export interface CanonicalWorkout {
 	sets: CanonicalSet[];
 	substitutions: CanonicalSubstitution[];
 	pain: CanonicalPainReport[];
+	/** Optional: rows stored by an older app have none. */
+	exerciseNotes?: CanonicalExerciseNote[];
 	run: CanonicalRun | null;
 	other: CanonicalOther | null;
 	/** Every exercise a row names, custom ones included. */
