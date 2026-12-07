@@ -298,7 +298,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		]);
 	});
 
-	test("Sets so far's rows: Set n follows the row's colour, a to-do row draws no state word, the current row is 600, the last keeps its hairline (C2)", async ({
+	test("Sets so far's rows: Set n follows the row's colour, a to-do row draws no state word, the current row is 600, the last has no hairline while a set is current (C2)", async ({
 		page
 	}) => {
 		await open(page, LEG_PRESS);
@@ -326,7 +326,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		const weight = (target: Locator) => target.evaluate((el) => getComputedStyle(el).fontWeight);
 		expect(await weight(rows(page).nth(1).locator('.text'))).toBe('600');
 		expect(await weight(done.locator('.text'))).not.toBe('600');
-		// The last set keeps its hairline above Add a set, as every other row does.
+		// With a set current there is no Add a set, so the last row draws no hairline under it.
 		const rule = (target: Locator) =>
 			target.evaluate((el) => {
 				const style = getComputedStyle(el);
@@ -335,7 +335,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		const hairline = await rule(done);
 		expect(hairline).toMatch(/^1px /);
 		expect(hairline).not.toMatch(/rgba\(0, 0, 0, 0\)/);
-		expect(await rule(rows(page).last())).toBe(hairline);
+		expect(await rule(rows(page).last())).toMatch(/rgba\(0, 0, 0, 0\)$/);
 	});
 
 	test('an extra set: is_extra in its set.log; deleted after the confirmation, its row goes', async ({
@@ -350,6 +350,17 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(state.getByTestId('exercise-done')).toHaveText('All 3 sets done');
 		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
+		// Every set done, so Add a set shows: the last set keeps its hairline above it, as the first does.
+		await expect(page.getByTestId('sets-sheet').getByTestId('add-set')).toBeVisible();
+		const rule = (target: Locator) =>
+			target.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return `${style.borderBottomWidth} ${style.borderBottomColor}`;
+			});
+		const hairline = await rule(rows(page).first());
+		expect(hairline).toMatch(/^1px /);
+		expect(hairline).not.toMatch(/rgba\(0, 0, 0, 0\)/);
+		expect(await rule(rows(page).last())).toBe(hairline);
 
 		// Sets so far's Add a set: the extra set is the screen (W7).
 		await page.getByTestId('sets-sheet').getByTestId('add-set').click();
