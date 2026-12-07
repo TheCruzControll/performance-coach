@@ -928,7 +928,10 @@ later-pass screen).
   of their own; so is a block to review ('Done', its create form as the button, Review the block)
   and, while a plan shows, a workout in progress (Resume here, Continue here from another device,
   its failure the one red line). Couldn't load is one statement with Try again; loading is
-  'Getting today'. The setup and Build cards sit under the date until v2/06c, and
+  'Getting today'. The week's seven letters are spread edge to edge, and the last line is 24 px
+  tall (a 44 px hit area) with the shell's 32 px under it, so on a phone it is 44 px above the tab
+  bar; from 1024 px the date is one 24 px line and the day ends 73 px above the window's foot
+  (v2/25b). The setup and Build cards sit under the date until v2/06c, and
   Build my program still spans the wide content (week 1 in the main column with Start week 1 as
   its column chrome, the block timeline beside it). This week is on Progress and the goals and
   schedule in Profile (v2/06a).

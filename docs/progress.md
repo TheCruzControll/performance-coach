@@ -38,6 +38,18 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 Today matches Paper on the phone and at a desk (`v2/25b`).** The week's seven
+  letters are spread edge to edge (flex, space-between, 24 px slots with 44 px hit areas) instead
+  of a seven-column grid that pushed the first and last days out. The day's foot is where Paper
+  puts it: the last line is 24 px tall (44 px to hit) with the shell's 32 px under it, so a phone's
+  last line is 44 px above the tab bar (it was about 103: `.lines` padding and a 16 px shortfall in
+  `.today`'s height), 'Log something anyway' is 20 under the line it belongs to, and at a desk the
+  date is one 24 px line at 60, the week 26 higher, the day 73 above the window's foot, 36 under a
+  sentence with no button. The coach sentence wraps greedily as Paper's (`text-wrap: wrap`), and a
+  start time keeps '7:12 am' on one line (a no-break space; `journey-strength.serial` reads it
+  with `\s`). Loading and failed states keep their place. Left open in `docs/known-issues.md`:
+  the setup card (`v2/06c`), the other device's subtitle, and the shell's accent wash. e2e not run
+  here; CI proves the geometry.
 - **Instrument v2 a note on an exercise, and on the workout, in one shape (`v2/11k`), the last of
   eleven for `v2/11`.** The exercise sheet (C5) has a row 'Add a note', or 'Change the note' once
   there is one, between Plates and Ask the coach; it opens a step titled 'A note on back squat' with
