@@ -12,6 +12,10 @@
   both states instead, named 'Workout clock' ('…, paused'); Pause and Resume are rows of the sheet.
   `variant="plain"` (the strength workout's top line, v2/10d): the time alone, 15/22 tertiary, with
   no icon, pill or border; paused, it reads the same, and says so in its name.
+  `variant="xl"` (a class's live screen, v2/13f, Paper F7): the time alone as the screen's 112 px
+  numerals, no button, pill or icon, and its name carries the time ('Class time, 42:10'); it
+  scales with the column it sits in (a container query), a little smaller from an hour on. Give it
+  a container (`container-type: inline-size`) to measure against.
 -->
 <script lang="ts">
 	import { formatDuration } from '#lib/domain/units.ts';
@@ -28,8 +32,8 @@
 		onoptions?: () => void;
 		/** The time opens the clock's sheet, running or paused (it never pauses on a tap). */
 		onopen?: () => void;
-		/** A pill with its icon (the resume bar, the run and class pages), or the time alone. */
-		variant?: 'pill' | 'plain';
+		/** A pill with its icon (the resume bar), the time alone, or the class's 112 px numerals. */
+		variant?: 'pill' | 'plain' | 'xl';
 	}
 
 	let {
@@ -60,9 +64,14 @@
 		<span
 			class="stopwatch"
 			role="timer"
-			aria-label={paused ? `${label}, paused` : label}
+			aria-label={variant === 'xl'
+				? `${label}, ${elapsed}${paused ? ', paused' : ''}`
+				: paused
+					? `${label}, paused`
+					: label}
 			data-paused={paused ? '' : undefined}
 			data-variant={variant}
+			data-long={elapsed.length > 5 ? '' : undefined}
 			data-testid="stopwatch"
 		>
 			{#if variant === 'pill'}
@@ -162,5 +171,30 @@
 		/* After the shorthand, which resets the numerals' variant. */
 		font-variant-numeric: lining-nums tabular-nums;
 		color: var(--color-text-tertiary);
+	}
+
+	/* The class's clock (Paper F7): 112/112 600, -0.04em, in the text colour, tabular. It shrinks to
+	   its column as the run's numerals do, and a little more once it shows hours. */
+	.stopwatch[data-variant='xl'] {
+		display: block;
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.stopwatch[data-variant='xl'] .time {
+		display: block;
+		font: var(--type-numeral-xl);
+		font-size: min(var(--text-7xl), 34cqi);
+		line-height: 1;
+		letter-spacing: var(--tracking-hero);
+		/* After the shorthand, which resets the numerals' variant. */
+		font-variant-numeric: lining-nums tabular-nums;
+		color: var(--color-text);
+	}
+
+	.stopwatch[data-variant='xl'][data-long] .time {
+		font-size: min(var(--text-7xl), 26cqi);
 	}
 </style>

@@ -10,10 +10,9 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
-  Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
-  the menu) sits at the end of the title's line too, so finishing never means hunting through the
-  menu; the menu keeps Finish workout.
-  In the strength workout's focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
+  Every workout page is in focus mode since v2/13f, so only the `close` trigger is drawn; the More
+  button above and its Finish, Settings and Discard buttons are no page's now.
+  In focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
   ="close"`, 'Leave the workout'), and the sheet asks to leave (v2/11b, A6): Come back to it later (a
   link to Today), Finish here and Discard it, three plain rows, no filled button. Finish here goes
   on to Finish here? (S9: the sets still open and what finishing keeps, then Finish workout, which
@@ -27,7 +26,6 @@
   did, the rest's rows and the settings are the clock's sheet's now (ClockSheet.svelte, v2/11a,
   exported from here so it loads with the menu): the strength view's All exercises and Add an
   exercise, Pause the rest and Start the rest again, and Rest and sounds.
-  The run and class pages' More menu keeps Finish, Settings and Discard.
   ReplannedSheet.svelte (v2/11i, A5: 'The plan changed', which the Shell asks once before the first
   set) is exported from here too, so it loads with the menu.
   FocusGuards.svelte (exported from here too, as `Guards`) is the focus pages' hold on a key held
@@ -39,7 +37,6 @@
 <script module lang="ts">
 	export { default as ClockSheet } from './ClockSheet.svelte';
 	export { default as ReplannedSheet } from './ReplannedSheet.svelte';
-	export { default as HeaderFinish } from './HeaderFinish.svelte';
 	export { default as Guards } from './FocusGuards.svelte';
 </script>
 

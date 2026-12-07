@@ -38,6 +38,21 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
+  the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
+  the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the
+  title, the class clock in 112 px numerals, one hint with the plan's minutes and effort, Finish
+  and 'Something hurts'), and Finish, or the × menu's Finish workout, goes to How was it? with
+  `‹ Workout` in the top line. Save is the one way to save and ends the class: the other.log and
+  the finish in one write, then History or Finished; Something hurts reports the pain and goes
+  to How was it? too. The × menu's Swap to a lighter session and Ask the coach are the live
+  screen's. `WorkoutHeader`, `HeaderFinish`, the Shell's header branch and its grid, 40 rem
+  column and 20 px gutter rules are deleted (`focus` is the Shell's required prop). `Stopwatch`
+  has `variant="xl"`, and `/design` shows it. e2e written, CI's to run: `workout-other.serial`
+  (the live screen, Save ending the class, the pain report, the × menu, the desk geometry; the
+  'rounds changed to 7 after it synced' test is gone, the edit of a synced other.log is the
+  integration test's), `journey-run-muay-thai.serial`, `season-story`, `workout-start.serial`,
+  `perf-workout`, `design-workout`. Unit: `OtherView.test.ts`. The budget run is CI's.
 - **Instrument v2 a class's "How was it?" (`v2/13e`), the fifth of seven for `v2/13`.**
   `/workout/session` draws Paper's F8 in the page, still under the workout header (`v2/13f` takes
   the header away): the heading, the duration as a 60 px stepper, the effort question inline

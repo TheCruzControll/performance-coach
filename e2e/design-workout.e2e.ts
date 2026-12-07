@@ -102,6 +102,16 @@ test.describe('/design → Workout', () => {
 		await expect(sheet).toBeHidden();
 		await expect(clocks.nth(1)).not.toHaveAttribute('data-paused', '');
 
+		// A class's live clock (v2/13f): the time alone, its name says the time, 112 px in the phone's block.
+		const bigClock = panel.getByTestId('stopwatch-xl').getByRole('timer');
+		await expect(bigClock).toHaveAttribute('aria-label', /^Class time, \d+:\d\d$/);
+		await expect(bigClock.locator('svg')).toHaveCount(0);
+		const bigSize = await bigClock
+			.getByText(/^\d+:\d\d$/)
+			.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+		expect(bigSize, 'the numerals are 112 px, less in a narrower column').toBeGreaterThan(95);
+		expect(bigSize).toBeLessThanOrEqual(112);
+
 		// The word and the pill say the same eight things (v2/12a); the word has no icon.
 		const words = [
 			'Saved',

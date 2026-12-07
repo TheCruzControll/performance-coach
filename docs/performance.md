@@ -2115,6 +2115,16 @@ The fix rounds' own additions (held keys, the double tap on Done) are `FocusGuar
 `held-key.ts`, exported from the menu's chunk (12.1 KB on that run), which loads after the first
 paint, so no page's initial JS carries them and no file is expected from them.
 
+v2/13f (the class is a live screen, and the header goes) is the row that gives bytes back, and is
+not measured here: this machine did not build it. By reading the diff, `WorkoutHeader.svelte` and
+`HeaderFinish.svelte` leave the build, with the Shell's header branch (its snippets, `Finish`
+and `Completed` loaders) and the header's CSS: the grid at 1024 px, the `:only-child` rule, the
+40 rem column and the 20 px gutter, in the Shell's stylesheet that is inlined into three pages and
+precached once more. `OtherView` gains the live step and `Stopwatch` the `xl` variant, and loses its
+status word, Session options and the old line. Spec 16.2 expects about 10 KB back against +1.8 KB;
+CI's budgets step measures it, and it is the figure to quote in the pull request. `precacheKb` and
+`precacheFiles` are unchanged.
+
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run
 47666949116, `80c43cd2`): **+3.1 KB**, over the row's +1.5 KB share. The menu's chunk went from 9.6

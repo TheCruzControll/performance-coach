@@ -472,6 +472,10 @@
 				/>
 			{/each}
 		</div>
+		<!-- A class's live screen (v2/13f, Paper F7): the time alone as 112 px numerals, sized to its column. -->
+		<div class="clock-xl" data-testid="stopwatch-xl">
+			<Stopwatch stopwatch={stopwatches[0]!} variant="xl" label="Class time" />
+		</div>
 		<BottomSheet bind:open={options} title="Workout time paused">
 			{#snippet footer()}
 				<div class="choice">
@@ -602,6 +606,13 @@
 	.caption {
 		font-size: var(--text-xs);
 		color: var(--color-text-tertiary);
+	}
+
+	/* The phone's block: 390 px less the gutters, the clock sizing to it as it does in the class. */
+	.clock-xl {
+		display: flex;
+		max-width: 21rem;
+		container-type: inline-size;
 	}
 
 	.inline {

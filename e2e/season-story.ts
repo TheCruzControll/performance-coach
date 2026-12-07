@@ -1356,8 +1356,9 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
  * the menu's Finish workout for strength, and every planned set or segment was logged, so it says
  * nothing is still open. A strength Done asks no session RPE (the sets' average effort is its own,
  * Q2); a run's asks effort once, 1 to 10, answered with `sessionRpe`, and offers the minutes the
- * run took, from the time logged rather than the stopwatch's minute (#670). A class's is the
- * finish sheet, answered with `sessionRpe` too. `minutes` is what was logged for a run or a class.
+ * run took, from the time logged rather than the stopwatch's minute (#670). A class has no Done:
+ * its Save finished it (logOtherSession, with `sessionRpe` and `minutes`), so this waits for
+ * History and reads the finish back. `minutes` is what was logged for a run or a class.
  * Returns the workout's id and how many recovery controls the summary offered (S2).
  */
 async function finishWorkout(
@@ -1370,6 +1371,23 @@ async function finishWorkout(
 		kind
 	}: { sessionRpe: number; minutes: number | null; kind: 'strength' | 'run' | 'other' }
 ) {
+	// A class is finished by its Save (logOtherSession): nothing to open, only History to wait for.
+	if (kind === 'other') {
+		await historyAfterDone(page);
+		await expect(page.getByTestId('workout-detail')).toBeVisible();
+		const id = new URL(page.url()).pathname.split('/').at(-1)!;
+		expect(
+			(
+				await query<{ rpe: number | null; seconds: number | null }>(
+					'select session_rpe::float8 as rpe, duration_s as seconds from workouts where client_id::text = $1',
+					[id]
+				)
+			)[0],
+			'the class finished with the minutes and effort Save was given'
+		).toEqual({ rpe: sessionRpe, seconds: minutes! * 60 });
+		await shoot(page, testInfo, shot);
+		return { id, recovery: 0 };
+	}
 	if (kind !== 'run') await finishFromLeaving(page);
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet).toBeVisible();
@@ -1397,21 +1415,6 @@ async function finishWorkout(
 			sheet.getByTestId('finish-minutes'),
 			`the minutes are the ${words} logged`
 		).toHaveText(new RegExp(`^${words}`));
-	} else {
-		const anyway = sheet.getByTestId('finish-anyway');
-		await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
-		await expect(anyway, 'Finish asks about no open set: every planned set is logged').toBeHidden();
-		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
-		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
-		await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
-		await radio.check();
-		// Logged in seconds of stopwatch: the field starts from the time logged, and says so.
-		const duration = stepperIn(sheet, 'summary-duration');
-		await expect(duration, `the duration is the ${minutes} min logged`).toHaveAttribute(
-			'aria-valuenow',
-			String(minutes)
-		);
-		await expect(sheet.getByTestId('summary-duration')).toContainText('From the time you logged');
 	}
 	const recovery = await controls(sheet, RECOVERY).count();
 	await shoot(page, testInfo, shot);
@@ -1541,17 +1544,21 @@ async function logRunSegments(page: Page, lineage: string, share: number) {
 const sumOf = <K extends string>(items: readonly Record<K, number>[], key: K) =>
 	items.reduce((total, item) => total + item[key], 0);
 
-/** Logs a class or other session: its minutes and how hard it was, then saves it. */
+/**
+ * Logs a class or other session: Finish on its live screen, then How was it?'s minutes and how hard
+ * it was, and Save, which finishes it (v2/13f): the story's finish step only waits for History.
+ */
 async function logOtherSession(page: Page, minutes: number, rpe: number) {
-	const entry = page.getByTestId('session-entry');
-	await enter(stepperIn(entry, 'session-duration'), String(minutes));
+	await page.getByTestId('class-finish').click();
+	const after = page.getByTestId('session-after');
+	await expect(after).toBeVisible();
+	await enter(stepperIn(after, 'session-duration'), String(minutes));
 	// The effort is on the page (How was it?), no sheet.
 	await page
 		.getByTestId('effort')
 		.getByRole('radio', { name: String(rpe), exact: true })
 		.check();
 	await page.getByTestId('save-session').click();
-	await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
 }
 
 /**
@@ -1607,8 +1614,10 @@ async function logSession(
 		seconds = minutes * 60;
 		await logOtherSession(page, minutes, plan.sessionRpe);
 	}
-	await synced(page);
-	await shoot(page, testInfo, `${shots}-logged`);
+	if (kind !== 'other') {
+		await synced(page);
+		await shoot(page, testInfo, `${shots}-logged`);
+	}
 	const { id, recovery } = await finishWorkout(page, testInfo, `${shots}-summary`, {
 		sessionRpe: plan.sessionRpe,
 		minutes,
