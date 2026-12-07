@@ -26,7 +26,10 @@
   Body weight (v2/18c) is a view like the others, with its own rows (WeightRows, the `body`
   snippet) and no period on a phone (PeriodLine `periodAt="desk"`: the period is the list's line at
   a desk, and changes on the home). Its screen fills the window above the tab bar, so what stands
-  at its foot (the one button, from v2/18d; nothing yet, v2/18c) is at the foot of a phone.
+  at its foot (the one button, from v2/18d; nothing yet, v2/18c) is at the foot of a phone. The
+  button opens the log sheet (WeightSheet, v2/18d), fetched on intent as the period sheet is and
+  never in the page's own JavaScript: the button and the hook that fetches it are all this page
+  adds to the 62 KB it may ship. A sheet whose code cannot load says so above the button.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -41,6 +44,8 @@
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
+	import Notice from '#lib/ui/components/Notice.svelte';
+	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	import { HOME_READ, readHomeAgain } from './home-read';
@@ -50,6 +55,7 @@
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 	import ReviewReady from './ReviewReady.svelte';
+	import type WeightSheetType from './WeightSheet.svelte';
 	import WeightRows from './WeightRows.svelte';
 
 	let { data }: PageProps = $props();
@@ -105,6 +111,15 @@
 		'period'
 	);
 
+	/** The log sheet, the same way (WeightSheet, v2/18d): its code is fetched on intent, not shipped here. */
+	const logSheet = new LazySheet<ComponentProps<typeof WeightSheetType>>(
+		() =>
+			import.meta.env.SSR
+				? Promise.reject(new Error('client only'))
+				: import('./WeightSheet.svelte'),
+		'weight'
+	);
+
 	/** The way back from a view to the home over the period; the home has none (PeriodLine). */
 	const back = $derived(
 		data.view === DEFAULT_VIEW
@@ -133,7 +148,11 @@
 		// The sheet asked for on arrival: a Try again whose code failed again reloads Progress with
 		// ?tool=period (lazy-sheet.svelte.ts), and the sheet opens once its code has arrived.
 		if (page.url.searchParams.get('tool') === 'period' && !offline) line?.open();
-		return () => sheet.leave();
+		if (page.url.searchParams.get('tool') === 'weight' && data.screen?.weight) logSheet.show();
+		return () => {
+			sheet.leave();
+			logSheet.leave();
+		};
 	});
 
 	/**
@@ -204,6 +223,28 @@
 	{/if}
 {/snippet}
 
+<!-- Body weight's foot: the one button, which opens the log sheet. Without JavaScript it opens
+     nothing, and says so. -->
+{#snippet logFoot()}
+	{#if logSheet.failed}
+		<div class="sheet-failed">
+			<Notice tone="danger" title="Couldn’t open the log" data-testid="weight-sheet-failed">
+				<Button variant="link" size="sm" onclick={logSheet.show}>Try again</Button>
+			</Notice>
+		</div>
+	{/if}
+	<Button
+		size="lg"
+		block
+		busy={logSheet.busy}
+		aria-haspopup="dialog"
+		onpointerdown={logSheet.prefetch}
+		onclick={logSheet.show}
+		data-testid="weight-log">{data.screen?.weight?.log}</Button
+	>
+	<noscript><p class="noscript">Logging a weight needs JavaScript.</p></noscript>
+{/snippet}
+
 <svelte:head>
 	<title>{progressTitle(data.view)} · Performance Coach</title>
 </svelte:head>
@@ -230,6 +271,14 @@
 		onclose={closeSheet}
 		onclosed={sheetClosed}
 	/>
+	{#if data.screen?.weight}
+		<logSheet.component
+			bind:open={logSheet.open}
+			weight={data.screen.weight}
+			onclose={closeSheet}
+			onsaved={(words) => toast.show(words)}
+		/>
+	{/if}
 
 	{#if ready}
 		<h1 class="title">Progress</h1>
@@ -290,6 +339,7 @@
 					screen={data.screen}
 					period={data.period}
 					body={data.screen.weight.rows.length > 0 ? weightRows : undefined}
+					foot={logFoot}
 				/>
 			{:else if data.screen}
 				<ProgressScreen screen={data.screen} period={data.period} />
@@ -350,6 +400,18 @@
 		align-content: start;
 		gap: var(--space-3);
 		padding-top: var(--space-10);
+	}
+
+	/* The notice above the button, and the line under it for a page with no script (3.6). */
+	.sheet-failed {
+		padding-bottom: var(--space-3);
+	}
+
+	.noscript {
+		margin: 0;
+		padding-top: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	.statement {

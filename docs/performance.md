@@ -1283,6 +1283,24 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## Log a weight for today or another day (v2/18d) — measured locally 2026-12-07, CI confirms
+
+`WeightSheet` (the sheet, `weight-sheet-words.ts`, and what they import that no route loads
+statically: the stepper, the choice list, the date field) is its own chunk, fetched on intent
+(`LazySheet`, tool `weight`; `import.meta.env.SSR` leaves it out of the server build), so the page's
+initial JS gains the Log button, the lazy hook and the notice's markup, and nothing else.
+
+| Measure                         | Before (`v2/17h`, CI) | After (one local build) | Budget              |
+| ------------------------------- | --------------------: | ----------------------: | ------------------- |
+| Initial JS of `/(app)/progress` |               61.1 KB |             **61.5 KB** | 62 KB               |
+| Route CSS of the same           |               10.9 KB |                 10.9 KB | 14.5 KB             |
+| Precache                        | 295 files, 1,080.2 KB |   294 files, 1,080.7 KB | 300 files, 1,100 KB |
+
+The route is **+0.4 KB** against the 0.9 KB it had, so **0.5 KB is left for `v2/18e` and `v2/18f`**
+(entries open the same sheet, Earlier entries, Set a goal). The precache is a local figure and its
+file count differs from CI's by the one file the two builds count differently: the sheet adds none
+(a lazy import is not precached), and `precacheKb` and `precacheFiles` are not changed.
+
 ## Body weight as a Progress view (v2/18c) — measured 2026-12-06
 
 Measured by CI on the row's first head (run 47651897850, `63cfe8d4` as its base), whose build job
@@ -1691,19 +1709,20 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
   not load it before. Fix round 1: `ReviewReady` posts Later with a hand-written `onsubmit` (a
   `fetch` of the form's action, then `goto` on the redirect it answers), so the form still posts
   without JavaScript and `$app/forms` stays out. Measured on that build with `pnpm build`, then `pnpm budgets`
-  (`main`'s precache is CI's first-build figure less the 5.1 KB and one file it added):
+  (`main`'s precache is CI's run 47783481199 on base `231807da`, 295 files and 1,077.3 KB):
 
 | Measure                         |       Before (`main`) |           First build |           Fix round 1 | Budget              |
 | ------------------------------- | --------------------: | --------------------: | --------------------: | ------------------- |
 | Initial JS of `/(app)/progress` |               60.3 KB |               62.1 KB |           **61.1 KB** | 62 KB               |
 | Route CSS of the same           |               10.8 KB |               10.9 KB |               10.9 KB | 14.5 KB             |
-| Precache                        | 295 files, 1,079.4 KB | 296 files, 1,084.5 KB | 295 files, 1,080.2 KB | 300 files, 1,100 KB |
+| Precache                        | 295 files, 1,077.3 KB | 296 files, 1,084.5 KB | 295 files, 1,080.2 KB | 300 files, 1,100 KB |
 
 The route is **+0.8 KB** over `main`, against the spec's +0.6 KB: 0.2 KB over the target, 0.9 KB
 under the limit. The route CSS is +0.1 KB.
 
-- **Precache.** `ReviewReady` adds no file (it is inside `/progress`'s chunk): 295 files, +0.8 KB
-  decoded. `ReviewPrompt` (`ReviewPrompt.svelte`, under `lib/ui/analytics`) had no caller, so it was
+- **Precache.** `ReviewReady` adds no file (it is inside `/progress`'s chunk): 295 files on both
+  sides, 1,077.3 KB on base `231807da` (run 47783481199) to 1,080.2 KB at this head (run
+  47785455326), +2.9 KB decoded. `ReviewPrompt` (`ReviewPrompt.svelte`, under `lib/ui/analytics`) had no caller, so it was
   already out of every route's graph and its deletion changes no precached file. `precacheKb` and
   `precacheFiles` are untouched.
 - **`pnpm db:explain`.** The home writes first (`ensureDueReviews`: the program, the block and the
