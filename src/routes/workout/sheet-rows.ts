@@ -27,17 +27,18 @@ export interface ExerciseItem {
 	set?: string;
 }
 
-/** The plate calculator's request for a set (PlateSheet's): its weight, when it has one, unit and name. */
+/**
+ * The plate calculator's request (PlateSheet's), from the exercise sheet's Plates row (v2/11f):
+ * the set at hand's weight, when it has one, its unit, and the exercise's name.
+ */
 export interface PlatesRequest {
 	target?: number;
 	unit: WeightUnit;
 	label: string;
 }
 
-/** One row of Sets so far: its words, the set it edits, and its plate request. */
+/** One row of Sets so far: its words, and the set it edits. */
 export interface SetsRow extends SetRowWords {
 	/** The logged or skipped set; none for a set not logged, or not saved on this device. */
 	set?: CanonicalSet;
-	/** An exercise loaded with a bar or plates: the calculator at this row's weight. */
-	plates?: PlatesRequest | false;
 }

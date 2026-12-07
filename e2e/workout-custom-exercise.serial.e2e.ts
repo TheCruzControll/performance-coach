@@ -278,10 +278,11 @@ test.describe('from the picker', () => {
 		const bout = page.getByRole('dialog', { name: 'How long is one bout or hold?' });
 		// A bout always has a length: nothing to say "I don’t know" to.
 		await expect(bout.getByRole('button', { name: 'I don’t know' })).toHaveCount(0);
-		await bout.getByRole('spinbutton').fill('0:40');
-		await bout.getByRole('button', { name: 'Use 0:40' }).click();
+		// A bare number is seconds, and any whole second counts: 47 is off the stepper's 5 s steps.
+		await bout.getByRole('spinbutton').fill('47');
+		await bout.getByRole('button', { name: 'Use 0:47' }).click();
 		await expect(bout).toBeHidden();
-		await expect(seconds).toContainText('0:40');
+		await expect(seconds).toContainText('0:47');
 		await choose(page, 'custom-pattern', 'Rotation');
 		await form(page).getByTestId('custom-save').click();
 		await expect(heading(page)).toHaveText('Bulgarian bag spin');
@@ -293,7 +294,7 @@ test.describe('from the picker', () => {
 		await expectRows(page, 1);
 		await synced(page);
 		const [row] = await ownExercise('Bulgarian bag spin');
-		expect(row).toMatchObject({ measure: 'time', pattern: 'rotation', default_seconds: 40 });
+		expect(row).toMatchObject({ measure: 'time', pattern: 'rotation', default_seconds: 47 });
 		expect(await setsOn(row!.id)).toEqual([{ reps: null, seconds: 40, weight: 12.5 }]);
 	});
 
@@ -381,10 +382,11 @@ test.describe('when nothing fits', () => {
 		});
 		await goToExercise(page, 'Power clean');
 		await setScreen(page).getByTestId('exercise-line').click();
-		await sheet(page).getByTestId('action-suggest_alternative').click();
-		const empty = sheet(page).getByTestId('alternatives-empty');
-		await expect(empty).toContainText('Nothing fits right now');
-		await empty.getByTestId('empty-add-own').click();
+		await sheet(page).getByTestId('action-machine_unavailable').click();
+		await expect(
+			sheet(page).getByRole('heading', { name: 'Nothing fits right now' })
+		).toBeVisible();
+		await sheet(page).getByTestId('empty-add-own').click();
 
 		await expect(form(page)).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your own exercise');

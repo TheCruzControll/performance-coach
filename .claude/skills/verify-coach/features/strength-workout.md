@@ -8,9 +8,18 @@ when a machine is taken, and finishes. The workout is then in History and Today 
 - `start` opens today's session from Today.
 - `log-set` records weight, reps and RPE for the top set and the back-offs.
 - `rest-timer` runs after a set and survives a refresh to within a second.
-- `plates` opens the plate calculator from a set.
-- `swap` replaces an exercise as "machine unavailable" without saving a preference or making a new
-  program version.
+- `plates` opens the plate calculator from the exercise sheet: the set screen's exercise line opens
+  a dialog named after the exercise, whose row 'Plates for 97.5 kg' (the set at hand's weight;
+  'Plates for this bar' with none) opens 'Plates per side' over it at that weight. Only an
+  exercise loaded with a bar or plates has the row (the leg press does; the plank and the pull-up
+  do not). Closing the calculator returns the focus to the row. Walk: `verify run
+  e2e/workout-plates.e2e.ts`.
+- `swap` is the exercise sheet's 'Swap it for today': 'Swap leg press' with 'Just for today. Your
+  plan stays the same.', each alternative a row over a line ('Same movement · needs a machine · last
+  time 140 kg × 8 reps'), then 'Add my own'. A pick replaces the exercise for today only, as
+  "machine unavailable" (reason `equipment_unavailable`), without saving a preference or making a
+  new program version. With nothing that fits it reads 'Nothing fits right now', why, 'Add my own
+  exercise' and 'Skip power clean'. Walk: `verify run e2e/workout-substitute.serial.e2e.ts`.
 - `restore` brings back the exercise, every set, the rest and the stopwatch after a refresh.
 - `clock-sheet` opens from the top line's clock, running or paused: the workout's title, '12:40 on
   the clock · everything saved', All exercises, Add an exercise, Pause or Resume the clock (Reset
@@ -32,8 +41,8 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   session's one button), a screen in the set's place with a × in the top line and no clock: the
   heading 'Add an exercise', a field ('Name, or short name like RDL'), a row a result with its
   equipment under the name, 'Keep typing to narrow n more'. 'rdl' finds Romanian deadlift by its
-  alias; a name that matches nothing reads 'Nothing called sled push.' with 'Add sled push as my
-  own', which opens 'Your own exercise' (Name 'sled push', rows for Measured in, Load and Movement,
+  alias; a name that matches nothing reads 'Nothing called yoke walk.' with 'Add yoke walk as my
+  own', which opens 'Your own exercise' (Name 'yoke walk', rows for Measured in, Load and Movement,
   Muscles and gear, and 'Add it'). Picking, or Add it, ends on that exercise's set; × and Escape
   return to where it was opened from (the picker keeps its search; the clock; All exercises); with
   no list on the device and offline it says so with Try again. An ad-hoc session with nothing in it
@@ -42,7 +51,12 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   (one at a time).
 - `finish` ends the workout and shows it in History and in the exercise's own history.
 - `this-hurts` offers Stop and gentler options, and never push-through wording.
-- `dislike` removes an exercise from next week and lists it in Profile.
+- `dislike` is the exercise sheet's 'Don’t give me this again': 'Pick a replacement' (the same
+  rows, 'You confirm before anything changes.'), then 'No more Romanian deadlift?' with 'Today
+  you’ll do {pick}, and your plan uses it from today. You can undo this in Profile.', a secondary
+  'Stop giving it to me' and a link Cancel (the focus is on Cancel). It removes the exercise from
+  next week and lists it in Profile; Cancel changes nothing. Walk: `verify run
+  e2e/workout-substitute.serial.e2e.ts` and `verify run e2e/journey-strength.serial.e2e.ts`.
 
 ## How to get to it (user POV)
 

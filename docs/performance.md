@@ -2143,15 +2143,38 @@ the owner). PR 838 (zod and the schemas out of the precache) has since taken mai
 `v2/11i`'s deletions take some of this back; plan their headroom from the measured figure.
 
 v2/11e (adding an exercise, and your own, are screens) was estimated at +0.3 KB on `/workout` and
-+1 KB on the precache. CI measured it (run 47784458500, head `37af2fe0`): `/workout` **59.4 KB**
-(+0.8 KB over the merge base's 58.6 KB, 0.5 KB over §15's +0.3 KB; limit 62) and the precache
-**1,081.9 KB**, so the estimate ran 0.5 KB low on `/workout`: the strength view hosts three asides
-in the initial chunk, which the lazy chunks cannot take. The fix round (a wait for the closing
-dialog before the picker draws, the list passed to the form, a retry that returns the focus, the
-sheet's dead description and Up next's `aria-haspopup` out) measured **59.3 KB** and 295 files and
-1,080.2 KB of precache on the builder's own Node build of the head merged with main, so the route
-is 0.1 KB back and the overrun over §15 stays; it is recorded, not hidden, and CI's
-`pnpm budgets` has the final figure. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
++1 KB on the precache. CI measured its first head (run 47784458500, head `37af2fe0`): `/workout`
+**59.4 KB** and the precache **1,081.9 KB**. The fix round (a wait for the closing dialog before
+the picker draws, the list passed to the form, a retry that returns the focus, the sheet's dead
+description and Up next's `aria-haspopup` out) was measured by CI on the fixed head (run 47790093376) against main at `231807da` (run 47783481199), which the head contains:
+
+| Measure                   | main `231807da` | head       | Change  | §15 allows |
+| ------------------------- | --------------- | ---------- | ------- | ---------- |
+| `/workout` initial JS     | 58.5 KB         | 59.3 KB    | +0.8 KB | +0.3 KB    |
+| `/workout/run` initial JS | 58.2 KB         | 58.9 KB    | +0.7 KB | none       |
+| precache (295 files)      | 1,077.3 KB      | 1,080.2 KB | +2.9 KB | +1.5 KB    |
+
+So the row is over §15 on two measures, not one: `/workout` by 0.5 KB and the precache by 1.4 KB
+(the file count is unchanged). The strength view hosts three asides in the initial chunk, which
+the lazy chunks cannot take, and the screens' code is new weight in the precache. It is recorded,
+not hidden. `MenuRow`'s `haspopup` stays: the run's Add a segment row uses it.
+
+v2/11f (the exercise sheet in five sentences, and swapping) was planned at no more than +1 file,
++1.5 KB of precache and +0.3 KB on `/workout`. The builder's own Node build of the head and of its
+base (`3bfa5783`, v2/11e and its follow-ups merged), one after the other on the same machine:
+
+| Measure                   | base       | head       | Change  |
+| ------------------------- | ---------- | ---------- | ------- |
+| `/workout` initial JS     | 58.9 KB    | 58.9 KB    | 0       |
+| `/workout` route CSS      | 8.7 KB     | 8.7 KB     | 0       |
+| `/workout/run` initial JS | 58.5 KB    | 58.5 KB    | 0       |
+| precache (294 files)      | 1,081.8 KB | 1,078.8 KB | -3.0 KB |
+
+The deletions are the sheet's five card rows, the pain entry, `SetRow`'s plate button and the
+cards of `AlternativeList`; the additions are the rows' words (`alternativeLine`, `platesLabel`)
+and the plate request the view builds on a tap, all in lazy chunks or too small to move
+`/workout`'s 0.1 KB. The 11e overrun on `/workout` stays (it is the base's); the precache is back
+under it. CI's `pnpm budgets` has the final figure.
 
 ### Headroom and the M4 workout-screen plan
 

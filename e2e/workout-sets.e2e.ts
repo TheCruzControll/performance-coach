@@ -347,9 +347,11 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(options).toHaveText('Leg press, options');
 		await options.click();
 		const sheet = page.getByTestId('exercise-actions-sheet');
-		await expect(sheet.getByRole('heading', { name: 'Exercise options' })).toBeVisible();
-		await expect(sheet).toContainText('Leg press');
+		// The dialog is named after the exercise (v2/11f); with no set at hand, Plates is for the
+		// heaviest weight logged here.
+		await expect(page.getByRole('dialog', { name: 'Leg press' })).toBeVisible();
 		await expect(sheet.getByTestId('action-machine_unavailable')).toBeVisible();
+		await expect(sheet.getByTestId('action-plates')).toHaveText('Plates for 100 kg');
 		await expect(sheet.getByTestId('ask-coach')).toBeVisible();
 		await closeSheet(page, 'exercise-actions-sheet');
 	});

@@ -195,6 +195,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (the coach off, getting ready, the budget used up) and the rate limit's now have a 320 px test
   beside the failure's. Still open: the offline notice has no phone test at 393 or 320 px. Closed
   by: that test.
+- **v2/11f's defaults the owner has not confirmed (spec Q11, Q18).** One 'Swap it for today' serves
+  both of PRD §6's quick actions, machine unavailable and suggest an alternative, and records the
+  reason `equipment_unavailable` (Q11; the alternative is `situational`, neutral). D7's confirm
+  ('I'll open with: can we change today's workout?') is not built: 'Ask the coach about it' opens
+  Coach with the question as before (Q18). Closes when the owner answers.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -1381,11 +1386,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
-- **`/workout` is 0.5 KB over the budget plan's +0.3 KB for v2/11e.** The row measured 59.4 KB
-  against the merge base's 58.6 KB (CI run 47784458500); its fix round, 59.3 KB on a local Node
-  build (limit 62, docs/performance.md). The strength view hosts the picker's and the form's
-  screens in the initial chunk. Closed by: a later row's deletion taking it back (`v2/11f`'s), or
-  the owner accepting it.
+- **v2/11e is over the budget plan on `/workout` and on the precache.** CI on its fixed head (run 47790093376) against main at `231807da` (run 47783481199): `/workout` 58.5 to 59.3 KB (+0.8 KB,
+  §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
+  1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB
+  (docs/performance.md). The strength view hosts the picker's and the form's screens in the
+  initial chunk. `v2/11f` took the precache back by 3.0 KB (1,081.8 to 1,078.8 KB, builder's Node
+  builds of its base and head) and left `/workout` at 58.9 KB. Closed by: a later row's deletion
+  taking `/workout` back (`v2/11h`'s and `v2/11i`'s), or the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
   (CI run 47769440978), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on

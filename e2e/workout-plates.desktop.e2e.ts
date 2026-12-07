@@ -1,26 +1,29 @@
 /**
- * The plate calculator from a set row of Sets so far in a desktop window (1440 × 900): it is a dialog centred in
- * the window, fully usable by keyboard (the row's plate button, the Bar row and its sheet, Bar
- * and plates and a plate's sheet), with hover and focus-visible states on the plate button and
- * the rows. In a pick-one sheet the arrows move the pick and keep it open, and Enter closes it, back
- * on its row; Escape closes each sheet in turn, the last returning focus to the row's button.
+ * The plate calculator from the exercise sheet's Plates row in a desktop window (1440 × 900): it is
+ * a dialog centred in the window, fully usable by keyboard (the exercise line, the sheet's Plates
+ * row, the Bar row and its sheet, Bar and plates and a plate's sheet), with hover and
+ * focus-visible states on the Plates row and the rows. In a pick-one sheet the arrows move the pick
+ * and keep it open, and Enter closes it, back on its row; Escape closes each sheet in turn, the
+ * calculator returning focus to the Plates row.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { gotoWorkout, openSets, seedWorkout, setRows, workoutDay } from './workout-support';
+import { enterNumbers, gotoWorkout, seedWorkout, workoutDay } from './workout-support';
 
-/** The workout open, and Sets so far (v2/10d) open over it on the back squat's rows. */
+/** The workout open on the back squat's first set, which Changing a number makes 97.5 kg. */
 async function open(page: Page) {
 	const { strength } = await workoutDay();
 	await seedWorkout(page, strength);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
-	await openSets(page);
+	await enterNumbers(page, { load: '97.5' });
 }
 
-/** The back squat's second set (≈ 97.5 kg) and its plate button, in Sets so far. */
-const plates = (page: Page) => setRows(page).nth(1).getByTestId('set-plates');
+/** The exercise sheet (v2/11f) from the set's label line, and its Plates row. */
+const line = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise-line');
+const plates = (page: Page) =>
+	page.getByTestId('exercise-actions-sheet').getByTestId('action-plates');
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Plates per side' });
 const result = (page: Page) => dialog(page).getByTestId('plates-result');
 
@@ -71,6 +74,11 @@ test.describe('the plate calculator on a desktop', () => {
 		page
 	}, testInfo) => {
 		await open(page);
+		// The way in is by keyboard: the exercise line, Enter, then Tab to the Plates row.
+		await line(page).focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('exercise-actions-sheet')).toBeVisible();
+		await expect(plates(page)).toHaveText('Plates for 97.5 kg');
 		await expectHover(page, plates(page), 'background-color');
 		await tabTo(page, plates(page));
 		await expectRing(plates(page));
@@ -135,7 +143,7 @@ test.describe('the plate calculator on a desktop', () => {
 		await expect(result(page)).toHaveText('20 · 20 · 1.25');
 		await captureScreen(page, testInfo, 'workout-plates');
 
-		// Escape closes Bar and plates, back on its row, then the calculator.
+		// Escape closes Bar and plates, back on its row, then the calculator, back on the Plates row.
 		await page.keyboard.press('Escape');
 		await expect(inventory).toBeHidden();
 		await expect(toggle).toBeFocused();

@@ -255,11 +255,7 @@
 			{#each SET_ROWS as row (row.state)}
 				{@const editable =
 					row.state === 'done' || row.state === 'missed' || row.state === 'skipped'}
-				<SetRow
-					{row}
-					onedit={editable ? () => {} : undefined}
-					onplates={row.state === 'current' ? () => {} : undefined}
-				/>
+				<SetRow {row} onedit={editable ? () => {} : undefined} />
 			{/each}
 		</ol>
 	</Section>
@@ -405,8 +401,6 @@
 				adds={!sets.some((row) => row.state === 'current')}
 				onedit={(set) =>
 					(handed = `set ${set.setIndex}: the workout opens its editor over this sheet`)}
-				onplates={(request) =>
-					(handed = `${request.label}: the workout opens the plate calculator over this sheet`)}
 				onadd={() => (handed = 'a set added: the workout shows it')}
 			/>
 		{/if}

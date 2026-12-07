@@ -420,16 +420,11 @@ export const HOLD = {
 
 /**
  * Sets so far for the kit's Romanian deadlift with `logged` of its two sets done: its rows in the
- * strength view's words, from the real projection, each logged one editable and each with its
- * plate button (a barbell lift).
+ * strength view's words, from the real projection, each logged one editable.
  */
 export function setsSoFar(logged: 1 | 2): SetsRow[] {
 	const paired = plannedVsLogged(upNextView({ logged: logged === 1 ? [1] : [1, 1], at: 1 }), 1);
-	return setRows(paired).map((row, i) => {
-		const set = paired[i]!.logged ?? undefined;
-		const label = `Set ${row.setIndex} · Romanian deadlift`;
-		return { ...row, set, plates: { target: set?.weight ?? undefined, unit: 'kg', label } };
-	});
+	return setRows(paired).map((row, i) => ({ ...row, set: paired[i]!.logged ?? undefined }));
 }
 
 /** All exercises (v2/11d): the kit's session, one set of the superset done and the second of it at hand. */

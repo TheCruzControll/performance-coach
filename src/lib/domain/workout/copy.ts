@@ -54,18 +54,20 @@ export const SESSION_ACTION_COPY = {
 	}
 };
 
-/** The alternatives list, by the action that opened it, and its state when nothing fits. */
+/**
+ * The swap step's words, by the action that opened it (v2/11f, C6, C7): the sentence under the
+ * title, and for a dislike the title too (a swap's is `Swap {name}`, which names the exercise,
+ * so the sheet builds it). `suggest_alternative` is Fix's; no row of the exercise sheet opens it.
+ * `empty` is C7, Nothing fits: its title, and its sentence (the filter honours the owner's
+ * preferences as well as their equipment and injuries).
+ */
 export const ALTERNATIVES_COPY = {
-	machine_unavailable: {
-		title: 'Swap for this session',
-		note: 'Just for today: your plan stays the same.'
-	},
+	machine_unavailable: { note: 'Just for today. Your plan stays the same.' },
 	suggest_alternative: { title: 'Alternatives', note: 'Each one keeps the purpose of this slot.' },
 	dislike: { title: 'Pick a replacement', note: 'You confirm before anything changes.' },
 	empty: {
 		title: 'Nothing fits right now',
-		note: 'No alternative suits your equipment, injuries and preferences.',
-		skip: 'Skip exercise'
+		note: 'No alternative suits your equipment, injuries and preferences.'
 	}
 };
 
@@ -75,18 +77,16 @@ export function needsLine(equipment: readonly Equipment[]): string {
 	return `Needs ${equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ')}`;
 }
 
-/** The explicit confirmation a dislike needs before anything is sent. */
-export function dislikeConfirmation(
-	names: { exercise: string; replacement: string },
-	changesProgram: boolean
-) {
-	const plan = changesProgram ? ', and your plan uses it from today' : '';
-	return {
-		title: `Don't prescribe ${names.exercise} again?`,
-		body: `Today you'll do ${names.replacement}${plan}. You can change this in Profile → Exercises.`,
-		confirm: "Don't prescribe it again",
-		cancel: 'Cancel'
-	};
+/**
+ * C8's sentence, after a pick in the dislike list (v2/11f): what changes today and in the plan.
+ * The names come in sentence case ('front squat'; this module cannot import the UI's
+ * `inSentence`). `changesProgram` is false for a slot that performs a substitute: the plan has
+ * nothing of this exercise to swap, so the sentence says only what today holds.
+ */
+export function dislikeConfirmation(from: string, to: string, changesProgram = true): string {
+	return changesProgram
+		? `Today you’ll do ${to}, and your plan uses it from today. You can undo this in Profile.`
+		: `Today you’ll do ${to} in place of ${from}. You can undo this in Profile.`;
 }
 
 /** What an exercise card says about its slot; nothing for one as planned. */

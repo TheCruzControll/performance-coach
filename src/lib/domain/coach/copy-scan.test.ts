@@ -35,8 +35,8 @@ function literals(text: string): string[] {
 const SAMPLES: Record<string, unknown[][]> = {
 	needsLine: [[[]], [['machines']], [[...EQUIPMENT]]],
 	dislikeConfirmation: [
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, true],
-		[{ exercise: 'Leg press', replacement: 'Hack squat' }, false]
+		['leg press', 'hack squat', true],
+		['leg press', 'hack squat', false]
 	],
 	gentlerHeading: BODY_AREAS.map((area) => [area]),
 	noGentler: BODY_AREAS.map((area) => [area])

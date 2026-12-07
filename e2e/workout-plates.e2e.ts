@@ -1,6 +1,7 @@
 /**
- * The plate calculator from a set row on /workout (PRD §8): a set of a barbell or plate-loaded
- * exercise opens M1's calculator, 'Plates per side', at that set's weight and unit, and the
+ * The plate calculator from the exercise sheet on /workout (PRD §8, v2/11f): the exercise line's
+ * sheet has a "Plates for 102.5 kg" row for a barbell or plate-loaded exercise, which opens M1's
+ * calculator, 'Plates per side', at the set at hand's weight and unit, and the
  * device's bar and plates, edited in Bar and plates (a sheet over it), are what the solver loads:
  * kept per device and per unit, and shared with Train's calculator. Bar, Units and each plate are
  * rows that open pick-one sheets (PickRow). From the shared kit fixture seeded in IndexedDB; sync is held ('hold'),
@@ -15,13 +16,12 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { openMore } from './program-support';
 import { captureScreen } from './support';
 import {
+	enterNumbers,
 	exerciseName,
 	gotoWorkout,
 	injectMutation,
-	openSets,
 	seedWorkout,
 	setPosition,
-	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -31,8 +31,8 @@ test.beforeAll(async () => {
 });
 
 /**
- * The back squat with its first set done at 102.5 kg × 5 (its back-off sets plan ≈ 97.5 kg), and
- * /workout open on it. Returns the workout's id.
+ * The back squat with its first set done at 102.5 kg × 5, and /workout open on its second set.
+ * Returns the workout's id.
  */
 async function open(page: Page): Promise<string> {
 	const workoutId = await seedWorkout(page, kit);
@@ -62,15 +62,27 @@ async function open(page: Page): Promise<string> {
 	);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
-	await openSets(page);
-	await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
+	await expect(exerciseName(page)).toHaveText('Back squat');
 	return workoutId;
 }
 
-/** Sets so far (v2/10d): the exercise's rows, each with its plate button. */
-const card = (page: Page) => page.getByTestId('sets-sheet');
-const rows = setRows;
-const platesOf = (page: Page, index: number) => rows(page).nth(index).getByTestId('set-plates');
+/** The exercise sheet (v2/11f), opened from the set's label line, and its Plates row. */
+const actions = (page: Page) => page.getByTestId('exercise-actions-sheet');
+const platesRow = (page: Page) => actions(page).getByTestId('action-plates');
+async function openActions(page: Page) {
+	await page.getByTestId('workout-main').getByTestId('exercise-line').click();
+	await expect(actions(page)).toBeVisible();
+}
+/**
+ * The calculator from the exercise sheet's Plates row, at the weight `load` gives the set at hand
+ * (Changing a number, kept for that set alone) when given, else the set's own.
+ */
+async function openPlates(page: Page, load?: string) {
+	if (load) await enterNumbers(page, { load });
+	await openActions(page);
+	await platesRow(page).click();
+	await expect(dialog(page)).toBeVisible();
+}
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Plates per side' });
 const result = (page: Page) => dialog(page).getByTestId('plates-result');
 const caption = (page: Page) => dialog(page).getByTestId('plates-caption');
@@ -121,7 +133,7 @@ async function audit(page: Page): Promise<string[]> {
 	);
 }
 
-test.describe('the plate calculator from a set (IndexedDB only)', () => {
+test.describe('the plate calculator from the exercise sheet (IndexedDB only)', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
 	test.use({ serviceWorkers: 'block' });
 
@@ -129,20 +141,18 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 		page
 	}, testInfo) => {
 		await open(page);
-		await expect(card(page).getByTestId('set-plates')).toHaveCount(4);
-		// Its size as laid out (IconButton: 2.75rem square, never shrunk). The box drawn on screen goes
-		// through the sheet's translate(-50%, …), still sliding up, and its width or height comes back
-		// from that float mapping a hair under (43.99997, one float32 step under 44): a measure of
-		// the transform, not of the target.
-		const size = await platesOf(page, 0).evaluate((el) => {
-			const { width, height } = getComputedStyle(el);
-			return Math.min(parseFloat(width), parseFloat(height));
-		});
+		await enterNumbers(page, { load: '102.5' });
+		await openActions(page);
+		// Its size as laid out (a 60 px row). The box drawn on screen goes through the sheet's
+		// translate(-50%, …), still sliding up, and its height comes back from that float mapping a
+		// hair under: a measure of the transform, not of the target.
+		const size = await platesRow(page).evaluate((el) => parseFloat(getComputedStyle(el).height));
 		expect(size, 'a 44 px target').toBeGreaterThanOrEqual(44);
+		await expect(platesRow(page)).toHaveText('Plates for 102.5 kg');
 
-		await platesOf(page, 0).click();
+		await platesRow(page).click();
 		await expect(dialog(page)).toBeVisible();
-		await expect(dialog(page)).toContainText('Set 1 · Back squat');
+		await expect(dialog(page)).toContainText('Back squat');
 		await expect(target(page)).toHaveAttribute('aria-valuenow', '102.5');
 		await expect(barRow(page)).toContainText('20 kg');
 		await expect(result(page)).toHaveText('25 · 15 · 1.25');
@@ -172,7 +182,7 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 
 		await dialog(page).getByRole('button', { name: 'Close' }).click();
 		await expect(dialog(page)).toBeHidden();
-		await expect(platesOf(page, 0)).toBeFocused();
+		await expect(platesRow(page)).toBeFocused();
 		expect((await stored(page)).kg).toMatchObject({
 			bar: 15,
 			plates: [{ weight: 20, pairs: 1 }, { weight: 15 }, { weight: 10 }, { weight: 5 }].concat(
@@ -180,18 +190,17 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 			)
 		});
 
-		// After a reload, the planned ≈ 97.5 kg set loads on the same bar and plates.
+		// After a reload, a 97.5 kg set loads on the same bar and plates.
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await openSets(page);
-		await platesOf(page, 1).click();
-		await expect(dialog(page)).toContainText('Set 2 · Back squat');
+		await openPlates(page, '97.5');
+		await expect(dialog(page)).toContainText('Back squat');
 		await expect(target(page)).toHaveAttribute('aria-valuenow', '97.5');
 		await expect(barRow(page)).toContainText('15 kg');
 		await expect(result(page)).toHaveText('20 · 15 · 5 · 1.25');
 		await page.keyboard.press('Escape');
 		await expect(dialog(page)).toBeHidden();
-		await expect(platesOf(page, 1)).toBeFocused();
+		await expect(platesRow(page)).toBeFocused();
 
 		// Train's calculator uses the same inventory: 100 kg on the 15 kg bar, with one pair of 20s.
 		// Hydrated once the resume bar has looked: never networkidle, which the held sync of this
@@ -206,7 +215,7 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 
 	test('pounds keep their own inventory, on the 45 lb bar', async ({ page }) => {
 		await open(page);
-		await platesOf(page, 1).click();
+		await openPlates(page, '97.5');
 		await pickUnits(page, 'Pounds');
 		await expect(dialog(page).getByTestId('plates-units-row')).toContainText('Pounds');
 		await expect(target(page)).toHaveAttribute('aria-valuenow', '215');
@@ -236,27 +245,27 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await openSets(page);
-		await platesOf(page, 1).click();
+		await openPlates(page, '97.5');
 		await pickUnits(page, 'Pounds');
 		await expect(result(page)).toHaveText('35 · 25 · 25');
 	});
 
-	test('the plank and the pull-up rows have no plate button; the leg press has one per set', async ({
-		page
-	}) => {
+	test('the plank and the pull-up have no Plates row; the leg press has one', async ({ page }) => {
 		const workoutId = await open(page);
-		for (const [position, name, count] of [
-			[2, 'Leg press', 3],
+		for (const [position, name, row] of [
+			[2, 'Leg press', 1],
 			[4, 'Pull-up', 0],
 			[5, 'Plank', 0]
 		] as const) {
 			await setPosition(page, workoutId, position);
 			await page.reload();
 			await expect(exerciseName(page)).toHaveText(new RegExp(`${name}$`));
-			await openSets(page);
-			await expect(rows(page)).toHaveCount(3);
-			await expect(card(page).getByTestId('set-plates')).toHaveCount(count);
+			await openActions(page);
+			await expect(platesRow(page)).toHaveCount(row);
+			// The rest of the sheet is there whatever the exercise.
+			await expect(actions(page).getByTestId('action-machine_unavailable')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(actions(page)).toBeHidden();
 		}
 	});
 
@@ -269,8 +278,10 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 				theme
 			);
 			await open(page);
-			expect(await audit(page), 'the rows').toEqual([]);
-			await platesOf(page, 0).click();
+			await openActions(page);
+			await page.waitForTimeout(500); // let the sheet's entrance settle before measuring contrast
+			expect(await audit(page), 'the exercise sheet').toEqual([]);
+			await platesRow(page).click();
 			await expect(result(page)).toBeVisible();
 			await page.waitForTimeout(500); // let the sheet's entrance settle before measuring contrast
 			if (theme === 'light')
