@@ -51,6 +51,13 @@ const card = (page: Page) => page.getByTestId('next-cycle');
 const start = (page: Page) => page.getByTestId('next-cycle-start-block');
 /** The What changes page. */
 const preview = (page: Page) => page.getByTestId('next-cycle-preview');
+/**
+ * A swap row names its replacement ('Swap for X') only when the next block's preview rotated the
+ * exercise (an `exercise_rotated` decision); bench press is this seed's main lift, which the rules
+ * never displace, so its row says 'Swap it'. Either way the row is a swap, which is what these tests
+ * read ('Swap for' is pinned by block-pages.test.ts).
+ */
+const SWAP = /Swap (for|it)/;
 /** The Start form: the server's, until Start's code takes its place (`data-live`). */
 const form = (page: Page) => page.getByTestId('next-cycle-form');
 const isStart = (url: URL) => url.pathname.startsWith(LIST) && url.search === '?/startCycle';
@@ -215,7 +222,7 @@ test.describe('block-end', () => {
 		await page.locator('[data-testid="detail-line"][data-part="effectiveness"] a').click();
 		await expect(page).toHaveURL(/\?part=effectiveness$/);
 		const bench = page.getByTestId('next-cycle-keep').filter({ hasText: 'Bench press' });
-		await expect(bench).toContainText('Swap for');
+		await expect(bench).toContainText(SWAP);
 		await expect(page.getByTestId('section-words')).toContainText('Tap it to keep it anyway');
 		await bench.getByRole('link').click();
 		await expect(bench).toContainText('Stays, your pick');
@@ -250,7 +257,7 @@ test.describe('block-end', () => {
 		await bench.getByRole('link').click();
 		await expect(bench).toContainText('Stays, your pick');
 		await bench.getByRole('link').click();
-		await expect(bench).toContainText('Swap for');
+		await expect(bench).toContainText(SWAP);
 		await expect(bench).not.toHaveAttribute('data-kept', '');
 		await expect(page).toHaveURL(/\?part=effectiveness$/);
 	});

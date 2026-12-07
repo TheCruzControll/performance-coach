@@ -208,8 +208,7 @@
 						data-id={exercise.id}
 						data-kept={kept ? '' : undefined}
 						data-sveltekit-replacestate
-						data-sveltekit-noscroll
-						data-sveltekit-keepfocus
+						data-sveltekit-reset="false"
 					>
 						<ListRow
 							strong={!kept}

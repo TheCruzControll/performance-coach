@@ -92,7 +92,7 @@
 
 {#if deload && hrefOf}
 	<BottomSheet bind:open={easierOpen} title="When is the easier week?" data-testid="easier-sheet">
-		<ul class="places" data-sveltekit-replacestate data-sveltekit-noscroll data-sveltekit-keepfocus>
+		<ul class="places" data-sveltekit-replacestate data-sveltekit-reset="false">
 			{#each deload as place (place.value)}
 				{@const chosen = place.value === picked}
 				<li data-testid="next-cycle-deload-place" data-value={place.value}>

@@ -530,7 +530,7 @@ describe('Exercises to keep or swap', () => {
 		expect(rows[0]).toContain('data-testid="next-cycle-keep"');
 		expect(rows[0]).toContain(`data-exercise="${CURL}"`);
 		expect(rows[0]).toContain('data-sveltekit-replacestate');
-		expect(rows[0]).toContain('data-sveltekit-noscroll');
+		expect(rows[0]).toContain('data-sveltekit-reset="false"');
 		expect(rows[0]).toContain(`href="${KEY}?part=effectiveness&amp;keep=${CURL}"`);
 		expect(rows[0]).toContain('data-strong');
 		// The lift that stays is a fact.

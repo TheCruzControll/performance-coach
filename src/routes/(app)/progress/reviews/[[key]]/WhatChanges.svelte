@@ -127,12 +127,7 @@
 					/>
 					<!-- Without JavaScript a row opens nothing: its three places are links. -->
 					<noscript>
-						<ul
-							class="places"
-							data-sveltekit-replacestate
-							data-sveltekit-noscroll
-							data-sveltekit-keepfocus
-						>
+						<ul class="places" data-sveltekit-replacestate data-sveltekit-reset="false">
 							{#each plan.deload as place (place.value)}
 								{@const chosen = place.value === placed.value}
 								<!-- Rows, as the sheet's are: 60 px high, and named for what they do. -->

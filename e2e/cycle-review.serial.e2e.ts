@@ -575,6 +575,8 @@ test.describe('block-end, once started', () => {
 	});
 
 	test('the next block’s page is the 404 page once the block has started', async ({ page }) => {
+		// The list writes the finished block's review when it loads, so visit it before reading the id.
+		await gotoHydrated(page, LIST);
 		await gotoHydrated(page, await reviewUrl());
 		await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
 		await page.getByTestId('next-cycle-start-block').click();
