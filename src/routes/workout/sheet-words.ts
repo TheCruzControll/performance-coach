@@ -106,3 +106,37 @@ export function exerciseRowWords(item: ExerciseItem, current: boolean): string {
 	if (done > 0) return `${done} of ${total} sets`;
 	return added ? 'Added' : item.scheme;
 }
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The local calendar day, as a count of days (a day is not always 24 hours). */
+const dayNumber = (date: Date) =>
+	Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+
+/**
+ * When the workout in progress was started, as A2's sentence says it (§4.3): "today at 7:12",
+ * "yesterday at 7:12", two to six days back "on Monday at 7:12", earlier "on 2 Nov at 7:12". Local
+ * days. `time` is the clock reading the caller formats (`toLocaleTimeString`), so this stays
+ * Intl-free.
+ */
+export function startedWords(startedAt: Date, now: Date, time: string): string {
+	const ago = dayNumber(now) - dayNumber(startedAt);
+	if (ago <= 0) return `today at ${time}`;
+	if (ago === 1) return `yesterday at ${time}`;
+	if (ago <= 6) return `on ${WEEKDAYS[startedAt.getDay()]} at ${time}`;
+	return `on ${startedAt.getDate()} ${MONTHS[startedAt.getMonth()]} at ${time}`;
+}
+
+/**
+ * What the signed-out page says under its title (A4, §4.5): the changes waiting on this device and
+ * the way back. "Sign in and your workout comes back.", "One change is waiting here. Sign in and it
+ * sends, then your workout comes back.", "Three changes are waiting here. Sign in and they send,
+ * then your workout comes back."
+ */
+export function signedOutWords(waiting: number): string {
+	if (waiting <= 0) return 'Sign in and your workout comes back.';
+	if (waiting === 1)
+		return 'One change is waiting here. Sign in and it sends, then your workout comes back.';
+	return `${upperFirst(numberWord(waiting))} changes are waiting here. Sign in and they send, then your workout comes back.`;
+}

@@ -10,21 +10,28 @@
     starts nothing. A planned run or class, and every ad-hoc start, write the workout at once, as
     before. Either way the kind's route then replaces this URL, which fetches a saved kit's fresh
     copy (kit-mark.ts).
-  - A workout already in progress: the conflict sheet (StartConflictSheet.svelte, lazy) offers
-    Resume, or Discard and start this one (which starts at once: it is what was asked for);
-    dismissed, the page offers both again. It is answered before the overview, as before.
-  - Signed out (the kit answered 401): Sign in returns to this URL, which starts the workout.
-  - Unreachable with no kit saved on this device, or a session no longer in the plan: why, and a
-    session of the owner's own instead. Not saved: this browser refused the write.
+  - A workout already in progress (v2/11i, A2): one page, no sheet, no second step: '{title} is
+    still going', when it was started and what Discard does, Resume (the one filled button) and a
+    link, Discard it and start this one (which starts at once: it is what was asked for). It is
+    answered before the overview, as before.
+  - Can't start (A3): unreachable with no kit saved on this device, or a session no longer in the
+    plan, each with its quiet button and, but for the last, Log one of your own (the empty page,
+    which asks what kind); not saved: this browser refused the write, with Try again.
+  - Signed out (A4, the kit answered 401): Sign in returns to this URL, which starts the workout.
+  The five share one shape, a statement at the foot of the window with its action under it: a
+  snippet here, and SignedOutState.svelte repeats it, in another chunk. A2 and A3 draw their own
+  top line (a way back to Today), as Before you start does, so the Shell's is hidden then.
   Ad-hoc links reload the page (data-sveltekit-reload): the flow reads the query once mounted.
-  Every control is a primitive Button: 44 px, with hover and :focus-visible states.
+  Every control is a primitive Button: 44 px, with hover and :focus-visible states. The heading
+  takes the focus where the owner's own tap replaced the screen (Start, Discard) and for a
+  conflict; a state that simply replaces the skeleton leaves the focus alone.
   The store this opens is closed when the flow goes: Back and Change leave it by client
   navigation, which keeps the document. Where Start's write answers with anything but a started
   workout, the new screen's heading takes the focus (the Start button it was on is gone).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import type { ChunkLoad } from '#lib/client/workout/active.svelte.ts';
 	import { workoutPath } from '#lib/client/workout/kinds.ts';
@@ -34,10 +41,11 @@
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import type { StrengthKit } from '#lib/domain/workout/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
+	import Icon from '#lib/ui/components/Icon.svelte';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
+	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import BeforeStart from './BeforeStart.svelte';
-	import type StartConflictSheetComponent from './StartConflictSheet.svelte';
+	import { startedWords } from './sheet-words.ts';
 
 	/** inApp: arrived from another page of the app, so Before you start's Back goes back there. */
 	let { load, inApp = false }: { load: ChunkLoad; inApp?: boolean } = $props();
@@ -46,8 +54,6 @@
 	type Ready = { status: 'ready'; kit: StrengthKit; fromSaved: boolean };
 	type Shown = { status: 'loading' } | Ready | Exclude<StartOutcome, { status: 'started' }>;
 	let shown = $state.raw<Shown>({ status: 'loading' });
-	let Sheet = $state.raw<typeof StartConflictSheetComponent | null>(null);
-	let sheetOpen = $state(false);
 	let discarding = $state(false);
 	/** Start has been tapped: the workout is being written. */
 	let writing = $state(false);
@@ -109,23 +115,16 @@
 		}
 		writing = false;
 		shown = outcome;
-		if (chosen || direct) void focusHeading();
-		if (outcome.status === 'conflict') void openSheet();
+		if (chosen || direct || outcome.status === 'conflict') void focusHeading();
 	}
 
 	/** The screen that replaced Start's: its heading, so the focus does not fall to the page. */
 	async function focusHeading() {
 		await tick();
-		const heading = root.querySelector<HTMLElement>('h2');
+		const heading = root.querySelector<HTMLElement>('h1');
 		if (!heading) return;
-		heading.tabIndex = -1;
 		heading.style.outline = 'none';
 		heading.focus({ preventScroll: true });
-	}
-
-	async function openSheet() {
-		Sheet ??= (await load(() => import('./StartConflictSheet.svelte')))?.default ?? null;
-		sheetOpen = true;
 	}
 
 	const resume = (active: InProgress) => location.replace(workoutPath(active.kind));
@@ -134,12 +133,24 @@
 		discarding = true;
 		const done = await starter!.discardInProgress(active, { store: store! }).catch(() => false);
 		discarding = false;
-		sheetOpen = false;
 		if (done) await begin(undefined, true);
 		else {
 			shown = { status: 'not-saved' };
 			void focusHeading();
 		}
+	}
+
+	/** A2's sentence (§4.3): when it was started, then what Discard does with it. */
+	function conflictWords(active: InProgress) {
+		const started = new Date(active.startedAt);
+		const time = started.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+		const when =
+			active.startedAt && !Number.isNaN(started.getTime())
+				? `You started it ${startedWords(started, new Date(), time)}. `
+				: '';
+		return active.startParked === 'refused'
+			? `${when}The server refused it, so discarding deletes it from this device, with what you logged.`
+			: `${when}Discarding keeps it in your history as abandoned, with what you logged.`;
 	}
 
 	const reload = () => location.reload();
@@ -153,24 +164,64 @@
 	});
 </script>
 
-{#snippet adhoc()}
-	<Button
-		variant="secondary"
-		icon="plate"
-		href={`${workoutHome}?new=strength`}
-		data-testid="start-adhoc-strength">Log strength</Button
+<!-- A2, A3 and A4's one shape (§4.2): the statement at the foot, its action under it. -->
+{#snippet statement(
+	testid: string,
+	title: string,
+	sentence: string,
+	actions: Snippet,
+	options: { back?: boolean; sentenceId?: string } = {}
+)}
+	<section class="statement" data-testid={testid}>
+		{#if options.back}
+			<div class="top">
+				<a class="back-link" href={resolve('/(app)/today')} data-testid="start-back"
+					><Icon name="chevron-left" size={16} /> Today</a
+				>
+			</div>
+		{/if}
+		<div class="room"></div>
+		<div class="words">
+			<h1 tabindex="-1">{title}</h1>
+			<p data-testid={options.sentenceId}>{sentence}</p>
+		</div>
+		<div class="action">{@render actions()}</div>
+	</section>
+{/snippet}
+
+{#snippet logOwn()}
+	<div class="link">
+		<Button variant="link" href={workoutHome} data-testid="start-log-own"
+			>Log one of your own</Button
+		>
+	</div>
+{/snippet}
+
+{#snippet tryAgain()}
+	<Button size="lg" block variant="secondary" onclick={reload} data-testid="start-retry"
+		>Try again</Button
 	>
+{/snippet}
+
+{#snippet offlineActions()}
+	{@render tryAgain()}
+	{@render logOwn()}
+{/snippet}
+
+{#snippet missingActions()}
 	<Button
+		size="lg"
+		block
 		variant="secondary"
-		icon="pulse"
-		href={`${workoutHome}?new=run`}
-		data-testid="start-adhoc-run">Log a run</Button
+		href={resolve('/(app)/today')}
+		data-testid="start-today">Go to Today</Button
 	>
-	<Button
-		variant="secondary"
-		icon="flame"
-		href={`${workoutHome}?new=other`}
-		data-testid="start-adhoc-other">Muay Thai or other</Button
+	{@render logOwn()}
+{/snippet}
+
+{#snippet signInAction()}
+	<Button size="lg" block href={`${resolve('/')}?next=${next}`} data-testid="start-sign-in"
+		>Sign in</Button
 	>
 {/snippet}
 
@@ -193,80 +244,61 @@
 		<BeforeStart kit={ready.kit} {inApp} busy={writing} onstart={() => begin(ready)} />
 	{:else if shown.status === 'conflict'}
 		{@const active = shown.active}
-		<EmptyState
-			icon="timer"
-			title="A workout is already in progress"
-			description={`${active.title} is still going. Resume it, or discard it to start this one.`}
-			data-testid="workout-start-conflict"
-		>
-			{#snippet actions()}
-				<Button iconEnd="arrow-right" onclick={() => resume(active)}>Resume</Button>
-				<Button variant="secondary" onclick={openSheet} data-testid="start-conflict-options"
-					>Discard and start</Button
+		{#snippet resumeAction()}
+			<Button
+				size="lg"
+				block
+				disabled={discarding}
+				onclick={() => resume(active)}
+				data-testid="start-resume">Resume {inSentence(active.title)}</Button
+			>
+			<div class="link">
+				<Button
+					variant="link"
+					loading={discarding}
+					onclick={() => discard(active)}
+					data-testid="start-discard">Discard it and start this one</Button
 				>
-			{/snippet}
-		</EmptyState>
-		{#if Sheet}
-			<Sheet
-				bind:open={sheetOpen}
-				{active}
-				busy={discarding}
-				onresume={() => resume(active)}
-				ondiscard={() => discard(active)}
-			/>
-		{/if}
+			</div>
+		{/snippet}
+		{@render statement(
+			'workout-start-conflict',
+			`${active.title} is still going`,
+			conflictWords(active),
+			resumeAction,
+			{ back: true, sentenceId: 'start-conflict-sentence' }
+		)}
 	{:else if shown.status === 'signed-out'}
-		<EmptyState
-			icon="lock"
-			tone="neutral"
-			title="Sign in to start this workout"
-			description="You're signed out on this device. Sign in and the workout starts straight away."
-			data-testid="workout-start-signed-out"
-		>
-			{#snippet actions()}
-				<Button icon="passkey" href={`${resolve('/')}?next=${next}`} data-testid="start-sign-in"
-					>Sign in</Button
-				>
-			{/snippet}
-		</EmptyState>
+		{@render statement(
+			'workout-start-signed-out',
+			'Signed out on this device',
+			'Sign in and this workout starts straight away.',
+			signInAction
+		)}
 	{:else if shown.status === 'unreachable'}
-		<EmptyState
-			icon="wifi-off"
-			tone="neutral"
-			title="This session isn't saved on this device"
-			description="The app can't reach the server, and this session wasn't saved here before the signal went. Try again once you're back online, or log a session of your own now: it syncs later."
-			data-testid="workout-start-offline"
-		>
-			{#snippet actions()}
-				<Button icon="refresh" onclick={reload}>Try again</Button>
-				{@render adhoc()}
-			{/snippet}
-		</EmptyState>
+		{@render statement(
+			'workout-start-offline',
+			'This session isn’t on this device',
+			'There’s no signal, and it wasn’t saved here before the signal went. Log one of your own now and it syncs later.',
+			offlineActions,
+			{ back: true }
+		)}
 	{:else if shown.status === 'missing'}
-		<EmptyState
-			icon="info"
-			tone="neutral"
-			title="This session isn't in your plan any more"
-			description="It may have moved or changed since this link was made. Today shows what's planned now, or log a session of your own."
-			data-testid="workout-start-missing"
-		>
-			{#snippet actions()}
-				<Button href={resolve('/(app)/today')} iconEnd="arrow-right">Go to Today</Button>
-				{@render adhoc()}
-			{/snippet}
-		</EmptyState>
+		{@render statement(
+			'workout-start-missing',
+			'This session isn’t in your plan any more',
+			'It may have moved or changed since this link was made. Today shows what’s planned now, or log one of your own.',
+			missingActions,
+			{ back: true }
+		)}
 	{:else}
-		<EmptyState
-			icon="database"
-			tone="neutral"
-			title="The workout couldn't be saved on this device"
-			description="This browser wouldn't store it. Private browsing or a full device are the usual causes: open the app in a normal window, or free some space, then try again."
-			data-testid="workout-start-not-saved"
-		>
-			{#snippet actions()}
-				<Button icon="refresh" onclick={reload}>Try again</Button>
-			{/snippet}
-		</EmptyState>
+		{@render statement(
+			'workout-start-not-saved',
+			'The workout couldn’t be saved on this device',
+			'This browser wouldn’t store it. Private browsing or a full device are the usual causes: open the app in a normal window, or free some space, then try again.',
+			tryAgain,
+			{ back: true }
+		)}
 	{/if}
 </div>
 
@@ -277,8 +309,8 @@
 		margin: 0 auto;
 	}
 
-	/* Before you start is the whole window: its column fills the body. */
-	.start[data-status='ready'] {
+	/* Before you start and the statements are the whole window: their column fills the body. */
+	.start:not([data-status='loading']) {
 		display: flex;
 		flex: 1;
 		flex-direction: column;
@@ -293,5 +325,93 @@
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
 		color: var(--color-text-secondary);
+	}
+
+	/* The statement (§4.2): at the foot of the window, each block padding itself by the gutter (the
+	   set screen's way), the room pushing the words and the action down. */
+	.statement {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
+	}
+
+	/* Paper "Top": 44 tall, 12 under the status bar, as Before you start's. */
+	.top {
+		display: flex;
+		align-items: center;
+		min-height: var(--touch-target);
+		margin-top: calc(var(--safe-top) + var(--space-3));
+	}
+
+	.top .back-link {
+		margin-top: 0;
+	}
+
+	.room {
+		flex: 1;
+	}
+
+	.words {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding-bottom: var(--space-9);
+	}
+
+	h1 {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		outline: none;
+	}
+
+	.words p {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.action {
+		display: flex;
+		flex-direction: column;
+		padding-bottom: max(var(--space-11), calc(var(--safe-bottom) + var(--space-2-5)));
+	}
+
+	.link {
+		display: flex;
+		justify-content: center;
+		margin-top: var(--space-5);
+	}
+
+	/* At a desk a statement is read from the top: the words sit under the top line, not the foot. */
+	@media (width >= 64rem) {
+		.top {
+			margin-top: calc(var(--safe-top) + var(--space-10));
+		}
+
+		.room {
+			flex: none;
+			height: var(--space-12);
+		}
+	}
+
+	:global {
+		/* Under no top line of the Shell's and no padding of its own: the statement pads itself. A2
+		   and A3 draw their own top line, so the Shell's gives way (as for Before you start). Here, in
+		   the start flow's chunk, not the Shell's stylesheet, which every workout page inlines. */
+		main.workout:has(.statement) > .body {
+			padding: 0;
+		}
+
+		main.workout:has(.statement) > .foot {
+			padding-bottom: 0;
+		}
+
+		main.workout:has(.statement > .top) {
+			grid-template-rows: 1fr auto;
+		}
+
+		main.workout:has(.statement > .top) > header {
+			display: none;
+		}
 	}
 </style>

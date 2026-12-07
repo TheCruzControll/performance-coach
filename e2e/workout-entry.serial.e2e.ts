@@ -377,7 +377,7 @@ test.describe('in a desktop window', () => {
 		const sessionStart = page.getByTestId('start-workout');
 		await expectHoverAndFocus(page, sessionStart);
 		await page.keyboard.press('Enter');
-		// The strength workout is in progress, so the run's start asks which to keep.
-		await expect(page.getByTestId('start-conflict-sheet')).toBeVisible();
+		// The strength workout is in progress, so the run's start asks which to keep: a page.
+		await expect(page.getByTestId('workout-start-conflict')).toBeVisible();
 	});
 });

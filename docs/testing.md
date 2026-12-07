@@ -1665,7 +1665,7 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
   `workout-plates`, `workout-plates-inventory`, `workout-settings`, `train-rest-timer`.
 - Sync and start: `workout-sync-error`, `workout-sync-stuck`, `workout-offline`,
   `workout-signed-out`, `workout-start-loading`, `workout-start-offline`,
-  `workout-start-signed-out`, `workout-start-conflict`, `today-start`, `session-start`,
+  `workout-start-signed-out`, `workout-start-conflict`, `workout-replanned`, `today-start`, `session-start`,
   `today-resume`, `today-continue-here`, `offline-resume`.
 - Actions and finish: `workout-substitute`, `workout-substitute-empty`, `workout-dislike-confirm`,
   `workout-pain`, `workout-add-exercise`, `workout-add-exercise-no-library`,
@@ -1674,7 +1674,7 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
   `workout-muay-thai`.
 - History: `history-list`, `history-detail`, `history-empty`, `exercise-history`,
   `exercise-history-error`.
-- Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`,
+- Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`, `workout-replanned-desktop`,
   `workout-sync-error-desktop`, `workout-substitute-desktop`, `workout-pain-desktop`,
   `workout-add-exercise-desktop`, `workout-custom-exercise-desktop`, `desktop-workout-summary`,
   `desktop-workout-summary-hover`, `desktop-workout-run`, `desktop-workout-muay-thai`,

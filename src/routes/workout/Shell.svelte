@@ -18,8 +18,9 @@
     once per page) mark the store open; the view gets the active workout, to write through it.
     A workout the start flow began from a saved kit (kit-mark.ts) then has its fresh kit fetched
     in the background (kit-refresh.ts, loaded then). A fresh kit for an edited plan (replanned)
-    shows 'Your plan changed' while nothing is done in the workout: Use the new plan discards it
-    and starts the session again from the fresh kit.
+    opens 'The plan changed' (ReplannedSheet.svelte, v2/11i, A5, loaded with the menu) while
+    nothing is done in the workout: Use the new plan discards it and starts the session again
+    from the fresh kit; Keep this one, Escape or the scrim keeps it, and it is not asked again.
   - The sync status loads after the engine (sync-ui.ts): the header's pill, which opens the
     sync sheet. After a 401 the page shows the signed-out state instead of the workout: no workout
     details, only the changes waiting. A page restored after a 401 (active.signedOut) shows none
@@ -105,7 +106,6 @@
 	import type { AnyTable } from '#lib/domain/workout/project.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import EmptyState from '#lib/ui/components/EmptyState.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import EmptyWorkout from './EmptyWorkout.svelte';
 	import type ClockSheetComponent from './ClockSheet.svelte';
@@ -113,6 +113,7 @@
 	import type FocusGuardsComponent from './FocusGuards.svelte';
 	import type FinishSheet from './FinishSheet.svelte';
 	import type HeaderFinishComponent from './HeaderFinish.svelte';
+	import type ReplannedSheetComponent from './ReplannedSheet.svelte';
 	import type Summary from './Summary.svelte';
 	import { afterPaint, chunkLoader } from './lazy.ts';
 	import type * as SyncUi from './sync-ui.ts';
@@ -170,6 +171,8 @@
 	 */
 	let ClockSheet = $state.raw<typeof ClockSheetComponent | null>(null);
 	let clockOpen = $state(false);
+	/** 'The plan changed' (v2/11i, A5), which loads with the menu. */
+	let Replanned = $state.raw<typeof ReplannedSheetComponent | null>(null);
 	/** The header's visible Finish, which loads with the menu. */
 	let HeaderFinish = $state.raw<typeof HeaderFinishComponent | null>(null);
 	let Finish = $state.raw<typeof FinishSheet | null>(null);
@@ -200,6 +203,8 @@
 	});
 	/** kit-refresh.ts once the fresh kit pins an edited plan's session (replanned). */
 	let replanned = $state.raw<typeof KitRefresh | null>(null);
+	/** The offer has been made on this page: its sheet stays drawn, to close with its transition. */
+	let offered = $state(false);
 	const offerFresh = $derived(!!replanned && !!shown && replanned.untouched(shown));
 	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
 	 * body's gutter and the foot's inset). */
@@ -329,7 +334,10 @@
 			if (opened && shownId && kitRefreshMarked(shownId)) {
 				void load(() => import('#lib/client/workout/kit-refresh.ts'))
 					.then(async (module) => {
-						if ((await module?.refreshMarked(opened, shownId)) === 'replanned') replanned = module;
+						if ((await module?.refreshMarked(opened, shownId)) === 'replanned') {
+							replanned = module;
+							offered = true;
+						}
 					})
 					.catch(() => {});
 			}
@@ -476,14 +484,6 @@
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
 		{:else if restore.phase === 'active' && viewShown}
-			{#if offerFresh && !reviewing}
-				<div class="replanned">
-					<Notice icon="refresh" title="Your plan changed" data-testid="workout-replanned">
-						This session was edited after this device saved it.
-						<Button size="sm" variant="secondary" onclick={startAfresh}>Use the new plan</Button>
-					</Notice>
-				</div>
-			{/if}
 			<!-- While Done shows, the view stays (hidden), so a rest or a hold it runs goes on. -->
 			<div class="columns" hidden={reviewing || undefined}>
 				{@render children(restore.snapshot, load, active)}
@@ -559,6 +559,13 @@
 			strength={active.strength}
 		/>
 	{/if}
+	{#if Replanned && offered}
+		<Replanned
+			open={offerFresh && viewShown && !reviewing}
+			onuse={startAfresh}
+			onkeep={() => (replanned = null)}
+		/>
+	{/if}
 	{#if Guards && focus}
 		<Guards {reviewing} bind:settling={finishSettling} />
 	{/if}
@@ -625,10 +632,6 @@
 		pointer-events: none;
 	}
 
-	.replanned {
-		margin-bottom: var(--space-4);
-	}
-
 	.restoring {
 		display: grid;
 		gap: var(--space-4);
@@ -670,11 +673,6 @@
 			padding-bottom: 0;
 		}
 
-		main.workout[data-focus] > .body > .replanned {
-			margin: var(--space-2) max(var(--gutter), var(--safe-right)) 0
-				max(var(--gutter), var(--safe-left));
-		}
-
 		main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
 			display: flex;
 			flex: 1;
@@ -691,8 +689,7 @@
 	   column (11 "Workout" › Centre, v2/10e): centred across the window and down the room under the
 	   top line, 40 above its foot, its blocks padding themselves as on the phone. Taller than the
 	   room (a short window, large text), it starts under the top line and the page scrolls. Every
-	   other state keeps the readable column inside the body's gutters. No positioned ancestor: the
-	   plan's notice is placed in the window. */
+	   other state keeps the readable column inside the body's gutters. */
 	@media (width >= 64rem) {
 		:global {
 			main.workout[data-focus] {
@@ -728,20 +725,6 @@
 				> .columns:has(> [data-testid='workout-main'] > [data-aside]) {
 				margin: 0 0 auto;
 			}
-
-			/* 'Your plan changed' arrives after the set has painted: above the centred column it would
-			   move the set down by half its height. It sits out of the flow instead, under the × in the
-			   room left of the column (64rem wide at least: that room is 15rem or more). */
-			main.workout[data-focus] > .body[data-view] > .replanned {
-				position: absolute;
-				top: calc(var(--safe-top) + var(--space-10) + var(--touch-target) + var(--space-4));
-				left: max(var(--space-12), var(--safe-left));
-				width: min(
-					20rem,
-					calc((100% - var(--workout-focus)) / 2 - var(--space-12) - var(--space-6))
-				);
-				margin: 0;
-			}
 		}
 	}
 
@@ -764,10 +747,6 @@
 			grid-column: 1 / -1;
 			justify-self: center;
 			width: min(100%, var(--content-readable));
-		}
-
-		.replanned {
-			margin-bottom: var(--space-4);
 		}
 
 		.restoring {
