@@ -5,6 +5,7 @@ import type { LayoutServerLoad } from './$types';
 import { summaryOfHome } from './detail';
 import { HOME_READ, PROGRESS_ROUTE } from './home-read';
 import { loadProgress, readsFor } from './load';
+import { REVIEW_SEEN_COOKIE } from './review-seen';
 
 /**
  * The home (spec v2/14 8.1): its list of views, Look back and its screen, read here so that at a
@@ -15,7 +16,10 @@ import { loadProgress, readsFor } from './load';
  * under Progress (an exercise, the workout history, the reviews, a view's How it's worked out)
  * read nothing here. The home is sent as its summary (detail.ts): its How has its own page. A failed read
  * is recorded as 'progressHome' and gives no home: the home says it did not load, and a view shows
- * without the list. `homeDay` is the owner's day the home was read for.
+ * without the list. `homeDay` is the owner's day the home was read for. A finished block's review
+ * (`ready`, v2/17h) is dropped here when this device's cookie says it has been dealt with
+ * (review-seen.ts): the cookie is read without any dependency, and what sets it (the reviews load,
+ * the home's `later`) moves to another route or invalidates everything, which reruns this load.
  */
 export const load: LayoutServerLoad = async ({
 	cookies,
@@ -44,5 +48,7 @@ export const load: LayoutServerLoad = async ({
 		readsFor(cookies, 'home')
 	);
 	if (data.failed || data.view !== 'overview') return { home: null, homeDay: null };
-	return { home: summaryOfHome(data.home), homeDay: data.today };
+	const home = summaryOfHome(data.home);
+	if (home.ready && home.ready.lineage === cookies.get(REVIEW_SEEN_COOKIE)) home.ready = null;
+	return { home, homeDay: data.today };
 };

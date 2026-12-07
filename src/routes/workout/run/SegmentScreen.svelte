@@ -70,6 +70,12 @@
 	const mField = $derived<Field>(words.editable === 'distance' ? 'time' : 'distance');
 	const hint = $derived(unsaved ? NOT_SAVED_SEGMENT : words.hint);
 	const shown = $derived(ghosts.filter((ghost) => ghost !== hint));
+	/**
+	 * The document's title, set again only when its words change. The screen stays drawn (hidden)
+	 * under Done, and `title` is read from a view each sync answer replaces: read straight into
+	 * <title>, every answer would put this title back over Done's.
+	 */
+	const documentTitle = $derived(`${title} · Run · Performance Coach`);
 
 	function number(field: Field) {
 		return (event: MouseEvent) => {
@@ -79,7 +85,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · Run · Performance Coach</title>
+	<title>{documentTitle}</title>
 </svelte:head>
 
 <section class="segment" aria-labelledby="segment-name" data-testid="run-entry">

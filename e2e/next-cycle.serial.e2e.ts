@@ -52,10 +52,10 @@ const start = (page: Page) => page.getByTestId('next-cycle-start-block');
 /** The What changes page. */
 const preview = (page: Page) => page.getByTestId('next-cycle-preview');
 /**
- * A swap row names its replacement ('Swap for X') only when the next block's preview rotated the
- * exercise (an `exercise_rotated` decision); bench press is this seed's main lift, which the rules
- * never displace, so its row says 'Swap it'. Either way the row is a swap, which is what these tests
- * read ('Swap for' is pinned by block-pages.test.ts).
+ * A swap row names its replacement ('Swap for X') only when an `exercise_rotated` decision names
+ * one. In this seed bench stalls and is rotated, but no `exercise_rotated` decision names its
+ * replacement, so its row says 'Swap it' (spec v2/17 9.6's fallback). Either way the row is a swap,
+ * which is what these tests read ('Swap for' is pinned by block-pages.test.ts).
  */
 const SWAP = /Swap (for|it)/;
 /** The Start form: the server's, until Start's code takes its place (`data-live`). */

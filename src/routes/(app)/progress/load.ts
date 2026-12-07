@@ -208,7 +208,10 @@ export async function loadProgress(
 		const review =
 			load === 'progressDetail'
 				? null
-				: await prompt(ownerId, today, { db: executor }).catch(async (error: unknown) => {
+				: await prompt(ownerId, today, {
+						...{ db: executor, write: true, origin },
+						...(errorsDb && { errorsDb })
+					}).catch(async (error: unknown) => {
 						const context = { load: 'progressReviewPrompt' };
 						await record(
 							{ error, kind: 'load', status: 500, ...origin, context },

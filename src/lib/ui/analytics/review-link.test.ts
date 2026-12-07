@@ -48,7 +48,7 @@ describe('the links into Reviews', () => {
 		['a proposal’s own page', '../../../routes/(app)/coach/proposals/[[id]]/Detail.svelte'],
 		['a coach answer’s source rows', '../coach/SourcesSheet.svelte'],
 		['a coach answer’s links', '../coach/RichText.svelte'],
-		['the review prompt', './ReviewPrompt.svelte']
+		['the finished block’s Read the review', '../../../routes/(app)/progress/ReviewReady.svelte']
 	])('%s say data-sveltekit-preload-data off', (_, path) => {
 		expect(source(path)).toMatch(/data-sveltekit-preload-data=(\{reviewLinkPreload\(|"off")/);
 	});

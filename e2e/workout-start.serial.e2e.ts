@@ -4,8 +4,8 @@
  * a strength session, an interval run and a Muay Thai class today. The strength session opens
  * Before you start (BeforeStart.svelte, v2/10h), which starts nothing until its Start; the run
  * and the class start by URL. Each shows its plan on its own route, and Postgres gets the workout pinned to its planned session; the
- * loading, signed-out, conflict, offline and missing states are designed, axe-clean and
- * captured; with no kit saved, a kit that never comes is given up on within 1.5 s; a kit saved
+ * loading, signed-out, conflict (A2), offline and missing (A3) states are designed, axe-clean and
+ * captured, the last four one statement each (v2/11i); with no kit saved, a kit that never comes is given up on within 1.5 s; a kit saved
  * earlier starts at once, offline too, syncs later, and is replaced by the fresh kit in the
  * background; an ad-hoc run starts from the
  * empty workout screen. Serial: it stores a program, which empties the workouts. A spec that
@@ -13,7 +13,8 @@
  * not see a controlled page's requests).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { KIT_REFRESH_KEY } from '../src/lib/client/workout/kit-mark';
 import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import type { StartKit } from '../src/lib/domain/workout';
 import {
@@ -60,7 +61,7 @@ const startUrl = (session: SeededSession) => `/workout?start=${session.lineage}`
 const KIT_ROUTE = '**/api/workouts/kit**';
 
 const loading = (page: Page) => page.getByTestId('workout-start-loading');
-const sheet = (page: Page) => page.getByTestId('start-conflict-sheet');
+const conflict = (page: Page) => page.getByTestId('workout-start-conflict');
 
 /** The workout in progress on this device, as IndexedDB holds it. */
 const activeWorkout = (page: Page) =>
@@ -72,12 +73,12 @@ const activeWorkout = (page: Page) =>
 				request.onerror = () => reject(request.error);
 			});
 			const all = db.transaction(store, 'readonly').objectStore(store).getAll();
-			const rows = await new Promise<{ id: string; status: string; kit: StartKit | null }[]>(
-				(resolve) => (all.onsuccess = () => resolve(all.result))
-			);
+			const rows = await new Promise<
+				{ id: string; status: string; kit: StartKit | null; startedAt: string }[]
+			>((resolve) => (all.onsuccess = () => resolve(all.result)));
 			db.close();
 			const active = rows.find((w) => w.status === 'in_progress');
-			return active ? { id: active.id, kit: active.kit } : null;
+			return active ? { id: active.id, kit: active.kit, startedAt: active.startedAt } : null;
 		},
 		{ name: DB_NAME, store: STORES.workouts }
 	);
@@ -305,13 +306,9 @@ test.describe('starting a planned session', () => {
 		await page.goto(startUrl(run()));
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await page.goto(startUrl(strength()));
-		await expect(sheet(page)).toBeVisible();
+		await expect(conflict(page)).toBeVisible();
 		await expect(beforeStart(page)).toHaveCount(0);
-		await page.keyboard.press('Escape');
-		await expect(page.getByTestId('workout-start-conflict')).toBeVisible();
-		await expect(beforeStart(page)).toHaveCount(0);
-		// Discard and start starts what was asked for, at once: the owner has just said so.
-		await page.getByTestId('start-conflict-options').click();
+		// Discard it and start this one starts what was asked for, at once: the owner has just said so.
 		await page.getByTestId('start-discard').click();
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
@@ -346,27 +343,41 @@ test.describe('starting a planned session', () => {
 		await landed(page, first.id);
 
 		await page.goto(startUrl(run()));
-		await expect(sheet(page)).toBeVisible();
-		const dialog = page.getByRole('dialog', { name: 'Lower body & pull is in progress' });
-		await expect(dialog).toBeVisible();
-		await expect(page.getByTestId('start-conflict-consequence')).toHaveText(
-			'Discarding keeps it in your history as abandoned, with everything you logged.'
+		// One page, no sheet: the title, when it was started and what Discard does, Resume, and a link.
+		await expect(conflict(page)).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(conflict(page).getByRole('heading', { level: 1 })).toHaveText(
+			'Lower body & pull is still going'
 		);
-		await expect(page.getByTestId('start-resume')).toHaveText('Resume Lower body & pull');
+		// The time as the page words it: the same call, made in the page.
+		const time = await page.evaluate(
+			(iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+			first.startedAt
+		);
+		await expect(page.getByTestId('start-conflict-sentence')).toHaveText(
+			`You started it today at ${time}. Discarding keeps it in your history as abandoned, with what you logged.`
+		);
+		await expect(page.getByTestId('start-resume')).toHaveText('Resume lower body & pull');
+		await expect(page.getByTestId('start-discard')).toHaveText('Discard it and start this one');
 		await captureScreen(page, testInfo, 'workout-start-conflict');
-		await audit(page, 'the conflict sheet');
-
-		// Dismissed, the page offers both again.
-		await page.keyboard.press('Escape');
-		await expect(sheet(page)).toBeHidden();
-		const conflict = page.getByTestId('workout-start-conflict');
-		await expect(conflict).toContainText('A workout is already in progress');
 		await audit(page, 'the conflict state');
-		await conflict.getByTestId('start-conflict-options').click();
-		await expect(sheet(page)).toBeVisible();
 
+		// While the discard is written, Resume is disabled: no second answer to the same question. It
+		// is over in a moment, so a mutation observer notes it, in session storage, which survives the
+		// page that replaces this one.
+		await expect(page.getByTestId('start-resume')).toBeEnabled();
+		await page.evaluate(() => {
+			const resume = document.querySelector('[data-testid="start-resume"]')!;
+			new MutationObserver(() => {
+				if (resume.hasAttribute('disabled')) sessionStorage.setItem('pc:resume-disabled', '1');
+			}).observe(resume, { attributes: true, attributeFilter: ['disabled'] });
+		});
 		await page.getByTestId('start-discard').click();
 		await expect(page).toHaveURL(/\/workout\/run$/);
+		expect(
+			await page.evaluate(() => sessionStorage.getItem('pc:resume-disabled')),
+			'Resume was disabled while the discard was written'
+		).toBe('1');
 		const second = (await activeWorkout(page))!;
 		expect(second.id).not.toBe(first.id);
 		expect(await landed(page, second.id)).toMatchObject({ lineage: run().lineage });
@@ -389,14 +400,21 @@ test.describe('starting a planned session', () => {
 	}) => {
 		await page.goto('/workout?start=00000000-0000-4000-8000-00000000dead');
 		const missing = page.getByTestId('workout-start-missing');
-		await expect(missing).toContainText("This session isn't in your plan any more");
+		await expect(missing.getByRole('heading', { level: 1 })).toHaveText(
+			'This session isn’t in your plan any more'
+		);
+		await expect(missing).toContainText(
+			'It may have moved or changed since this link was made. Today shows what’s planned now, or log one of your own.'
+		);
 		await expect(missing.getByRole('link', { name: 'Go to Today' })).toHaveAttribute(
 			'href',
 			'/today'
 		);
-		await expect(missing.getByRole('link', { name: 'Log a run' })).toHaveAttribute(
+		await expect(missing.getByTestId('start-back')).toHaveAttribute('href', '/today');
+		// One way to a session of your own: the empty page asks what kind.
+		await expect(missing.getByRole('link', { name: 'Log one of your own' })).toHaveAttribute(
 			'href',
-			'/workout?new=run'
+			'/workout'
 		);
 		expect(await activeWorkout(page)).toBeNull();
 		await audit(page, 'a missing session');
@@ -533,22 +551,144 @@ test.describe('the kit held or unreachable', () => {
 		expect(requests).toHaveLength(1);
 	});
 
+	/**
+	 * A workout begun from a kit saved here under another planned session's id: the plan was edited
+	 * since, which the fresh kit (asked for once the workout page is up) says (kit-refresh.ts,
+	 * 'replanned'). Returns the fresh kit and the workout this device holds.
+	 */
+	async function startFromOldPlan(page: Page) {
+		await page.goto('/workout');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		const answer = await page.request.get(`/api/workouts/kit?lineage=${strength().lineage}`);
+		const fresh = (await answer.json()) as Extract<StartKit, { kind: 'strength' }>;
+		await saveKit(page, strength().lineage, {
+			...fresh,
+			plannedSessionId: '00000000-0000-4000-8000-0000000000e1'
+		});
+		await page.goto(startUrl(strength()));
+		await startFromOverview(page);
+		return { fresh, first: (await activeWorkout(page))! };
+	}
+
+	const replanned = (page: Page) => page.getByRole('dialog', { name: 'The plan changed' });
+
+	test('the plan changed is a sheet asked once: Keep this one keeps the workout, and a reload does not ask again', async ({
+		page
+	}, testInfo) => {
+		const { first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		await expect(dialog).toContainText(
+			'This session changed after this device saved it. Nothing is logged yet, so nothing is lost.'
+		);
+		await expect(dialog.getByTestId('replanned-use')).toHaveText(/^\s*Use the new plan\s*$/);
+		await captureScreen(page, testInfo, 'workout-replanned');
+		await audit(page, 'the plan changed');
+
+		await dialog.getByTestId('replanned-keep').click();
+		await expect(dialog).toBeHidden();
+		// It opened by itself, so no control gets the focus back: the page's h1 does, not the body.
+		await expect(page.locator('main#main h1')).toBeFocused();
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+
+		// Asked once: the answer has cleared the mark, which is all the page reads before it asks the
+		// server for a kit. With the mark gone, and the page past the point where it reads the mark
+		// (the store is open), a reload has asked for none.
+		expect(await page.evaluate((key) => sessionStorage.getItem(key), KIT_REFRESH_KEY)).toBeNull();
+		const kits: string[] = [];
+		await page.route(KIT_ROUTE, (route) => {
+			kits.push(route.request().url());
+			return route.continue();
+		});
+		await page.reload();
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(page.getByTestId('sync-status')).toBeAttached();
+		await page.waitForFunction(
+			() => performance.getEntriesByName('pc:store-open', 'mark').length > 0
+		);
+		expect(kits).toHaveLength(0);
+		await expect(page.getByTestId('workout-replanned')).toHaveCount(0);
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+	});
+
+	test('the plan changed: Escape keeps the workout too, and the focus goes to the page’s h1', async ({
+		page
+	}) => {
+		const { first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(page.locator('main#main h1')).toBeFocused();
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+	});
+
+	test('the plan changed: when the new plan could not be started, the sheet says so and the workout stays', async ({
+		page
+	}) => {
+		const { first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		// This device can no longer write: the discard is not saved, so the workout cannot be replaced.
+		await page.evaluate(() => {
+			IDBObjectStore.prototype.put = function () {
+				throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+			};
+		});
+		await dialog.getByTestId('replanned-use').click();
+		await expect(dialog.getByTestId('replanned-stayed')).toHaveText(
+			'Couldn’t start the new plan. This workout is as you left it.'
+		);
+		await expect(dialog.getByRole('alert')).toHaveCount(1);
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByTestId('replanned-use')).toBeEnabled();
+		await expect(page).not.toHaveURL(/start=/);
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+
+		await dialog.getByTestId('replanned-keep').click();
+		await expect(dialog).toBeHidden();
+		await expect(page.locator('main#main h1')).toBeFocused();
+		expect((await activeWorkout(page))!.id).toBe(first.id);
+	});
+
+	test('the plan changed: Use the new plan starts the session again from the fresh kit', async ({
+		page
+	}) => {
+		const { fresh, first } = await startFromOldPlan(page);
+		const dialog = replanned(page);
+		await expect(dialog).toBeVisible({ timeout: 15_000 });
+		await dialog.getByTestId('replanned-use').click();
+		// The untouched workout leaves this device, and its session opens Before you start again.
+		await expect(page).toHaveURL(`/workout?start=${strength().lineage}`);
+		await expect(beforeStart(page)).toBeVisible();
+		await startFromOverview(page);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
+		const second = (await activeWorkout(page))!;
+		expect(second.id).not.toBe(first.id);
+		expect(second.kit).toMatchObject({ plannedSessionId: fresh.plannedSessionId });
+		await expect(page.getByTestId('workout-replanned')).toHaveCount(0);
+	});
+
 	test('offline with no saved kit: the designed message, with a session of your own instead', async ({
 		page
 	}, testInfo) => {
 		await page.route(KIT_ROUTE, (route) => route.abort('internetdisconnected'));
 		await page.goto(startUrl(strength()));
 		const offline = page.getByTestId('workout-start-offline');
-		await expect(offline).toContainText("This session isn't saved on this device");
+		await expect(offline.getByRole('heading', { level: 1 })).toHaveText(
+			'This session isn’t on this device'
+		);
+		await expect(offline).toContainText(
+			'There’s no signal, and it wasn’t saved here before the signal went. Log one of your own now and it syncs later.'
+		);
 		await expect(offline.getByRole('button', { name: 'Try again' })).toBeVisible();
-		await expect(offline.getByRole('link', { name: 'Log a run' })).toHaveAttribute(
+		await expect(offline.getByRole('link', { name: 'Log one of your own' })).toHaveAttribute(
 			'href',
-			'/workout?new=run'
+			'/workout'
 		);
-		await expect(offline.getByRole('link', { name: 'Muay Thai or other' })).toHaveAttribute(
-			'href',
-			'/workout?new=other'
-		);
+		await expect(offline.getByTestId('start-log-own')).toBeVisible();
 		expect(await activeWorkout(page)).toBeNull();
 		await captureScreen(page, testInfo, 'workout-start-offline');
 		await audit(page, 'offline with no kit');
@@ -591,7 +731,10 @@ test.describe('signed out', () => {
 		const url = startUrl(strength());
 		await page.goto(url);
 		const state = page.getByTestId('workout-start-signed-out');
-		await expect(state).toContainText('Sign in to start this workout');
+		await expect(state.getByRole('heading', { level: 1 })).toHaveText('Signed out on this device');
+		// The statement's is the page's one h1: the top line draws none beside it.
+		await expect(page.locator('main#main h1')).toHaveCount(1);
+		await expect(state).toContainText('Sign in and this workout starts straight away.');
 		const signIn = state.getByRole('link', { name: 'Sign in' });
 		await expect(signIn).toHaveAttribute('href', `/?next=${encodeURIComponent(url)}`);
 		expect(await activeWorkout(page).catch(() => null)).toBeNull();
@@ -683,7 +826,7 @@ test.describe('ad hoc', () => {
 test.describe('on a desktop window', () => {
 	test.use({ ...DESKTOP, serviceWorkers: 'block' });
 
-	test('every state centred at the readable width; the conflict sheet is a dialog with hover and focus states', async ({
+	test('every state centred at the readable width; the conflict page’s Resume and Discard have hover and focus states', async ({
 		page
 	}, testInfo) => {
 		const { release } = await holdKits(page);
@@ -713,47 +856,45 @@ test.describe('on a desktop window', () => {
 		await expect(page.getByTestId('set-logger')).toBeVisible();
 
 		await page.goto(startUrl(run()));
-		const dialog = page.getByRole('dialog', { name: 'Lower body & pull is in progress' });
-		await expect(dialog).toBeVisible();
-		// A dialog centred in the layout area (the window less the scrollbar gutter), not a bottom sheet.
-		const box = await boxOf(sheet(page).locator('.sheet'));
-		const window = page.viewportSize()!;
-		expect(Math.abs(box.x + box.width / 2 - (await layoutWidth(page)) / 2)).toBeLessThanOrEqual(2);
-		expect(box.y + box.height).toBeLessThan(window.height);
+		// A page, not a dialog: at the readable width, centred, read from the top.
+		await expect(conflict(page)).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expectReadableAndCentred(page);
 
 		const resume = page.getByTestId('start-resume');
 		const discard = page.getByTestId('start-discard');
-		for (const button of [resume, discard]) {
-			expect((await boxOf(button)).height).toBeGreaterThanOrEqual(44);
-			const background = () => button.evaluate((el) => getComputedStyle(el).backgroundColor);
-			const resting = await background();
+		expect((await boxOf(resume)).height).toBeGreaterThanOrEqual(44);
+		// Resume is a filled button, the link changes its colour.
+		const paintOf = (button: Locator, property: 'backgroundColor' | 'color') => () =>
+			button.evaluate((el, key) => getComputedStyle(el)[key], property);
+		for (const [button, property] of [
+			[resume, 'backgroundColor'],
+			[discard, 'color']
+		] as const) {
+			const before = await paintOf(button, property)();
 			await button.hover();
-			await expect.poll(background).not.toBe(resting);
+			await expect.poll(paintOf(button, property)).not.toBe(before);
 		}
 		await page.mouse.move(0, 0);
-		// By keyboard: Tab reaches both actions, each with a visible focus ring.
-		let reached = 0;
-		for (let i = 0; i < 6 && reached < 2; i++) {
+		// By keyboard: the heading has the focus, Tab reaches Resume and the link, each with a ring.
+		const reached = new Set<string>();
+		for (let i = 0; i < 6 && reached.size < 2; i++) {
 			await page.keyboard.press('Tab');
-			const focused = await page.evaluate(() =>
-				document.activeElement?.getAttribute('data-testid')
-			);
-			if (focused === 'start-resume' || focused === 'start-discard') {
-				reached++;
-				const ring = await page.evaluate(() => {
-					const el = document.activeElement as HTMLElement;
-					return el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none';
-				});
-				expect(ring, `${focused} shows its focus ring`).toBe(true);
+			const focused = await page.evaluate(() => {
+				const el = document.activeElement as HTMLElement | null;
+				const ring =
+					!!el && el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none';
+				return { id: el?.getAttribute('data-testid') ?? '', ring };
+			});
+			if (['start-resume', 'start-discard'].includes(focused.id)) {
+				reached.add(focused.id);
+				expect(focused.ring, `${focused.id} shows its focus ring`).toBe(true);
 			}
 		}
-		expect(reached).toBe(2);
+		expect([...reached].sort()).toEqual(['start-discard', 'start-resume']);
 		await captureScreen(page, testInfo, 'desktop-workout-start-conflict');
-		await audit(page, 'the conflict sheet on a desktop');
-
-		await page.keyboard.press('Escape');
-		await expect(dialog).toBeHidden();
-		await expectReadableAndCentred(page);
+		await audit(page, 'the conflict state on a desktop');
+		await expectNoSideScroll(page);
 		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
 			await page.setViewportSize({ width, height: 900 });
 			await expectNoSideScroll(page);
@@ -769,9 +910,9 @@ test.describe('on a desktop window', () => {
 		await expect(offline).toBeVisible();
 		await expectReadableAndCentred(page);
 		await expectNoSideScroll(page);
-		const adhocRun = offline.getByTestId('start-adhoc-run');
-		await adhocRun.focus();
-		expect(await adhocRun.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+		const logOwn = offline.getByTestId('start-log-own');
+		await logOwn.focus();
+		expect(await logOwn.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
 	});
 });
 

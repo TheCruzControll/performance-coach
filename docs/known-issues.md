@@ -35,9 +35,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (the sync files are not touched by `v2/16e`; that is a change under `verify-workout-sync`).
 - **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
   offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
-  (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
-  finished block's day lead to the list or the action first); a daily job would write it before any
-  visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
+  (Progress's home writes it too since `v2/17h`; Today still only reads, so Today's 'Review ready'
+  line and a finished block's day lead to the list, the action or Progress first); a daily job would
+  write it before any visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
   an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
@@ -82,6 +82,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   version. Earlier versions stay in History.' The start sheet's rows read 'Today, 18 November' and
   'Next Monday, 23 November' (`startWords`). Closed by: the owner's
   answers, or each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17h's default the owner has not confirmed: a finished block's review is the whole screen once
+  per device (spec Q12).** The `pc-review-seen` cookie holds the block's lineage for 60 days (written by `setDeviceCookie`, `auth/http.ts`), set by
+  Later and by opening the review (the reviews load sets it whenever it shows a block's review), so
+  another browser, or one that blocks the cookie, sees the screen again until the review is opened
+  there; a per-owner 'read' would need a column. A weekly review gets no full screen. Later returns to
+  the home over the period it was shown on, which the spec's plain `/progress` does not. Closed by:
+  the owner's answer, or the default confirmed when `v2/17` merges its last sub-row.
 - **The easier week's sheet offers 'Skip it' for a deload the rules place in the block's first week,
   and the planner keeps that deload (found at `v2/17g`, and on `main` too).** `deloadChoices` in
   `next-cycle-data.ts` offers `none` for a `first` placement, but `placedDeload`
@@ -544,8 +551,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Closes when the last screen row drops them and `src/lib/ui/components/ListRow.svelte` removes them.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
-- **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
@@ -631,8 +636,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **What v2/10f's tests do not prove.** Stop keeping an added weight with the seconds (every hold
   tested has none); the screen kept awake while a set is held; the prepaint painting Start at a
   timed set, and nothing on a reload mid-hold (unit-tested only); the hold's boxes across Start,
-  Stop and the ticks (the time's text is tabular; an hour on, its box is checked); 'Your plan
-  changed' at a desk, checked at 1440 px only (1024 and 1280 by arithmetic); and no focus ring on
+  Stop and the ticks (the time's text is tabular; an hour on, its box is checked); and no focus ring on
   Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
   heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
 - **Before you start adds one tap to every planned strength start (Q1, the default built by
@@ -678,13 +682,24 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **After Change, the overview lists the session as the saved kit had it (v2/10h).** The kit
   saved on this device is read without asking the server, and nothing re-saves it when the
   session page edits the session, so Start from the session page's own Start lists the swapped
-  exercise as it was, and the workout page then offers 'Your plan changed'. Closes when the
+  exercise as it was, and the workout page then offers 'The plan changed'. Closes when the
   overview fetches the fresh kit in the background once, online, and swaps it in while Start has
   not been tapped, or the session page saves the lineage's kit after an edit.
-- **'Use the new plan' and Back's word (v2/10h, owner's call).** 'Use the new plan' on 'Your
+- **'Use the new plan' and Back's word (v2/10h, owner's call).** 'Use the new plan' on 'The
   plan changed' reopens `/workout?start=`, which now stops at Before you start, so it needs a
   second Start. Back reads '‹ Today' (Paper) but goes back where the owner came from in the app,
   the session page. Both follow the spec's defaults. Closes on the owner's answer.
+- **A1 stays v2/09b's page, A2 is a page, A5's sentence is neutral (v2/11i, Q1, Q2, Q6).** Paper's
+  A1 is 'Nothing in progress' with today's plan first; the app keeps 'What did you do'. Paper's A2
+  is a sheet over the overview that names the new session ('Discard it and start full body'); the
+  app answers the conflict on a page before any overview, and its link says 'Discard it and start
+  this one', since the session is not known before its kit is read. Paper's A5 starts 'I edited
+  this session'; the sentence says it 'changed after this device saved it', as the edit may be the
+  owner's own. Each closes on the owner's answer.
+- **The run and class pages' signed-out state has two h1s (v2/11i).** `WorkoutHeader` draws the
+  title as a visible h1 ('Workout' while signed out) beside the statement's. The strength page's
+  top line draws none then. Closes when the run and class pages leave the header for the top line
+  (v2/13d, v2/13f).
 - **All exercises counts a kit's warm-up sets in its totals (v2/11d, found while building it).**
   `StrengthView`'s `ExerciseItem.total` is the kit's set count, warm-ups included, as `flow.ts`
   counts a slot's planned sets, but the set screen's 'Set 2 of 4' counts working sets only. An
@@ -1284,6 +1299,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Page, Home or End key pressed while editing ends editing, but the input keeps focus, so digits
   typed after it are never stored (focus Weight, press ArrowUp, type 90, Tab: 90 is lost). On
   `main` before PR 758 too. Closes when a key step leaves the field editing.
+- **A hover preload of a link into Progress can write a due review and hide Today's line (v2/17h).**
+  Progress's home load writes the reviews that are due (`ensureDueReviews`), and SvelteKit runs a
+  page's load when it preloads a link on hover or touch. A link to `/progress` (the tab bar's, or a
+  Today card's) hovered while a week or block review is due writes that review before the owner
+  opens Progress, so Today's 'This week, Review ready' line is gone on the next visit to Today
+  (it shows only while the review is unwritten). Nothing is lost: the review exists, and Progress's
+  Reviews row opens it. Found in the review of PR 887. Closes when the write moves out of a load
+  that a preload can run (a form action, or `data-sveltekit-preload-data="tap"` on those links).
 
 ## Season journey defects
 

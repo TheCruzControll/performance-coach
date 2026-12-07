@@ -139,5 +139,6 @@ export function summaryOf(screen: ProgressScreen, period: Period): ScreenSummary
 /** The home's list and the summary of its screen. */
 export const summaryOfHome = (home: HomeData): HomeSummary => ({
 	list: home.list,
-	screen: summaryOf(home.screen, home.list.period)
+	screen: summaryOf(home.screen, home.list.period),
+	ready: home.ready
 });

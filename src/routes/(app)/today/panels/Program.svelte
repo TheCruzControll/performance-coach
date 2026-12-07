@@ -7,7 +7,7 @@
   something. A tap on a dot shows that day, composed on the server with the rest, with no
   request: its session, Open the session and Back to today. Rest, done, skipped, before week 1,
   between blocks and nothing yet are each a day of their own. A block to review is the day, its
-  button the review's create form (as ReviewPrompt's: pending, not ready yet, failed with Try
+  button the review's create form (as the review prompt's was: pending, not ready yet, failed with Try
   again, offline); a week to review is the one line under the day, to Progress → Reviews.
   While the plan shows, Today claims the workout in progress from the resume line
   (resume-state.svelte.ts) and draws it as today's day: Resume on this device, Continue here
@@ -139,7 +139,7 @@
 		if (outcome === 'gone') resumeState.found = NOTHING;
 	}
 
-	// ---- A block to review: its create form, as ReviewPrompt's ----------------------------------
+	// ---- A block to review: its create form, as the review prompt's was ----------------------------------
 
 	/** navigator.onLine and its events, as the review list reads them (ReviewList.svelte). */
 	let online = $state(true);

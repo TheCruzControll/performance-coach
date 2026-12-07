@@ -655,6 +655,22 @@ describe('the home of an owner with history', () => {
 		expect(reviewed.list.reviews).toEqual({ value: 'One to read', href: '/progress/reviews/abc' });
 	});
 
+	it('carries a finished block’s review for the whole screen (v2/17h), and nothing else’s', () => {
+		const ready = { id: 'r-1', lineage: 'b-1', statement: 'Base is finished', lead: 'Four weeks' };
+		const review: NonNullable<HomeInput['review']> = {
+			...{ kind: 'cycle', state: 'reviewed', title: '', summary: '', notReady: '' },
+			...{ href: '/progress/reviews/c-r-1', create: null }
+		};
+		expect(home(HISTORY, { review: { ...review, ready } }).ready).toEqual(ready);
+		// Its row still reads One to read, opening the review.
+		expect(home(HISTORY, { review: { ...review, ready } }).list.reviews).toEqual({
+			value: 'One to read',
+			href: '/progress/reviews/c-r-1'
+		});
+		expect(home(HISTORY, { review }).ready).toBeNull();
+		expect(home(HISTORY).ready).toBeNull();
+	});
+
 	it('words each KPI figure’s change against the period before, its verdict and its so far', () => {
 		const { screen } = home(HISTORY);
 		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;

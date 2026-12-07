@@ -291,10 +291,13 @@ async function openTab(page: Page, tab: Tab) {
 	await expect(page).toHaveURL(new RegExp(`${path}$`));
 }
 
-/** Progress → Workout history. */
+/**
+ * Workout history, by its own address, as the owner follows a link to it: not through Progress's
+ * home, whose load writes the reviews that are due (v2/17h), so a week's review would exist before
+ * the story's Today offers it (act 3). The home's own row is proved by the Progress specs.
+ */
 async function openWorkoutHistory(page: Page) {
-	await openTab(page, 'Progress');
-	await page.getByTestId('workout-history-row').click();
+	await gotoHydrated(page, '/progress/workouts');
 	await expect(page).toHaveURL(/\/progress\/workouts$/);
 }
 

@@ -374,7 +374,7 @@ iPhone viewport and in a 1440 × 900 window, on Chromium. The desktop cases:
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, All exercises saying Done for each exercise logged; `offline.e2e.ts` also runs in `desktop-chromium`                              |
 | The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the resting screen heads the main column and All exercises marks the exercise  |
-| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                  |
+| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict page, not a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                 |
 | A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                 |
 | A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current |
 | A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                          |
@@ -1665,7 +1665,7 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
   `workout-plates`, `workout-plates-inventory`, `workout-settings`, `train-rest-timer`.
 - Sync and start: `workout-sync-error`, `workout-sync-stuck`, `workout-offline`,
   `workout-signed-out`, `workout-start-loading`, `workout-start-offline`,
-  `workout-start-signed-out`, `workout-start-conflict`, `today-start`, `session-start`,
+  `workout-start-signed-out`, `workout-start-conflict`, `workout-replanned`, `today-start`, `session-start`,
   `today-resume`, `today-continue-here`, `offline-resume`.
 - Actions and finish: `workout-substitute`, `workout-substitute-empty`, `workout-dislike-confirm`,
   `workout-pain`, `workout-add-exercise`, `workout-add-exercise-no-library`,
@@ -1674,7 +1674,7 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
   `workout-muay-thai`.
 - History: `history-list`, `history-detail`, `history-empty`, `exercise-history`,
   `exercise-history-error`.
-- Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`,
+- Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`, `workout-replanned-desktop`,
   `workout-sync-error-desktop`, `workout-substitute-desktop`, `workout-pain-desktop`,
   `workout-add-exercise-desktop`, `workout-custom-exercise-desktop`, `desktop-workout-summary`,
   `desktop-workout-summary-hover`, `desktop-workout-run`, `desktop-workout-muay-thai`,

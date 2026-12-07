@@ -26,8 +26,9 @@ function eventAt(href: string, key: string | undefined) {
 			return typeof value === 'function' ? value.bind(target) : value;
 		}
 	});
+	const set = vi.fn();
 	const event = {
-		cookies: { get: () => undefined },
+		cookies: { get: () => undefined, set },
 		locals: { requestId: 'req-1', session: { kind: 'owner', ownerId: 'owner-1' } },
 		params: { key },
 		request: { method: 'GET' },
@@ -42,7 +43,7 @@ function eventAt(href: string, key: string | undefined) {
 			}
 		}
 	};
-	return { event: event as unknown as Parameters<typeof load>[0], reads };
+	return { event: event as unknown as Parameters<typeof load>[0], reads, set };
 }
 
 beforeEach(() => loadReviews.mockReset());
@@ -69,7 +70,29 @@ describe('the reviews server load', () => {
 				}
 			},
 			expect.any(Date),
-			{}
+			{ seen: expect.any(Function) }
 		);
+	});
+
+	it('sets pc-review-seen to the block’s lineage when the load says a block’s review was shown', async () => {
+		loadReviews.mockResolvedValue({ failed: false });
+		const { event, reads, set } = eventAt('/progress/reviews/c-1?part=next', 'c-1');
+		await load(event);
+		const seen = loadReviews.mock.calls[0]![3].seen as (lineage: string) => void;
+		expect(set).not.toHaveBeenCalled();
+		seen('lineage-1');
+		// The session cookie's attributes (httpOnly, lax, the whole site, secure over https), sixty days.
+		expect(set).toHaveBeenCalledExactlyOnceWith(
+			'pc-review-seen',
+			'lineage-1',
+			expect.objectContaining({
+				...{ path: '/', httpOnly: true, sameSite: 'lax', secure: true },
+				expires: expect.any(Date)
+			})
+		);
+		const days = (set.mock.calls[0]![2].expires.getTime() - Date.now()) / 86_400_000;
+		expect(Math.round(days)).toBe(60);
+		// Copying the URL for it tracks nothing: a part still runs no server load.
+		expect(reads).toEqual([]);
 	});
 });

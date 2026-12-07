@@ -281,6 +281,18 @@ and updates milestones.md.
   room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
   1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). How is busy and empty
   after a period change until its code arrives, never the last period's figures.
+- **Instrument v2 a finished block's review is the whole screen once (`v2/17h`), the last of eight for
+  `v2/17`.** Progress's home now writes the due reviews first (`loadProgress` calls the prompt with
+  `write: true`), so its Reviews row reads 'One to read' on the first view. When the prompt's review
+  is a block's (`ready`, composed by `readyWords`), the home is replaced by `ReviewReady.svelte`: the
+  statement 'Base is finished. Your review is ready', the lead, 'Read the review' (amber) and 'Later';
+  the tab bar stays. The `pc-review-seen` cookie (the block's lineage, 60 days, per device) hides it:
+  `Later` (the page's `?/later` action, a 303 back to the home over the same period, with or without
+  JavaScript; pending, failed and offline are the screen's own) and opening the review (the reviews
+  load sets it whenever it shows a block's review). Weekly reviews get no full screen.
+  `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
+  'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
+  to prove.
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
@@ -338,8 +350,8 @@ and updates milestones.md.
   recorded (`load: 'reviews-write'`), returned and never fails the load. The services re-read the
   live review under the owner's lock, so two tabs, a second load or Today's `?/createCycle` write
   once (`tests/integration/reviews/auto-write.test.ts`, which holds the lock while two loads reach
-  it). `loadReviewPrompt` takes `write: true` for v2/17h; nothing passes it yet, so Today and
-  Progress's home still only read. The list has no Create button: `ReviewList.svelte` is one list
+  it). `loadReviewPrompt` takes `write: true` for v2/17h (which passes it from Progress's home; Today
+  still only reads). The list has no Create button: `ReviewList.svelte` is one list
   of `ListRow`s (a review to read is the bold row 'Ready', the others say '5 of 6', `toRead` and
   `listSubline` now take the current program, read once by `loadReviews`), and a review that is not
   written is a row-shaped submit button that writes it when tapped ('Not written yet' for a due one
@@ -671,6 +683,30 @@ and updates milestones.md.
   Try again, since the outbox never holds it), the screen's heading is the page's one
   h1, Add an exercise says it opens a dialog and fetches the picker on a first touch, and the
   /design specimen returns the focus to its button.
+- **Instrument v2 starting and a changed plan say one thing each (`v2/11i`), one of eleven for
+  `v2/11`.** The start flow's stopping states are one
+  statement page each (Paper 5 · Workout, A2 to A4), built once in `StartFlow.svelte` and repeated
+  in `SignedOutState.svelte`: a title at the foot of the window, one sentence, one filled or quiet
+  button and at most one link, no icon. Another workout going says '{title} is still going', when
+  it was started (`startedWords`: 'today at 7:12', 'yesterday', 'on Monday', 'on 2 Nov') and what
+  Discard does, Resume {title} and 'Discard it and start this one'; it is a page, not a sheet, and
+  `StartConflictSheet.svelte` is deleted. Can't start (unreachable, missing, not saved) has its
+  quiet Try again or Go to Today and one link, 'Log one of your own', to the empty page, in place
+  of the three ad-hoc buttons. Signed out says 'Signed out on this device' and, on the workout
+  pages, what waits (`signedOutWords`: 'Two changes are waiting here. Sign in and they send, then
+  your workout comes back.'). A2 and A3 draw their own '‹ Today' and hide the Shell's top line, as
+  Before you start does. 'The plan changed' is `ReplannedSheet.svelte`, in `WorkoutMenu`'s module:
+  a sheet asked once before the first set, in place of the notice above the set (and its desk
+  placement), with Use the new plan and Keep this one. New e2e: both answers (`workout-start`),
+  the desk dialog (`workout-strength.desktop`). The unit run, the e2e run and the budgets are CI's
+  to prove; the estimate is a few hundred bytes more in the start flow's chunk, the Shell's CSS smaller,
+  and one file fewer (`StartConflictSheet`). Q1, Q2 and Q6 are in known-issues. Fix round 1: the
+  Shell loads `ReplannedSheet` (it never did, so the sheet never showed), the statement pages' rules
+  no longer match the empty page's heading, the strength page has one h1 on A4, the sheet gives the
+  focus to that h1 when it closes and says so when the new plan could not be started. Fix round 2:
+  that focus now lands (it was still inside the closed dialog, so the sheet gave up), and a run's
+  Done keeps its title when a sync answer comes after it opens (the segment screen under Done set
+  its own again on every new view); `workout-run.serial` now holds that answer until Done shows.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
