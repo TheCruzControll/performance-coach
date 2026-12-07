@@ -1,9 +1,11 @@
 /**
- * The structure family, strength only: exercise.skip, exercise.substitute and exercise.dislike, and
- * what they make of a slot. substitution.ts says what each quick action means.
+ * The structure family, strength only: exercise.skip, exercise.substitute, exercise.dislike and
+ * exercise.note, and what they make of a slot. substitution.ts says what each quick action means.
  * - exercise.skip creates a skipped set for each client id it names, as set.skip does.
  * - exercise.substitute and exercise.dislike create today's substitution under their client id; a
  *   dislike's has reason dislike, and its note belongs to the preference, which no row here holds.
+ * - exercise.note adds a row to the slot's notes, as a substitution does; the slot's note is its
+ *   latest row's (project.ts), and null clears it.
  * - pain.report's reducer is core.ts's `pain`; the slot still reads its reports.
  * - A create of a known id (a tombstone included) changes nothing, so a replay never does.
  *
@@ -46,9 +48,19 @@ function substituted(
 	return { ...rows, substitutions: [...rows.substitutions, { ...row, deletedAt: null }] };
 }
 
+/** The owner's note on the slot, as a new row under the mutation's id; a replay adds nothing. */
+function noted(rows: CanonicalWorkout, m: MutationOf<'exercise.note'>): CanonicalWorkout {
+	const known = rows.exerciseNotes ?? [];
+	if (known.some((n) => n.id === m.entityId)) return rows;
+	const { position, plannedLineage, exerciseId, note } = m.payload;
+	const row = { id: m.entityId, position, plannedLineage, exerciseId, note };
+	return { ...rows, exerciseNotes: [...known, { ...row, notedAt: m.at, deletedAt: null }] };
+}
+
 export const structure: MutationReducers<
-	'exercise.skip' | 'exercise.substitute' | 'exercise.dislike'
+	'exercise.skip' | 'exercise.substitute' | 'exercise.dislike' | 'exercise.note'
 > = {
+	'exercise.note': onRows(noted),
 	'exercise.skip': onRows(skipped),
 	'exercise.substitute': onRows((rows, m) => substituted(rows, m)),
 	'exercise.dislike': onRows((rows, m) => substituted(rows, m))

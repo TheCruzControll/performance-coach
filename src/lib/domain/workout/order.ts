@@ -21,6 +21,7 @@ function exercisesOf(m: Mutation): string[] {
 		case 'set.log':
 		case 'set.skip':
 		case 'exercise.skip':
+		case 'exercise.note':
 			return [m.payload.exerciseId];
 		case 'pain.report':
 			return m.payload.exerciseId === null ? [] : [m.payload.exerciseId];

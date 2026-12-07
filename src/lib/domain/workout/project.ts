@@ -20,7 +20,7 @@ import type { SessionKind } from '../training/types.ts';
 import { entityKey } from './mutations.ts';
 import type { EntityKey, LocalAction, Mutation, MutationOf, MutationType } from './mutations.ts';
 import type { MutationTypeFor } from './mutations.ts';
-import type { CanonicalSet, CanonicalWorkout } from './protocol.ts';
+import type { CanonicalExerciseNote, CanonicalSet, CanonicalWorkout } from './protocol.ts';
 import { initialDevice } from './reducers/device.ts';
 import type { DeviceState, ExerciseSummary, KitExercise, SlotView, StartKit } from './types.ts';
 import type { WorkoutView } from './types.ts';
@@ -147,6 +147,17 @@ const bySetOrder = (a: CanonicalSet, b: CanonicalSet) =>
 	Date.parse(a.performedAt) - Date.parse(b.performedAt) ||
 	compareText(a.id, b.id);
 
+/**
+ * A slot's note: the text of the latest live note row at its position, by when it was noted and
+ * then by id so every order of the rows agrees; null when there is none or the latest clears it.
+ */
+function noteAt(rows: CanonicalWorkout, position: number): string | null {
+	const later = (a: CanonicalExerciseNote, b: CanonicalExerciseNote) =>
+		Date.parse(a.notedAt) - Date.parse(b.notedAt) || compareText(a.id, b.id);
+	const here = (rows.exerciseNotes ?? []).filter((n) => n.position === position && !n.deletedAt);
+	return here.sort(later).at(-1)?.note ?? null;
+}
+
 /** A folded state as the screens render it, with what is still pending marked. */
 export function viewOf(table: AnyTable, state: WorkoutState): WorkoutView | null {
 	const { rows, pending, workoutId } = state;
@@ -185,7 +196,8 @@ function slotsOf(table: AnyTable, state: WorkoutState, rows: CanonicalWorkout): 
 	) => {
 		if (slots.has(position)) return;
 		const planned = kit !== null || plannedLineage !== null;
-		const slot = { position, plannedLineage, superset, exerciseId, kit, substitution: null };
+		const note = noteAt(rows, position);
+		const slot = { position, plannedLineage, superset, exerciseId, kit, substitution: null, note };
 		slots.set(position, { ...slot, state: planned ? 'planned' : 'added', sets: [] });
 	};
 	for (const e of state.kit?.kind === 'strength' ? state.kit.exercises : []) {
