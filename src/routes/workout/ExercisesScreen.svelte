@@ -8,7 +8,7 @@
   its name and, at the end, what it says (exerciseRowWords: 'Set 2 of 4' on the current one, in
   600 with the aria-current="step" of a list; 'Done', 'Skipped', '1 of 3 sets', '3 × 10'). A tap
   makes that exercise current (`ongo`: a goTo, stored with the workout) and closes the screen.
-  Add an exercise, after the last, is the picker, opened over this screen (`onadd`). The section's
+  Add an exercise, after the last, is the picker, a screen in this one's place (`onadd`; v2/11e: Back returns here). The section's
   test id stays the old side list's, `workout-side`; `data-aside` is its seam for the desk's
   top-anchoring (workout/+page.svelte). Code-split: the strength view loads it.
 -->
@@ -29,7 +29,7 @@
 		current?: number;
 		/** Makes the exercise at `position` current. */
 		ongo: (position: number) => void;
-		/** Add an exercise: the picker, over this screen. */
+		/** Add an exercise: the picker, in this screen's place. */
 		onadd: (event: MouseEvent) => void;
 		/** Add an exercise's first touch: fetch the picker. */
 		onaddintent: () => void;
@@ -111,13 +111,8 @@
 				</li>
 			{/each}
 		</ol>
-		<MenuRow
-			quiet
-			plus
-			haspopup
-			onpointerdown={onaddintent}
-			onclick={onadd}
-			data-testid="exercise-list-add">Add an exercise</MenuRow
+		<MenuRow quiet plus onpointerdown={onaddintent} onclick={onadd} data-testid="exercise-list-add"
+			>Add an exercise</MenuRow
 		>
 	</div>
 </section>

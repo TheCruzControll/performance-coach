@@ -71,11 +71,14 @@ export interface SessionMenu {
 }
 
 /**
- * A screen in the set's place (v2/11d, All exercises): what the top line shows instead of the ×
- * and the clock, the way back to the set ('‹ Back squat').
+ * A screen in the set's place (v2/11d, All exercises; v2/11e, Add an exercise and Add my own): what
+ * the top line shows instead of the × and the clock: the way back to the set ('‹ Back squat'), or
+ * a × named 'Close' where the screen is a task (the picker, the form).
  */
 export interface AsideTop {
-	/** The back link's words after the chevron: the exercise the screen goes back to. */
+	/** 'back': '‹ {label}' (All exercises); 'close': a × named `label` (Add an exercise, Add my own). */
+	mark: 'back' | 'close';
+	/** The back link's words after the chevron, or the ×’s name. */
 	label: string;
 	'data-testid': string;
 	/** Back to the set. */

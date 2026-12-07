@@ -1381,6 +1381,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **`/workout` is 0.5 KB over the budget plan's +0.3 KB for v2/11e.** The row measured 59.4 KB
+  against the merge base's 58.6 KB (CI run 47784458500); its fix round, 59.3 KB on a local Node
+  build (limit 62, docs/performance.md). The strength view hosts the picker's and the form's
+  screens in the initial chunk. Closed by: a later row's deletion taking it back (`v2/11f`'s), or
+  the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
   (CI run 47769440978), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on

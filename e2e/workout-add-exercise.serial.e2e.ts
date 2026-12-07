@@ -1,6 +1,6 @@
 /**
- * Add exercise on /workout (ExercisePicker.svelte, client/workout/library.ts), against the real
- * server:
+ * Add an exercise on /workout (ExercisePicker.svelte, a screen in the set's place since v2/11e;
+ * client/workout/library.ts), against the real server:
  * - an ad-hoc strength session starts empty from the empty workout screen; its exercises come
  *   from the library cached on this device, offline too, and their sets land in Postgres with
  *   their exercise id and position once back online
@@ -12,7 +12,9 @@
  * (v2/10d).
  * - with no library on this device and offline, the picker says so; with the server unreachable,
  *   that it couldn't load
- * - axe in both themes, the screens, and the desktop dialog with its keyboard and hover.
+ * - an empty session says 'No exercises yet' with one Add an exercise; × and Escape return to where
+ *   the screen was opened from (the clock's sheet's row, All exercises, the empty session's button)
+ * - axe in both themes, the screens, and the desktop column with its keyboard and hover.
  * A spec that fails a request with page.route blocks the service worker (WebKit's page.route
  * does not see a controlled page's requests). Serial: programs, workouts and the profile are the
  * one owner's.
@@ -22,7 +24,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { DB_NAME, LIBRARY_KEY, STORES } from '../src/lib/client/workout/names';
 import type { Mutation, StrengthKit, SyncResponse } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
 import {
@@ -55,6 +57,8 @@ const hint = (page: Page) => setScreen(page).getByTestId('set-hint');
 const picker = (page: Page) => page.getByTestId('exercise-picker');
 const search = (page: Page) => picker(page).getByTestId('picker-search');
 const options = (page: Page) => picker(page).getByTestId('picker-option');
+/** The top line's × while Add an exercise (or the form after it) shows: the screen's way out. */
+const closeScreen = (page: Page) => page.getByTestId('screen-close');
 
 /** The id of the catalogue exercise with this key. */
 async function exerciseId(key: string): Promise<string> {
@@ -89,11 +93,15 @@ async function openPicker(page: Page) {
 	if (await first.isVisible()) await first.click();
 	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
+	// Usable at once: the clock's sheet has closed (its modal dialog leaves the page inert while it
+	// does, and typed words would go nowhere), so the heading has the focus.
+	await expect(picker(page).getByRole('heading', { level: 1 })).toBeFocused();
 }
 
 /** Opens the picker, searches, and adds the option named `name`. */
 async function add(page: Page, text: string, name: string) {
 	await openPicker(page);
+	await expect(search(page)).toBeEnabled();
 	await search(page).fill(text);
 	await options(page)
 		.filter({ has: page.getByText(name, { exact: true }) })
@@ -110,7 +118,7 @@ async function add(page: Page, text: string, name: string) {
 async function warmPicker(page: Page) {
 	await openPicker(page);
 	await expect(options(page).first()).toBeVisible();
-	await picker(page).getByRole('button', { name: 'Close' }).click();
+	await closeScreen(page).click();
 	await expect(picker(page)).toBeHidden();
 	await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 		timeout: 15_000
@@ -266,6 +274,25 @@ test.describe('ad hoc', () => {
 		]);
 	});
 
+	test('an empty session says so, with one Add an exercise: a screen that × returns from (v2/11e)', async ({
+		page
+	}) => {
+		await startAdHocStrength(page);
+		const empty = main(page).getByTestId('workout-no-exercises');
+		await expect(empty.getByRole('heading', { name: 'No exercises yet' })).toBeVisible();
+		await expect(empty).toContainText('Add one from your list. It saves on this device as you go.');
+		await expect(empty.getByRole('button')).toHaveCount(1);
+		const add = empty.getByTestId('add-first-exercise');
+		await expect(add).toHaveText('Add an exercise');
+		expect((await boxOf(add)).height).toBeGreaterThanOrEqual(44);
+		await add.click();
+		await expect(picker(page)).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add an exercise');
+		await closeScreen(page).click();
+		await expect(picker(page)).toBeHidden();
+		await expect(add).toBeFocused();
+	});
+
 	test('an added exercise shows its last session once online', async ({ page }) => {
 		await history(page, 'goblet_squat', 24, 10);
 		await startAdHocStrength(page);
@@ -309,13 +336,76 @@ test.describe('a planned workout', () => {
 		]);
 	});
 
+	test('the clock’s Add an exercise is a screen with its heading, field and title; × and Escape return to the clock (v2/11e)', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request);
+		const clock = page.getByTestId('workout-clock');
+		const title = page.getByRole('heading', { level: 1 });
+		for (const leave of ['×', 'Escape']) {
+			const sheet = await openClock(page);
+			await sheet.getByTestId('menu-add-exercise').click();
+			await expect(sheet).toBeHidden();
+			await expect(picker(page)).toBeVisible();
+			// The page's one h1 is the screen's, and it has the focus; the field follows it.
+			await expect(title).toHaveCount(1);
+			await expect(title).toHaveText('Add an exercise');
+			await expect(title).toBeFocused();
+			await expect(page).toHaveTitle('Add an exercise · Performance Coach');
+			await expect(search(page)).toHaveAttribute('placeholder', 'Name, or short name like RDL');
+			// The top line holds the × alone: no clock and no workout menu.
+			await expect(closeScreen(page)).toHaveAccessibleName('Close');
+			await expect(clock).toHaveCount(0);
+			await expect(page.getByTestId('workout-menu-button')).toHaveCount(0);
+			await expect(options(page).first().locator('.line')).toBeVisible();
+			if (leave === '×') await closeScreen(page).click();
+			else await page.keyboard.press('Escape');
+			await expect(picker(page)).toBeHidden();
+			await expect(page).toHaveTitle('Workout · Performance Coach');
+			await expect(clock, `the focus back on the clock after ${leave}`).toBeFocused();
+		}
+	});
+
+	test('from All exercises, × returns to it, and adding ends on the new exercise’s set (v2/11e)', async ({
+		page,
+		request
+	}) => {
+		await startFromKit(page, request);
+		const list = await openAllExercises(page);
+		const add = list.getByTestId('exercise-list-add');
+		await expect(add).not.toHaveAttribute('aria-haspopup', /.*/);
+		await add.click();
+		await expect(picker(page)).toBeVisible();
+		await expect(list).toBeHidden();
+		await closeScreen(page).click();
+		await expect(list).toBeVisible();
+		await expect(add).toBeFocused();
+
+		await add.click();
+		await search(page).fill('goblet');
+		await options(page)
+			.filter({ has: page.getByText('Goblet squat', { exact: true }) })
+			.click();
+		await expect(picker(page)).toBeHidden();
+		await expect(list).toBeHidden();
+		await expect(heading(page)).toHaveText('Goblet squat');
+		const again = await openAllExercises(page);
+		await expect(again.getByTestId('exercise-row').last()).toContainText('Goblet squat');
+	});
+
 	test('the search finds an exercise by its alias', async ({ page, request }) => {
 		await startFromKit(page, request);
 		await openPicker(page);
 		await search(page).fill('RDL');
 		await expect(options(page).first()).toHaveText(/^\s*Romanian deadlift/);
 		await search(page).fill('zzzz');
-		await expect(picker(page).getByTestId('picker-none')).toContainText('No exercise matches');
+		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called zzzz.');
+		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(/^Add zzzz as my own\s*$/);
+		// Nothing typed lists the library again, with Add my own under it.
+		await search(page).fill('');
+		await expect(options(page).first()).toBeVisible();
+		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(/^Add my own\s*$/);
 	});
 });
 
@@ -332,16 +422,21 @@ test.describe('with the library blocked', () => {
 
 		await openPicker(page);
 		await expect(picker(page).getByTestId('picker-failed')).toContainText(
-			"Your exercise list couldn't load"
+			'Your exercise list couldn’t load. The server didn’t answer.'
 		);
-		await picker(page).getByRole('button', { name: 'Close' }).click();
+		// No Add my own without the list: the form checks its name against it.
+		await expect(picker(page).getByTestId('picker-add-own')).toHaveCount(0);
+		// × returns to where it was opened from: the empty session's button.
+		await closeScreen(page).click();
 		await expect(picker(page)).toBeHidden();
+		await expect(main(page).getByTestId('add-first-exercise')).toBeFocused();
 
 		await offline(context, true);
 		await openPicker(page);
 		const none = picker(page).getByTestId('picker-no-library');
-		await expect(none).toContainText("Your exercise list isn't on this device yet");
-		await expect(none).toContainText('Connect once to download it');
+		await expect(none).toContainText(
+			'Your exercise list isn’t on this device yet. Connect once to download it. After that, adding an exercise works offline too.'
+		);
 		await expect(none.getByRole('button', { name: 'Try again' })).toBeVisible();
 		await captureScreen(page, testInfo, 'workout-add-exercise-no-library');
 		await audit(page, 'no library');
@@ -351,23 +446,42 @@ test.describe('with the library blocked', () => {
 		await page.unroute('**/api/exercises');
 		await none.getByRole('button', { name: 'Try again' }).click();
 		await expect(options(page).first()).toBeVisible();
+		// The row that had the focus is gone with the failure: the search takes it, ready to type.
+		await expect(search(page)).toBeFocused();
 	});
 });
 
 test.describe('desktop', () => {
 	test.use(DESKTOP);
 
-	test('the picker is a dialog: search and results by keyboard, with hover and focus states', async ({
+	test('the picker is a screen: search and results by keyboard, with hover and focus states', async ({
 		page,
 		request
 	}, testInfo) => {
 		await startFromKit(page, request);
 		// The clock sheet's Add an exercise (v2/10d: no side list; v2/11a: the clock's).
-		await (await openClock(page)).getByTestId('menu-add-exercise').click();
-		const dialog = page.getByRole('dialog', { name: 'Add exercise' });
-		await expect(dialog).toBeVisible();
-		await expect(search(page)).toBeFocused();
+		const sheet = await openClock(page);
+		await sheet.getByTestId('menu-add-exercise').click();
+		await expect(sheet).toBeHidden();
+		// A screen, not a dialog: the 390 px column from the top, its heading 40 under the top line.
+		await expect(picker(page)).toBeVisible();
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		const title = page.getByRole('heading', { level: 1, name: 'Add an exercise' });
+		await expect(title).toBeFocused();
+		const [line, heading40, column, close] = await Promise.all([
+			boxOf(page.getByTestId('workout-header')),
+			boxOf(title),
+			boxOf(page.getByTestId('workout-main')),
+			boxOf(closeScreen(page))
+		]);
+		expect(Math.abs(heading40.y - (line.y + line.height) - 40)).toBeLessThanOrEqual(1);
+		expect(Math.abs(column.width - 390)).toBeLessThanOrEqual(1);
+		// The × where the workout's own sits: its 16 px glyph 48 px in, in a 44 px box.
+		expect(Math.abs(close.x + close.width / 2 - (48 + 8))).toBeLessThanOrEqual(1);
 
+		// Tab goes from the heading to the field, which the keyboard then fills.
+		await page.keyboard.press('Tab');
+		await expect(search(page)).toBeFocused();
 		await page.keyboard.type('squat');
 		await expect(options(page).first()).toBeVisible();
 		const count = await options(page).count();
@@ -384,21 +498,25 @@ test.describe('desktop', () => {
 		await page.keyboard.press('ArrowUp');
 		await expect(search(page)).toBeFocused();
 
-		// Hover strengthens an option's border.
+		// Hover tints an option's row.
 		const second = options(page).nth(1);
-		const before = await second.evaluate((el) => getComputedStyle(el).borderTopColor);
+		const before = await second.evaluate((el) => getComputedStyle(el).backgroundColor);
 		await second.hover();
 		await expect
-			.poll(() => second.evaluate((el) => getComputedStyle(el).borderTopColor))
+			.poll(() => second.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(before);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-add-exercise-desktop');
 
 		// Enter in the search adds the first result.
-		const first = (await options(page).first().locator('.name').textContent())!.trim();
+		const first = (await options(page)
+			.first()
+			.locator('.words > span')
+			.first()
+			.textContent())!.trim();
 		await search(page).focus();
 		await page.keyboard.press('Enter');
-		await expect(dialog).toBeHidden();
+		await expect(picker(page)).toBeHidden();
 		await expect(heading(page)).toHaveText(first);
 		const list = await openAllExercises(page);
 		await expect(list.locator('[aria-current]')).toContainText(first);

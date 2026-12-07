@@ -11,12 +11,14 @@
   40 px down and 48 px in (v2/10e). With `back` (Done, before Finish, v2/10g, D12) the ×'s place
   holds the app's back link instead, its way back: '‹ Workout' from Done, '‹ Interval 3' (the
   segment Segments came from, v2/13), '‹ Back squat' from All exercises (v2/11d): `back` gives its
-  words, its test id (`keep-going` for the first two) and what it does. Kind-agnostic, so the run
+  words, its test id (`keep-going` for the first two) and what it does; Add an exercise and Add my
+  own (v2/11e) take a `mark: 'close'`: a × named 'Close' in the ×'s own box. Kind-agnostic, so the run
   and class pages take it in v2/13. Keeps `data-testid="workout-header"`, which the
   safe-area checks read.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
+	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -26,8 +28,11 @@
 		close?: Snippet;
 		/** The workout's title is drawn as the page's h1; false when a screen in its place has its own. */
 		heading?: boolean;
-		/** The way back, in the ×'s place: its words after the chevron, test id and tap. */
-		back?: { label: string; testid: string; onclick: () => void };
+		/**
+		 * The way back, in the ×'s place: its words after the chevron, test id and tap; `mark: 'close'`
+		 * (Add an exercise, Add my own, v2/11e) is a × named `label` in the workout's own × box.
+		 */
+		back?: { label: string; testid: string; mark?: 'back' | 'close'; onclick: () => void };
 		/** The sync status, once it has loaded. */
 		status?: Snippet;
 		/** The clock, when there is a workout to time and it has loaded. */
@@ -43,7 +48,17 @@
 
 <header class="top" data-testid="workout-header">
 	{#if heading}<h1 class="visually-hidden">{title ?? 'Workout'}</h1>{/if}
-	{#if back}
+	{#if back?.mark === 'close'}
+		<!-- The × of a screen that is a task: the workout's own × box, where the menu's × sits. -->
+		<div class="close" data-mark="close">
+			<IconButton
+				icon="close"
+				label={back.label}
+				onclick={back.onclick}
+				data-testid={back.testid}
+			/>
+		</div>
+	{:else if back}
 		<button type="button" class="back-link" onclick={back.onclick} data-testid={back.testid}
 			><Icon name="chevron-left" size={16} /> {back.label}</button
 		>
@@ -78,6 +93,12 @@
 		width: var(--touch-target);
 		height: var(--touch-target);
 		margin-left: calc((var(--touch-target) - 1rem) / -2);
+	}
+
+	/* A task screen's ×, like the menu's: a 16 px glyph in its 44 px target (Paper "Top"). */
+	.close[data-mark='close'] :global(.icon-btn svg) {
+		width: 1rem;
+		height: 1rem;
 	}
 
 	/* The app's back link (layout.css), as a button, on the line: no space of its own above it. */

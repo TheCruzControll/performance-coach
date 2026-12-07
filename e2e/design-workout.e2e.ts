@@ -598,7 +598,7 @@ test.describe('/design → Workout', () => {
 		await captureScreen(page, test.info(), 'design-workout-exercises');
 		await exercises.getByTestId('exercise-list-add').click();
 		await expect(panel.getByTestId('exercises-handed')).toHaveText(
-			'Handed back: Add an exercise: the workout opens the picker over this screen'
+			'Handed back: Add an exercise: the workout opens the picker in this screen’s place'
 		);
 		await rows.filter({ hasText: 'A2 Plank' }).click();
 		await expect(exercises).toBeHidden();
