@@ -106,3 +106,57 @@ export function exerciseRowWords(item: ExerciseItem, current: boolean): string {
 	if (done > 0) return `${done} of ${total} sets`;
 	return added ? 'Added' : item.scheme;
 }
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The local calendar day, as a count of days (a day is not always 24 hours). */
+const dayNumber = (date: Date) =>
+	Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+
+/**
+ * When the workout in progress was started, as A2's sentence says it (§4.3): "today at 7:12",
+ * "yesterday at 7:12", two to six days back "on Monday at 7:12", earlier "on 2 Nov at 7:12". Local
+ * days. `time` is the clock reading the caller formats (`toLocaleTimeString`), so this stays
+ * Intl-free.
+ */
+export function startedWords(startedAt: Date, now: Date, time: string): string {
+	const ago = dayNumber(now) - dayNumber(startedAt);
+	if (ago <= 0) return `today at ${time}`;
+	if (ago === 1) return `yesterday at ${time}`;
+	if (ago <= 6) return `on ${WEEKDAYS[startedAt.getDay()]} at ${time}`;
+	return `on ${startedAt.getDate()} ${MONTHS[startedAt.getMonth()]} at ${time}`;
+}
+
+/**
+ * A2's sentence (§4.3): when the workout in progress was started, then what Discard does with it.
+ * Without a start time (the workout has none, or it does not read) the sentence is Discard's alone.
+ * `time` is the start's clock reading, as the caller formats it (`toLocaleTimeString`).
+ */
+export function conflictWords(
+	active: { startedAt: string; startParked: 'refused' | 'stuck' | null },
+	now: Date,
+	time: string
+): string {
+	const started = new Date(active.startedAt);
+	const when =
+		active.startedAt && !Number.isNaN(started.getTime())
+			? `You started it ${startedWords(started, now, time)}. `
+			: '';
+	return active.startParked === 'refused'
+		? `${when}The server refused it, so discarding deletes it from this device, with what you logged.`
+		: `${when}Discarding keeps it in your history as abandoned, with what you logged.`;
+}
+
+/**
+ * What the signed-out page says under its title (A4, §4.5): the changes waiting on this device and
+ * the way back. "Sign in and your workout comes back.", "One change is waiting here. Sign in and it
+ * sends, then your workout comes back.", "Three changes are waiting here. Sign in and they send,
+ * then your workout comes back."
+ */
+export function signedOutWords(waiting: number): string {
+	if (waiting <= 0) return 'Sign in and your workout comes back.';
+	if (waiting === 1)
+		return 'One change is waiting here. Sign in and it sends, then your workout comes back.';
+	return `${upperFirst(numberWord(waiting))} changes are waiting here. Sign in and they send, then your workout comes back.`;
+}

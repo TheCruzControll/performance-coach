@@ -293,11 +293,23 @@ test.describe('logging a run', () => {
 
 		await expect(heading(page)).toHaveText('Cool-down');
 		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
+		// The cool-down's sync is answered only once Done shows: the view changes under Done, as it
+		// does whenever the server answers late, and the page's title stays Done's.
+		let answer = () => {};
+		const answered = new Promise<void>((resolve) => (answer = resolve));
+		await page.route('**/api/workouts/sync', async (route) => {
+			await answered;
+			await route.continue();
+		});
 		await logSegment(page, { distance: '1.6', time: '10:00' }, 'Use 1.6 km in 10:00');
 
 		// Nothing planned is left to log: Done, with the run's three facts and one question.
 		const done = page.getByTestId('finish-sheet');
 		await expect(done).toBeVisible();
+		await expect(page).toHaveTitle('Done · Run · Performance Coach');
+		answer();
+		await synced(page);
+		await page.unroute('**/api/workouts/sync');
 		await expect(page).toHaveTitle('Done · Run · Performance Coach');
 		await expect(done.getByRole('heading', { level: 2 })).toHaveText('Done');
 		// 1.8 km + 6 × 400 m + 6 × 200 m + 1.6 km in 10:00 + 1:29…1:34 + 6 × 1:30 + 10:00; the six
