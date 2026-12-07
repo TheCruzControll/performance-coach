@@ -156,3 +156,26 @@ describe('PastRows', () => {
 		expect(rows({ props: { rows: [link] } })).toContain('class="rows auto"');
 	});
 });
+
+describe('PastRows: an exercise’s note (v2/11k)', () => {
+	it('draws the note as one paragraph under its row, inside the row’s hairline', () => {
+		const html = rows({
+			props: {
+				rows: [{ ...exercise, note: 'Left knee felt stiff. Fine by set two.' }, link],
+				columns: 'exercise',
+				onselect: () => {}
+			}
+		});
+		const first = /<li\b[\s\S]*?<\/li>/.exec(html)![0];
+		expect(first).toMatch(
+			/<\/button>\s*<p class="note" data-testid="exercise-note-line">Left knee felt stiff\. Fine by set two\.<\/p>\s*<\/li>/
+		);
+		expect(html.match(/exercise-note-line/g)).toHaveLength(1);
+	});
+
+	it('draws nothing for a row without a note, or an empty one', () => {
+		expect(
+			rows({ props: { rows: [exercise, { ...exercise, key: 'd', note: '' }] } })
+		).not.toContain('exercise-note-line');
+	});
+});

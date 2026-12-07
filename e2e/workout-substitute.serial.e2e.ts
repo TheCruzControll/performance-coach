@@ -228,6 +228,7 @@ test.describe('the exercise sheet', () => {
 		expect(ids).toEqual([
 			'action-machine_unavailable',
 			'action-plates',
+			'action-note',
 			'ask-coach',
 			'action-dislike'
 		]);
@@ -235,6 +236,7 @@ test.describe('the exercise sheet', () => {
 			'Swap it for today'
 		);
 		await expect(sheet(page).getByTestId('action-plates')).toHaveText(/^\s*Plates for /);
+		await expect(sheet(page).getByTestId('action-note')).toHaveText('Add a note');
 		await expect(sheet(page).getByTestId('ask-coach')).toHaveText('Ask the coach about it');
 		await expect(sheet(page).getByTestId('action-dislike')).toHaveText('Don’t give me this again');
 		// With a planned set at hand, This hurts and Skip exercise are What happened?'s; Suggest an

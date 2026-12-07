@@ -72,6 +72,15 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   description). The pick list has no 'Add my own' unless nothing fits. It removes the exercise from
   next week and lists it in Profile; Cancel changes nothing. Walk: `verify run
   e2e/workout-substitute.serial.e2e.ts` and `verify run e2e/journey-strength.serial.e2e.ts`.
+- `exercise-note` is the exercise sheet's 'Add a note' (the row reads 'Change the note' once there
+  is one), between Plates and Ask the coach: the step 'A note on back squat' has one field (no
+  drawn label, focused, 500 characters at most) and 'Save note'. Save stores one note and closes;
+  the same text sends nothing; Escape and × close without saving; emptied, it clears the note and
+  the row reads 'Add a note' again. Offline the note waits in the outbox and the row says 'Change
+  the note' at once. A swapped exercise starts with no note. Done's own 'Add a note' opens the same
+  shape, titled 'A note on lower body & pull'. After Finish, History's detail shows the note as
+  one line under the exercise's row. Walk: add a note on the squat, reopen it, Finish, open the
+  workout in History; `verify run e2e/workout-note.serial.e2e.ts`.
 
 ## How to get to it (user POV)
 

@@ -285,7 +285,7 @@ describe('exercise.note', () => {
 		});
 	});
 
-	it('refuses a note on a run, and an exercise outside the library, at payload.exerciseId', async () => {
+	it('refuses a note on a run at payload.exerciseId, and defers one for an unknown exercise', async () => {
 		await withRollback(async (db) => {
 			const { owner, workoutId, squat } = await seed(db);
 			const run = crypto.randomUUID();
@@ -298,9 +298,51 @@ describe('exercise.note', () => {
 				'payload.exerciseId': 'A run or a class names no exercise'
 			});
 
+			// An id no exercise has yet may be a custom exercise on its way: the note waits.
 			const unknown = noteOf(workoutId, crypto.randomUUID(), 'Stiff');
 			const [missing] = (await sync(db, owner, [unknown])).results;
 			expect(missing).toEqual({ id: unknown.id, status: 'deferred', code: 'missing' });
+			expect(await rowsOf(db, workoutId)).toEqual([]);
+		});
+	});
+
+	it('refuses a note on another owner’s custom exercise at payload.exerciseId', async () => {
+		await withRollback(async (db) => {
+			const { owner, workoutId } = await seed(db);
+			// The app allows a single owner, so lift that rule inside this transaction only.
+			await db.execute(sql`drop index owners_singleton_uq`);
+			await db.execute(sql`alter table owners drop constraint owners_singleton_ck`);
+			const other = await makeOwner(db, 'Someone else');
+			const theirs = crypto.randomUUID();
+			await sync(db, other, [startOf(theirs)]);
+			const made = createMutation('exercise.create', {
+				workoutId: theirs,
+				at: at(5),
+				payload: {
+					name: 'Sandbag carry',
+					aliases: [],
+					pattern: 'carry',
+					primaryMuscles: ['forearms'],
+					secondaryMuscles: [],
+					equipment: [],
+					substitutionGroup: null,
+					skillLevel: 'beginner',
+					repMin: null,
+					repMax: null,
+					defaultSeconds: null,
+					unilateral: false,
+					measure: 'distance',
+					loadType: 'external',
+					tags: [],
+					disciplines: []
+				}
+			});
+			expect(statuses((await sync(db, other, [made])).results)).toEqual(['applied']);
+
+			const note = noteOf(workoutId, made.entityId, 'Not mine to note');
+			const [refused] = (await sync(db, owner, [note])).results;
+			expect(refused).toMatchObject({ id: note.id, status: 'rejected', code: 'invalid' });
+			expect(refused!.errors).toEqual({ 'payload.exerciseId': 'Not in your library' });
 			expect(await rowsOf(db, workoutId)).toEqual([]);
 		});
 	});

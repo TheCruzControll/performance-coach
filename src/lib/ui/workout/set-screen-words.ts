@@ -599,14 +599,17 @@ export function numberWord(n: number): string {
 }
 
 /**
- * The catalogue's first words that keep their capital inside a sentence: proper adjectives, names
- * and a brand ('Romanian deadlift', 'Pallof press', 'SkiErg'), as
- * `src/lib/domain/exercises/catalogue` names them.
+ * The first words of a catalogue exercise or a session's title that keep their capital inside a
+ * sentence: proper adjectives, names and a brand ('Romanian deadlift', 'Pallof press', 'SkiErg'),
+ * as `src/lib/domain/exercises/catalogue` names them, and 'Muay Thai', the title of an ad-hoc
+ * session and of the plan's ('Muay Thai pad work', 'Muay Thai sparring'). No other title starts
+ * with a proper word (checked over `adhoc.ts` and `programming`'s titles, v2/11k).
  */
 const PROPER_FIRST_WORDS: ReadonlySet<string> = new Set([
 	'Bulgarian',
 	'Copenhagen',
 	'Cossack',
+	'Muay',
 	'Nordic',
 	'Pallof',
 	'Romanian',

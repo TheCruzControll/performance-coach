@@ -421,7 +421,7 @@ test.describe('finishing a workout', () => {
 		await sheet(page).getByTestId('summary-notes').click();
 		const noteSheet = page.getByTestId('finish-note-sheet');
 		await expect(
-			noteSheet.getByRole('heading', { name: 'A note about this workout' })
+			noteSheet.getByRole('heading', { name: 'A note on lower body & pull' })
 		).toBeVisible();
 		await noteSheet.getByRole('textbox', { name: /Note/ }).fill('Squats moved well');
 		await noteSheet.getByTestId('save-note').click();
