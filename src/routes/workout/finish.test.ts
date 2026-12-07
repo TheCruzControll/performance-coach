@@ -28,6 +28,7 @@ import {
 	durationHint,
 	estimateWords,
 	fieldMinutes,
+	fieldsShowError,
 	finishedLine,
 	finishFacts,
 	FINISH_SYNC_WAIT_MS,
@@ -1161,5 +1162,18 @@ describe('the session RPE Finish carries (9.3, Q2)', () => {
 		expect(finishRpe(view)).toBe(averageEffort(view));
 		expect(finishRpe(view)).toBe(8);
 		expect(finishRpe(viewOf([]))).toBeNull();
+	});
+});
+
+describe('fieldsShowError', () => {
+	it('is true when a summary field holds the refusal, so the fix’s line stays quiet', () => {
+		expect(fieldsShowError({ 'payload.durationSeconds': 'Too long' })).toBe(true);
+		expect(fieldsShowError({ 'payload.sessionRpe': 'Between 1 and 10' })).toBe(true);
+	});
+
+	it('is false for a refusal that names no summary field, so the fix’s line speaks', () => {
+		expect(fieldsShowError(undefined)).toBe(false);
+		expect(fieldsShowError({})).toBe(false);
+		expect(fieldsShowError({ 'payload.at': 'Not a time' })).toBe(false);
 	});
 });

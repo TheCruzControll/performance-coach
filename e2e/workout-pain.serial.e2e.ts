@@ -456,6 +456,7 @@ test.describe('the words and the way out', () => {
 
 		await expect(pain(page)).toBeVisible();
 		await expect(pain(page).getByTestId('pain-error')).toBeVisible();
+		await expect(pain(page).getByTestId('pain-error')).toContainText('Not sent. ');
 		// The details are the point of Fix: unfolded, with no choices and no fold.
 		await expect(toggle(page)).toHaveCount(0);
 		await expect(area(page, 'Knee')).toBeChecked();

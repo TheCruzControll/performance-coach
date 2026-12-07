@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LoggedSet } from '#lib/domain/workout/index.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
-import { missingInput, missingToLog, parseTime } from './set-input.ts';
+import { fixableFields, fixShows, missingInput, missingToLog, parseTime } from './set-input.ts';
 
 const set = (change: Partial<LoggedSet>): LoggedSet => ({
 	reps: 5,
@@ -68,5 +68,37 @@ describe('missingToLog (the set screen’s Done, N1’s Use and Log)', () => {
 		const time = setFields('time', 'none');
 		expect(missingToLog(time, set({ reps: null, weight: null, seconds: null }))).toBe('amount');
 		expect(missingToLog(time, set({ reps: null, weight: null, seconds: 40 }))).toBeNull();
+	});
+});
+
+describe('fixableFields', () => {
+	it('names the last segment of each path the editor has a control for', () => {
+		expect(fixableFields(['payload.rpe', 'payload.missedReps'])).toEqual(['missedReps', 'rpe']);
+		expect(fixableFields(['weight'])).toEqual(['weight']);
+	});
+
+	it('is empty when the refusal names no path, so the editor shows every field', () => {
+		expect(fixableFields([])).toEqual([]);
+	});
+
+	it('is empty when the refusal names only paths with no control, so it shows every field', () => {
+		expect(fixableFields(['payload.unit', 'clientId', 'payload.setIndex'])).toEqual([]);
+	});
+});
+
+describe('fixShows', () => {
+	it('shows only the named fields when the refusal names one the editor can fix', () => {
+		const named = fixableFields(['payload.rpe']);
+		expect(fixShows(named, 'rpe')).toBe(true);
+		expect(fixShows(named, 'missedReps')).toBe(false);
+		expect(fixShows(named, 'isWarmup')).toBe(false);
+	});
+
+	it('shows every field when the refusal has only a code, or names no field it can fix', () => {
+		for (const paths of [[], ['payload.unit', 'payload.setIndex']]) {
+			const named = fixableFields(paths);
+			for (const field of ['rpe', 'missedReps', 'isWarmup'])
+				expect(fixShows(named, field)).toBe(true);
+		}
 	});
 });

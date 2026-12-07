@@ -37,7 +37,6 @@
 	import {
 		changeRow,
 		problemSentence,
-		problemText,
 		type DescribeContext
 	} from '#lib/domain/workout/describe.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
@@ -46,7 +45,9 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { fixableFields } from '#lib/ui/workout/set-input.ts';
 	import {
 		attentionLine,
 		attentionNote,
@@ -58,6 +59,7 @@
 		discardCount,
 		keptLine,
 		sheetKind,
+		saveToast,
 		SHEET_WORDS,
 		signedOutLine
 	} from '#lib/ui/workout/sync-sheet-words.ts';
@@ -114,6 +116,8 @@
 		position: number;
 		values: LoggedSet;
 		problem: string;
+		/** The fields the refusal names that the editor can fix (`fixableFields`); none shows them all. */
+		fields: string[];
 	}
 	let editing = $state.raw<Editing | null>(null);
 	let editorOpen = $state(false);
@@ -177,7 +181,8 @@
 	const asking = $derived(!!shown && !!offer && offer.kind !== 'held' && confirming === shown.seq);
 	const triesOf = (e: OutboxEntry) =>
 		e.failingSince !== null && now - e.failingSince >= STUCK_AFTER.ms ? null : e.attempts;
-	const problemOf = (e: OutboxEntry) => problemText(e.parked!, triesOf(e));
+	/** The editors' line: the sentence, which ends in a full stop (they say 'Not sent. {problem}'). */
+	const problemOf = (e: OutboxEntry) => problemSentence(e.parked!, triesOf(e));
 
 	/** The shown change as one sentence, or, asked about Discard, the question. */
 	const sentence = $derived.by(() => {
@@ -222,12 +227,18 @@
 			shown.parked?.reason === 'refused'
 	);
 
-	/** Focus on the first row left, else on the sheet (Kept, Saved). */
+	/**
+	 * Focus on the first row left, else on the sheet (Kept, Saved). An editor's Save answers while
+	 * that editor is still closing, modal over this sheet: the focus call does nothing then, so it
+	 * is made again each frame until it lands inside the sheet (focus-return.ts).
+	 */
 	async function refocus() {
 		await tick();
 		if (gone) return;
-		const first = list?.querySelector<HTMLElement>('.rows button');
-		(first ?? list?.closest<HTMLElement>('.sheet'))?.focus({ preventScroll: true });
+		const inside = list?.closest<HTMLElement>('.sheet');
+		const target = list?.querySelector<HTMLElement>('.rows button') ?? inside;
+		if (!target || !inside) return;
+		returnFocus(target, () => open && !gone && !inside.contains(document.activeElement));
 	}
 
 	/**
@@ -343,7 +354,8 @@
 			position: set?.position ?? 0,
 			values:
 				m.type === 'set.skip' ? { ...EMPTY, unit: m.payload.unit } : { ...EMPTY, ...m.payload },
-			problem: problemOf(entry)
+			problem: problemOf(entry),
+			fields: fixableFields(Object.keys(entry.parked?.errors ?? {}))
 		};
 		editorOpen = true;
 	}
@@ -368,6 +380,10 @@
 	 */
 	async function requeue(seq: number, next: Mutation, then?: Mutation) {
 		let lost = false;
+		/** The fix reached the store: whatever follows, the owner's Save was kept. */
+		let wrote = false;
+		/** The totals the fix brings were not written, though the fix was. */
+		let totalsLost = false;
 		const answer = await act(async () => {
 			try {
 				const [{ validate }, { envelopeSchema }] = await Promise.all([
@@ -394,13 +410,21 @@
 			}
 			notes = { ...notes, [seq]: undefined };
 			await store.fix(seq, next);
-			if (then) await store.dispatch(then).saved;
+			// The change is re-queued: a store that closes after this one did not lose the Save.
+			wrote = true;
+			if (then) {
+				try {
+					await store.dispatch(then).saved;
+				} catch (error) {
+					totalsLost = true;
+					throw error;
+				}
+			}
 		});
 		if (answer === 'busy') return;
 		if (answer === 'failed') open = false;
-		if (lost || answer === 'gone' || answer === 'failed') {
-			toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
-		}
+		const line = saveToast({ answer, lost, wrote, totalsLost });
+		if (line) toast.show(line, { tone: 'danger' });
 	}
 
 	const exerciseOf = (id: string) => view?.exercises[id];
@@ -567,6 +591,7 @@
 		skipped={editing.m.type === 'set.skip'}
 		increment={slot?.kit?.exercise.increment ?? DEFAULT_LOAD_INCREMENT[editing.values.unit]}
 		fix={editing.problem}
+		fixFields={editing.fields}
 		onsave={save}
 		ondelete={() => act(() => store.discard(editing!.seq))}
 	/>

@@ -144,6 +144,12 @@ test.describe('/design → Workout on a desktop', () => {
 			await captureScreen(page, test.info(), `design-workout-sheet-${opener.slice(5)}-desktop`);
 			await dialog.getByRole('button', { name: 'Close' }).click();
 			await expect(dialog).toBeHidden();
+			if (opener === 'open-sync-fix') {
+				// The editor opened over the sync sheet, which is modal: it goes too, or it blocks the next opener.
+				const sync = page.getByTestId('sync-sheet');
+				await sync.getByRole('button', { name: 'Close' }).click();
+				await expect(sync).toBeHidden();
+			}
 		}
 	});
 
