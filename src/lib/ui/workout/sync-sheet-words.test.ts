@@ -14,6 +14,7 @@ import {
 	confirmLine,
 	confirmRows,
 	confirmTitle,
+	discardCount,
 	keptLine,
 	sheetKind,
 	SHEET_WORDS,
@@ -244,6 +245,24 @@ describe('the confirmation', () => {
 		expect(confirmLine(offer, 'unused')).toBe(
 			'Discard ends this workout as abandoned and removes the 2 changes logged in it. There’s no undo.'
 		);
+	});
+
+	it('asks an abandon as one change, however many it removes with it (v2/12c)', () => {
+		const entries = [park(start(1), 'stuck'), logSet(2, SET_A, 1), logSet(3, SET_B, 2)];
+		const abandon = discardOffer(entries, 1, new Set());
+		expect(abandon).toMatchObject({ kind: 'abandon', n: 2 });
+		const n = discardCount(abandon);
+		expect(n).toBe(1);
+		expect(confirmTitle(n)).toBe('Discard this change?');
+		expect(confirmRows(n)).toEqual({ discard: 'Discard it', keep: 'Keep it' });
+		// A discard asks about this one and what depends on it.
+		const dependants = [
+			park(logSet(1, SET_A, 1)),
+			editSet(2, SET_A),
+			editSet(3, SET_A, { reps: 6 })
+		];
+		expect(discardCount(discardOffer(dependants, 1, new Set()))).toBe(3);
+		expect(discardCount(discardOffer(dependants.slice(0, 1), 1, new Set()))).toBe(1);
 	});
 
 	it('gives a held end’s words alone, which no Discard asks about', () => {
