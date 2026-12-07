@@ -542,7 +542,9 @@ test.describe('block-end-late', () => {
 		await start(page).click();
 		const sheet = page.getByTestId('start-sheet');
 		await expect(sheet).toBeVisible();
-		await expect(sheet.getByRole('heading', { level: 2 })).toHaveText(/^When should .+ start\?$/);
+		await expect(sheet.getByRole('heading', { level: 2 })).toHaveText(
+			/^\s*When should .+ start\?\s*$/
+		);
 		const rows = sheet.getByTestId('next-cycle-start');
 		await expect(rows).toHaveCount(2);
 		const thisWeek = sheet.locator('[data-testid="next-cycle-start"][data-start="this_week"]');

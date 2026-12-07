@@ -260,12 +260,12 @@ test.describe('/design → Coach', () => {
 		const steps = area.getByTestId('activity');
 		await expect(steps).toHaveCount(2);
 		await expect(steps.nth(0)).toHaveAttribute('data-state', 'running');
-		await expect(steps.nth(0)).toHaveText(/…$/);
+		await expect(steps.nth(0)).toHaveText(/…\s*$/);
 		await expect(steps.nth(1)).toHaveAttribute('data-state', 'done');
 		await expect(steps.nth(1)).toContainText('6');
 		// A step that failed stays after the turn, as a line of its own.
 		const failed = area.getByTestId('activity-failed');
-		await expect(failed).toHaveText(/^Couldn’t/);
+		await expect(failed).toHaveText(/^\s*Couldn’t/);
 		await expect(area.locator('svg, .spinner')).toHaveCount(0);
 		const lines = [steps.nth(0), steps.nth(1), failed];
 		const texts = await Promise.all(lines.map((line) => line.textContent()));
@@ -319,7 +319,7 @@ test.describe('/design → Coach', () => {
 		);
 		for (let i = 2; i < 6; i++) await next.click();
 		await expect(log.locator('p')).toHaveCount(7);
-		await expect(log.locator('p').nth(4)).toHaveText(/^Safety: Stop the set/);
+		await expect(log.locator('p').nth(4)).toHaveText(/^\s*Safety: Stop the set/);
 		await expect(log.locator('p').last()).toHaveText('Answer complete');
 		await expect(next).toHaveText('Start again');
 		// Nothing streamed reads twice, and no partial words are ever in the region.
@@ -511,7 +511,7 @@ test.describe('/design → Coach', () => {
 		// Near the limit the count shows, tied to the message; the message scrolls past 8 lines.
 		const long = page.getByTestId('composer-long');
 		const count = long.getByTestId('composer-count');
-		await expect(count).toHaveText(/3,870 \/ 4,000$/);
+		await expect(count).toHaveText(/3,870 \/ 4,000\s*$/);
 		const countId = await count.getAttribute('id');
 		await expect(long.getByRole('textbox')).toHaveAttribute('aria-describedby', countId!);
 		await expect(page.getByTestId('composer-ready').getByTestId('composer-count')).toHaveCount(0);

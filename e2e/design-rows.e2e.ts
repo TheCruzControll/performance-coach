@@ -98,7 +98,7 @@ for (const theme of ['dark', 'light'] as const) {
 		});
 
 		test('a value sits before the chevron in secondary text', async ({ page }) => {
-			const units = page.getByRole('button', { name: /^Units/ });
+			const units = page.getByRole('button', { name: /^\s*Units/ });
 			const value = await paint(units.locator('.value'));
 			expect(value.fontSize).toBe('15px');
 			expect(value.color).toBe(c.secondary);

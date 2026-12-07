@@ -116,7 +116,7 @@ test('Complete set tapped before the store opens logs that set once, as the stor
 	await expect(pill(page)).toBeVisible();
 	await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 	await afterDone(page);
-	await expect(line(page)).toHaveText(/^Back squat · set 2 of 4/);
+	await expect(line(page)).toHaveText(/^\s*Back squat · set 2 of 4/);
 	await expect(dashes(page).first()).toHaveAttribute('data-state', 'done');
 	await expect(dashes(page).nth(1)).toHaveAttribute('data-state', 'now');
 	expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
@@ -268,7 +268,7 @@ test('Done tapped before its handlers load is kept, busy, and logs that set once
 	await expect(pill(page)).toBeVisible();
 	await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 	await afterDone(page);
-	await expect(line(page)).toHaveText(/^Back squat · set 2 of 4/);
+	await expect(line(page)).toHaveText(/^\s*Back squat · set 2 of 4/);
 	expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 	// Written as the handlers arrived, with no second haptic; the next Done, loaded, has its own.
 	expect(await haptics()).toBe(1);

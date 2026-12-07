@@ -596,7 +596,7 @@ function ownStates() {
 			await gotoHydrated(page, '/coach/history');
 			const release = await hold(page, `**/coach/${seeded.threads.bench}/__data.json*`);
 			await page.getByTestId('thread-row').first().click();
-			await expect(page.getByTestId('coach-loading')).toContainText(/^Opening \S/);
+			await expect(page.getByTestId('coach-loading')).toContainText(/^\s*Opening \S/);
 			await shoot(page, testInfo, 'thread-loading', { held: true });
 			release();
 			await expect(page.getByTestId('coach-loading')).toHaveCount(0);

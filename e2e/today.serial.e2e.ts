@@ -163,14 +163,14 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 		],
 		['When', (s: Locator) => s.getByLabel('Event date').fill('2027-03-14')]
 	] as const) {
-		await sheet.getByRole('button', { name: new RegExp(`^${line} `) }).click();
+		await sheet.getByRole('button', { name: new RegExp(`^\\s*${line} `) }).click();
 		const lineSheet = page.getByRole('dialog', { name: line, exact: true });
 		await answer(lineSheet);
 		await page.keyboard.press('Escape');
 		await expect(lineSheet).toBeHidden();
 	}
 	// A suggested event fills Type and closes its sheet.
-	await sheet.getByRole('button', { name: /^Type / }).click();
+	await sheet.getByRole('button', { name: /^\s*Type / }).click();
 	const type = page.getByRole('dialog', { name: 'Type', exact: true });
 	await type.getByRole('button', { name: 'Muay Thai fight', exact: true }).click();
 	await expect(type).toBeHidden();

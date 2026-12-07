@@ -528,7 +528,7 @@ test.describe('the app started offline', () => {
 		await looked(page, '/today');
 		await expect(resumeLink(page)).toContainText(`Resume ${strength.title}`);
 		// The stopwatch's text starts with the space after its icon.
-		await expect(bar(page).getByTestId('stopwatch')).toHaveText(/^\s*2[3-9]:\d\d$/);
+		await expect(bar(page).getByTestId('stopwatch')).toHaveText(/^\s*2[3-9]:\d\d\s*$/);
 		await expect(bar(page).getByTestId('sync-pill')).toHaveText('Offline, 2 waiting');
 		await captureScreen(page, testInfo, 'offline-resume');
 		await audit(page, 'the offline screen with the resume bar');
@@ -538,7 +538,7 @@ test.describe('the app started offline', () => {
 		await expect(heading(page)).toHaveText(strength.exercises[1]!.exercise.name);
 		await expect(await firstRow(page)).toHaveAttribute('data-state', 'done');
 		await expect(page.getByTestId('workout-header').getByTestId('stopwatch')).toHaveText(
-			/^\s*2[3-9]:\d\d$/
+			/^\s*2[3-9]:\d\d\s*$/
 		);
 		await context.setOffline(false);
 	});

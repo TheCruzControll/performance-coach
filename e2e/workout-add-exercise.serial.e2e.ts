@@ -255,7 +255,7 @@ test.describe('ad hoc', () => {
 		await enterNumbers(page, { load: '25', amount: '10' });
 		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
-		await expect(line(page)).toHaveText(/^Goblet squat · set 2/);
+		await expect(line(page)).toHaveText(/^\s*Goblet squat · set 2/);
 		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
 		await openSets(page);
@@ -298,7 +298,7 @@ test.describe('ad hoc', () => {
 		await history(page, 'goblet_squat', 24, 10);
 		await startAdHocStrength(page);
 		await add(page, 'goblet', 'Goblet squat');
-		await expect(hint(page)).toHaveText(/^(Yesterday|Earlier today|Last time) 24 kg × 10$/);
+		await expect(hint(page)).toHaveText(/^\s*(Yesterday|Earlier today|Last time) 24 kg × 10\s*$/);
 	});
 
 	test('an added exercise with no sets is kept on this device across a reload', async ({
@@ -413,11 +413,13 @@ test.describe('a planned workout', () => {
 		await expect(options(page).first()).toHaveText(/^\s*Romanian deadlift/);
 		await search(page).fill('zzzz');
 		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called zzzz.');
-		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(/^Add zzzz as my own\s*$/);
+		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(
+			/^\s*Add zzzz as my own\s*$/
+		);
 		// Nothing typed lists the library again, with Add my own under it.
 		await search(page).fill('');
 		await expect(options(page).first()).toBeVisible();
-		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(/^Add my own\s*$/);
+		await expect(picker(page).getByTestId('picker-add-own')).toHaveText(/^\s*Add my own\s*$/);
 	});
 });
 

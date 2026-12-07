@@ -292,10 +292,10 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		// One line a session: the day word, the title and the length, under its week.
 		await expect(page.getByTestId('history-group').getByTestId('workout-row')).toHaveCount(3);
 		for (const group of await page.getByTestId('history-group').all()) {
-			await expect(group.locator('p.label')).toHaveText(/^(This week|Last week)$/);
+			await expect(group.locator('p.label')).toHaveText(/^\s*(This week|Last week)\s*$/);
 		}
 		await expect(rows(page).nth(0).locator('.lead')).toHaveText(
-			/^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/
+			/^\s*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s*$/
 		);
 		await expect(rows(page).nth(0).locator('.title')).toHaveText(kits.strength.title);
 		await expect(rows(page).nth(0).locator('.value')).toHaveText('50 min');
@@ -322,7 +322,9 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		// What was done, as rows: the sets said as a count (or a range), the heaviest load, one
 		// row per exercise done (the leg press had no sets: the squat's two working sets, 5 and 8
 		// reps, and the Romanian deadlift in its place).
-		await expect(shown.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+ · 50 min$/);
+		await expect(shown.getByTestId('workout-when')).toHaveText(
+			/^\s*\w+day \d{1,2} \w+ · 50 min\s*$/
+		);
 		await expect(
 			shown.getByTestId('workout-exercises').getByTestId('exercise-history-open')
 		).toHaveText([/^\s*Back squat\s*2 × 5–8\s*100 kg/, /^\s*Romanian deadlift\s*1 × 8\s*80 kg/]);
@@ -354,7 +356,7 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			/Set 3\s*Not done\s*Skipped/,
 			/Set 4\s*90 kg × 8\s*RPE 9\s*Extra set/
 		]);
-		await expect(squat.getByTestId('best-e1rm')).toHaveText(/^Estimated 1RM · [\d.]+ kg$/);
+		await expect(squat.getByTestId('best-e1rm')).toHaveText(/^\s*Estimated 1RM · [\d.]+ kg\s*$/);
 		// The estimate is said to the half kilo.
 		const best = Number(
 			/([\d.]+) kg$/.exec((await squat.getByTestId('best-e1rm').textContent())!)![1]
@@ -725,7 +727,7 @@ test.describe('22 workouts', () => {
 		await older.focus();
 		await page.keyboard.press('Enter');
 		const failed = page.getByTestId('older-failed');
-		await expect(failed).toHaveText(/^Couldn’t load older sessions\.\s*Try again\s*$/);
+		await expect(failed).toHaveText(/^\s*Couldn’t load older sessions\.\s*Try again\s*$/);
 		await expect(failed).toHaveAttribute('role', 'alert');
 		await expect(rows(page)).toHaveCount(20);
 		await expect(older).toBeFocused();
@@ -785,7 +787,9 @@ test.describe('with the network in the test’s hands', () => {
 		const waiting = page.getByTestId('workout-waiting');
 		await expect(waiting).toHaveCount(1);
 		await expect(waiting).toContainText(kits.other.title);
-		await expect(waiting.locator('.lead')).toHaveText(/^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+		await expect(waiting.locator('.lead')).toHaveText(
+			/^\s*(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s*$/
+		);
 		await expect(page.getByTestId('history-waiting')).toContainText(
 			'Waiting to send, saved on this device'
 		);

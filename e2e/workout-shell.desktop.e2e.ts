@@ -73,7 +73,7 @@ async function expectTopLineAtCorners(page: Page) {
 
 /** A sheet's panel at a desk: a 480 px dialog centred across the window, clear of its foot. */
 async function expectCentredDialog(page: Page, dialog: Locator) {
-	const panel = dialog.locator('.sheet');
+	const panel = dialog.locator('.sheet').first();
 	// Once it has risen: the sheet before it may still be closing under it.
 	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 	const box = await boxOf(panel);
@@ -198,7 +198,7 @@ test.describe('the workout screen on a desktop', () => {
 		const clock = page.getByTestId('workout-clock');
 		const clockSheet = await openClock(page);
 		await expectCentredDialog(page, clockSheet);
-		const panel = await boxOf(clockSheet.locator('.sheet'));
+		const panel = await boxOf(clockSheet.locator('.sheet').first());
 		expect(
 			Math.abs(panel.y + panel.height / 2 - page.viewportSize()!.height / 2),
 			'centred down the window'

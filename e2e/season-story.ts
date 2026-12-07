@@ -12,8 +12,10 @@
  * weekday walks a different path (the table below). And a run that crosses midnight in
  * Europe/London has its today move under it: every act checks today is still the day the story
  * started on. The scheduled run starts hours after its cron (10:17 UTC; 07:59 to 23:23 UTC
- * observed), so a run can cross midnight in London; `sameDay` then fails it with its message,
- * which is a date flake rather than a defect. travel() moves a timestamp by exactly 7 × 24 hours,
+ * observed), so a run can cross midnight in London; season() then skips a run that starts within
+ * MIDNIGHT_GUARD_MS of it (the story's longest run, SEASON_TIMEOUT, and the setup before it), with
+ * the reason on the report, and `sameDay` stays as the backstop for one that overran its own
+ * timeout. travel() moves a timestamp by exactly 7 × 24 hours,
  * so in a week that crosses a daylight-saving change (the last Sunday of March or October) a time
  * moves an hour in London: a local run between 22:00 and 02:00 London time near a change can find
  * a workout on the neighbouring local day. Start it outside those hours then.
@@ -143,7 +145,7 @@ import { weeklyRunning } from './oracles/running';
 import { weeklyTonnage } from './oracles/strength';
 import { weekEvaluation } from './periodisation-support';
 import { openMore, PROGRAM_TZ, sessionLine, weekViolations } from './program-support';
-import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
+import { fightNight, firstMonday, midnightWithin, week1Ahead, weekOf } from './season-calendar';
 import {
 	answerWeek,
 	captureScreen,
@@ -193,6 +195,13 @@ export const STORY =
 
 /** The owner's today, as the server reads it (PROGRAM_TZ). */
 const today = () => localDay(new Date(), PROGRAM_TZ);
+
+/**
+ * How close to London's midnight a run may not start: the longest the story may run
+ * (SEASON_TIMEOUT) and two minutes for the setup before it. Starting any later, it cannot cross
+ * midnight, so no `sameDay` below can fail a run for the clock.
+ */
+export const MIDNIGHT_GUARD_MS = SEASON_TIMEOUT + 120_000;
 
 const MONTH_NAMES = [
 	'January',
@@ -260,7 +269,11 @@ interface Story {
 	weights: { day: IsoDate; kg: number }[];
 }
 
-/** Today is still the day the story started on: a run past midnight in London is a day off. */
+/**
+ * Today is still the day the story started on: a run past midnight in London is a day off. A run
+ * that started inside MIDNIGHT_GUARD_MS of midnight never gets here (season() skips it); this is
+ * the backstop for one that overran its own timeout.
+ */
 function sameDay(story: Story) {
 	expect(today(), 'the run crossed midnight in Europe/London, so its dates are a day off').toBe(
 		story.today
@@ -405,7 +418,7 @@ async function answerLine(
 	label: string,
 	answer: (line: Locator) => Promise<unknown>
 ) {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	await answer(line);
@@ -439,7 +452,7 @@ async function addGoal(page: Page, goal: NewGoal) {
 	if ('event' in goal) {
 		await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
 		// A suggested event fills Type and closes its sheet.
-		await sheet.getByRole('button', { name: /^Type / }).click();
+		await sheet.getByRole('button', { name: /^\s*Type / }).click();
 		const type = page.getByRole('dialog', { name: 'Type', exact: true });
 		await type.getByRole('button', { name: goal.event, exact: true }).click();
 		await expect(type).toBeHidden();
@@ -2918,7 +2931,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(day).toHaveAttribute('data-state', 'block-end');
 		await expect(day.getByTestId('today-title')).toHaveText('Done');
 		// The camp is one block, re-plan and all (S6): Today counts its six weeks.
-		await expect(day.getByTestId('today-when')).toHaveText(/^Six weeks of Fight camp\b/);
+		await expect(day.getByTestId('today-when')).toHaveText(/^\s*Six weeks of Fight camp\b/);
 		await shoot(page, testInfo, '6-today-block-end');
 		await day.getByTestId('review-block').click();
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
@@ -3022,7 +3035,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		// The home's sentence is there, and the weight the owner logged for six weeks is a row on it
 		// (S1, closed by v2/18c): its link opens Body weight, whose newest weigh-in is the story's last.
 		await expect(page.getByTestId('progress-statement')).toBeVisible();
-		const weight = page.getByRole('link', { name: /^Body weight, \d+\.\d\skg/ });
+		const weight = page.getByRole('link', { name: /^\s*Body weight, \d+\.\d\skg/ });
 		await expect(weight).toHaveAttribute('href', '/progress?view=weight');
 		await weight.click();
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
@@ -3170,7 +3183,7 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(page).toHaveURL(/\/progress\?view=strength$/);
 		await page
 			.getByTestId('key-lift')
-			.and(page.getByRole('link', { name: /^Back squat/ }))
+			.and(page.getByRole('link', { name: /^\s*Back squat/ }))
 			.first()
 			.click();
 		await expect(page).toHaveURL(/\/progress\/exercises\/[0-9a-f-]{36}$/);
@@ -3205,6 +3218,12 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 
 /** The whole season on `page`, from a reset owner (the spec resets before it). */
 export async function season(page: Page, testInfo: TestInfo) {
+	// A season that would cross London's midnight has its dates a day off: not a defect, so not a
+	// failure. It is skipped, with the reason on the report, and the next scheduled run takes it.
+	test.skip(
+		midnightWithin(new Date(), MIDNIGHT_GUARD_MS, PROGRAM_TZ),
+		`London's midnight is less than ${MIDNIGHT_GUARD_MS / 60_000} minutes away, and a season that crosses it has its dates a day off`
+	);
 	const errors = trackConsoleErrors(page);
 	const day = today();
 	const week1 = firstMonday(day);

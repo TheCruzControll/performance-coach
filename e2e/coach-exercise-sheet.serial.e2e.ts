@@ -307,7 +307,7 @@ test.describe('on a desktop window', () => {
 		const dialog = page.getByRole('dialog', { name: 'Bench press' });
 		await expect(dialog).toBeVisible();
 		await expectBenchMonth(page);
-		const box = (await sheet(page).locator('.sheet').boundingBox())!;
+		const box = (await sheet(page).locator('.sheet').first().boundingBox())!;
 		expect(box.width, 'a dialog, never a stretched phone sheet').toBeLessThanOrEqual(512);
 		expect(Math.abs(box.x + box.width / 2 - 720), 'centred in the window').toBeLessThanOrEqual(10);
 		expect(box.y + box.height, 'clear of the window’s bottom edge').toBeLessThan(900);

@@ -139,6 +139,34 @@ Every UI slice is verified at the iPhone viewport (393 × 659) and at 1440 × 90
 `test.use(DESKTOP)` from `e2e/desktop.ts` or a `*.desktop.e2e.ts` spec, and its PR attaches both
 screenshots (docs/design-system.md, Responsive layout → Verification).
 
+**Patterns the repo checks.** `scripts/e2e-patterns.test.ts` reads every file in `e2e/` and fails,
+naming file:line, on four mistakes that cost fix rounds:
+
+- a file that calls `.route(` and `.abort(`s a request without `serviceWorkers: 'block'` in that
+  file (a page the service worker controls is served the chunk the test meant to block, and WebKit
+  applies `page.route` to /api only without a worker). Every `.abort(` line counts on its own, and an
+  `AbortController` in a file that routes nothing does not;
+- a RegExp anchored with `^` or `$` and no `\s*`, passed to `toHaveText(` or `toContainText(`.
+  Playwright trims and collapses a string and does not touch a RegExp: it is tested against the
+  element's raw text, so an icon slot or a row laid out over lines leaves white space an anchor
+  fails on (`ExpectedTextMatcher.matches` in playwright-core). A `getByRole` name is different: the
+  role engine trims and collapses an accessible name before it matches (`normalizeWhiteSpace`), so
+  the same anchors on a button or link name are insurance and change nothing today. The guard reads
+  both, RegExp literals and names built with `new RegExp(` over a string. A pattern held in a
+  variable, and a `toMatch` on a `textContent()`, it cannot read;
+- a bare `.locator('.sheet')` (a dialog over a dialog holds two, so use `:scope > .sheet` or
+  `.first()`; `.toHaveCount(` right after it counts them and is left alone).
+
+What cannot be fixed yet sits in the test's allowlist with its line text, a reason and, for a line
+that occurs more than once in a file, a `count`. An entry that no longer matches fails, and so does a
+line that occurs more or fewer times than its entry says, so a copy of an excused line is reported.
+A box measured while a sheet is still rising comes back a hair under its size (59.99997 for a 60 px
+row), so wait with `animationsEnd(locator)` from `e2e/support.ts` first: it waits for the running
+animations on the locator, below it and above it (the sheet that rises is an ancestor of a row in
+it), for at most 2 s. The season story skips itself, with the reason on the report, when it would
+start within its timeout of London's midnight (`MIDNIGHT_GUARD_MS`, `e2e/season-story.ts`) rather
+than fail on dates a day off.
+
 Workers: 2 locally and in CI's main legs (whole files side by side); in its serial legs, one per
 owner world (below): 2 on Chromium and 1 on WebKit (`e2e/serial-workers.ts`, the one place they
 are set); 1 in its other legs.
