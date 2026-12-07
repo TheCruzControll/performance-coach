@@ -105,7 +105,11 @@ describe('loadProgress', () => {
 		});
 		expect(today).toHaveBeenCalledWith('owner-1', NOW, { db });
 		expect(read).toHaveBeenCalledWith(db, 'owner-1', { period: '4w', today: TODAY });
-		expect(prompt).toHaveBeenCalledWith('owner-1', TODAY, { db });
+		// The home writes the due reviews first (v2/17h), recorded under this request when one fails.
+		expect(prompt).toHaveBeenCalledWith('owner-1', TODAY, {
+			...{ db, write: true },
+			origin: request.origin
+		});
 		// The Body weight row's read: the period's, on the owner's day and the same handle, after the prompt.
 		expect(weight).toHaveBeenCalledExactlyOnceWith('owner-1', '4w', TODAY, { db });
 		expect(order).toEqual(['overview', 'prompt', 'weight']);

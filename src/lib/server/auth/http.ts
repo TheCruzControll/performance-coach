@@ -61,6 +61,20 @@ export function clearSessionCookie(cookies: Cookies, url: URL): void {
 	cookies.set(name, '', options);
 }
 
+/**
+ * A device's own flag in a cookie that is not the session: `name` and `value` with the session
+ * cookie's attributes (HttpOnly, SameSite=Lax, Path=/, Secure over https), gone at `expires`.
+ * Progress's 'this device has dealt with a block's review' (v2/17h) is the one.
+ */
+export function setDeviceCookie(
+	cookies: Cookies,
+	url: URL,
+	{ name, value, expires }: { name: string; value: string; expires: Date }
+): void {
+	const { options } = sessionCookie(url, expires);
+	cookies.set(name, value, options);
+}
+
 /** JSON error body for an auth failure; unknown errors are rethrown (500 via handleError). */
 export function authErrorResponse(error: unknown): Response {
 	if (!isAuthError(error)) throw error;
