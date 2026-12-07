@@ -1,0 +1,16 @@
+Sleep HRV — 2026-12-01 to 2026-12-07
+========================
+Note: dates are wake-up days (each value comes from the night that ended that morning).
+
+HRV Assessment — Last 7 days
+========================
+
+2026-12-07:
+  HRV Avg: 68 ms
+
+Sleep HRV Time Series — Last 7 days
+========================
+
+2026-12-07:
+  timestamp=1796633690, timezone=-32, hrv=79 ms, status=4, confidence=85453
+  timestamp=1796634890, timezone=-32, hrv=40 ms, status=4, confidence=100000

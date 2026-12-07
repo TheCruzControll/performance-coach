@@ -1,0 +1,14 @@
+Training Load Assessment — Last 7 days
+========================
+
+2026-12-06:
+  Short-term Load: 310
+  Long-term Load: 285
+  Load Ratio: 1.09
+  Comment: Optimal
+
+2026-12-07:
+  Short-term Load: 322
+  Long-term Load: 288
+  Load Ratio: 1.12
+  Comment: Optimal
