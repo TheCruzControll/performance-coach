@@ -243,6 +243,12 @@ and updates milestones.md.
 
 ## In flight
 
+- **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
+  `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads
+  `ChartFrame` or `ChartTable`: CI measured 60.3 KB of its 62 KB, from 61.7 (−1.4 KB, so 1.7 KB of
+  room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
+  1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). How is busy and empty
+  after a period change until its code arrives, never the last period's figures.
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
