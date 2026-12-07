@@ -41,7 +41,7 @@ and updates milestones.md.
 - **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
   seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
   (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal
-  behind a hairline, at the x of Profile's own page (288, 744 and 800 at 1440 px), the proposal's
+  behind a hairline, at the x of Profile's own page (the tests read `/profile`, not numbers), the proposal's
   title the page's one `h1`. A proposal the conversation opened (`?from=chat`) has the list's `‹ Coach`
   lead back to that conversation. The page's load reads History's first page after the proposal (`history`), so a phone
   reads it too and hides it. `InboxList`, `Pending`, the filters, `PageHeader` and the inbox's list

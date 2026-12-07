@@ -741,9 +741,10 @@ later-pass screen).
   one statement as the page's heading, 'Your conversations didn’t load', and Try again. From 1024
   px it is Profile's measure: the list at the left beside an empty pane, which a proposal's page
   (`/coach/proposals/<id>`, v2/20g) takes: the same list (its title an `h2`, the picked row
-  `aria-current`) beside the proposal, whose title is the page's one `h1`. The list is at x = 288
-  (400 wide), the hairline at x = 744 and the proposal's content at x = 800; the top line is 48
-  down and the titles 110. Below 1024 px a proposal is a page of its own and the list is not
+  `aria-current`) beside the proposal, whose title is the page's one `h1`. The list, the hairline
+  and the proposal's content sit where Profile's own page puts them (the tests read `/profile`;
+  Paper's 288, 744 and 800 are the readable column's, see `v2/20b` in `known-issues.md`); the top
+  line is 48 down and the titles 110. Below 1024 px a proposal is a page of its own and the list is not
   shown.
 - **Archived** (`/coach/history/archived`, v2/20e): readable, a page and not a sheet. A back link
   to History, the title (40/44) and a lead ('Kept to read. Open one to bring it back.'), then one

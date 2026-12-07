@@ -514,7 +514,7 @@ test.describe('on a desktop window', () => {
 	/**
 	 * Profile's measure at 1440 × 900 (spec 5.1), the same on History and on a proposal's page: the
 	 * list at Profile's x and width, the pane behind a hairline at Profile's, and the list's top
-	 * line 48 down and 22 tall, its title 40 under it, the first group label 28 under the title and
+	 * line 48 down and 22 tall, its title's text 40 under it, the first group label 28 under the title and
 	 * the first row under the label, 60 tall.
 	 */
 	async function expectProfileMeasure(page: Page, pane: Locator, measure: ProfileMeasure) {
@@ -525,7 +525,13 @@ test.describe('on a desktop window', () => {
 		near(top.height, 22, 'the top line’s height');
 		const title = await boxOf(page.locator('#history-title'));
 		near(title.x, measure.listX, 'the title’s left edge');
-		near(title.y, top.y + top.height + 40, 'the title’s top', 2);
+		// The 40 px is the title's own padding (HistoryList's .title), so its box starts at the top
+		// line's foot and its text 40 px lower: measure the text, not the padded box.
+		const lift = await page
+			.locator('#history-title')
+			.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+		near(lift, 40, 'the title’s padding above its text');
+		near(title.y + lift, top.y + top.height + 40, 'the title’s top', 2);
 		const label = await boxOf(page.locator('main h2.label').first());
 		near(label.y, title.y + title.height + 28, 'the first group label’s top', 2);
 		const first = await boxOf(page.locator('main ol.rows a').first());

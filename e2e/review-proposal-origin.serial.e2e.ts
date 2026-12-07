@@ -3,8 +3,9 @@
  * src/routes/(app)/coach/proposals/[[id]]): where it came from, and every way M6 closes one.
  * - review-ahead (a weekly review and its proposal stored): History lists the proposal under
  *   Waiting for you, and its card says 'From your weekly review · Week of …', linking to the
- *   review; a coach proposal beside it names no review. At a desk the list beside the proposal
- *   still labels it 'Weekly review' (until v2/20g replaces that list with History's). After an edit makes the review stale and
+ *   review; a coach proposal beside it names no review. At a desk History's list sits beside the
+ *   proposal with the picked row `aria-current`, and the card, not the row, says where the proposal
+ *   came from. After an edit makes the review stale and
  *   Refresh writes its next revision, the old proposal reads 'Replaced by a refreshed review ·
  *   open', and open leads to the review.
  * - review-aged (stored on Monday, decided later): Accept in the inbox reads 'Some sessions have

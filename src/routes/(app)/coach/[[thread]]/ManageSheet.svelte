@@ -132,13 +132,14 @@
 					persistState: true
 				});
 			} else {
-				// A navigation under way is let finish, then the page it lands on loads again.
-				if (navigating.to) await navigating.complete?.catch(() => {});
-				await refreshAll();
+				// The toast first, so Undo is there at once, even over a slow page. Then a navigation
+				// under way is let finish and the page it lands on loads again.
 				toast.show('Conversation archived', {
 					duration: 6000,
 					action: { label: 'Undo', onclick: () => void undo(target.id) }
 				});
+				if (navigating.to) await navigating.complete?.catch(() => {});
+				await refreshAll();
 			}
 		} finally {
 			sending = null;
@@ -147,7 +148,7 @@
 
 	/** The toast's Undo, for an archive answered somewhere other than the conversation or History. */
 	async function undo(id: string) {
-		if (await manageThread(id, { action: 'unarchive' })) return invalidateAll();
+		if (await manageThread(id, { action: 'unarchive' })) return refreshAll();
 		toast.show(SCREEN_FAILURE_LABEL.action_failed, {
 			tone: 'danger',
 			duration: 0,
