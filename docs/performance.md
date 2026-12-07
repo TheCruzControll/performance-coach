@@ -1488,9 +1488,9 @@ main 5c04c68f in run 47697172334; the fix, which puts the card back behind a dyn
 
 ## One Start, its sheet, and what changes next block (v2/17g) — measured 2026-12-06
 
-CI's `pnpm budgets` on the row's first head b6335984 (run 47712823410), against main 9684bfe9
-(run 47707464610 for the CSS; run 47704170989 for the rest): 60.5 KB initial JS, 4.4 KB awaited and
-12.5 KB of route CSS on 287 files.
+CI's `pnpm budgets` on the row's head 02f0eefa (run 47716904172), against main 9684bfe9
+(run 47707464610 for the CSS; run 47704170989 for the rest): 61.0 KB initial JS, 4.3 KB awaited and
+13.6 KB of route CSS on 291 files and 1,048.6 KB.
 
 | Piece (gzip, compiled)    |      Main |  `v2/17g` | Where it loads                                        |
 | ------------------------- | --------: | --------: | ----------------------------------------------------- |
@@ -1504,13 +1504,13 @@ CI's `pnpm budgets` on the row's first head b6335984 (run 47712823410), against 
 (Compiled sizes, Svelte's client output, comments dropped: about 7 % over what the build prints.
 `Parts` and `WhatChanges` CSS are after the shell trim below.)
 
-- **Initial JS, measured.** 60.9 KB initial JS (main 60.5; the 62 KB limit holds, the 60.0 KB
+- **Initial JS, measured.** 61.0 KB initial JS (main 60.5; the 62 KB limit holds, the 60.0 KB
   per-sub-row target is missed as it has been since `v2/17c`) and 4.3 KB awaited (main 4.4; the 4.0
   KB target is missed too, `docs/known-issues.md`). The awaited figure is the largest chunk a load
   waits for, not their sum (`scripts/check-budgets.ts`), and `importParts` chooses between `Parts`
   and `WhatChanges`, so the biggest page is not in the others' way.
-- **Route CSS, measured: 13.9 KB** against the 14.5 KB limit and the 12.5 KB target (main 12.5), so
-  the target was missed by 1.4 KB, not the 0.8 KB estimated. `WhatChanges` is one dynamic hop from
+- **Route CSS, measured: 13.6 KB** against the 14.5 KB limit and the 12.5 KB target (main 12.5), so
+  the target was missed by 1.1 KB, not the 0.8 KB estimated. `WhatChanges` is one dynamic hop from
   the route (`review-body.ts`), as `Parts` is, so its stylesheet (and `WeekLines`', which it imports)
   is render-blocking on every review page, a weekly one and the list included. `NextBlock` and
   `NextBlockSheets` are two hops away (`CycleReview` and `WhatChanges` import them behind
@@ -1519,11 +1519,10 @@ CI's `pnpm budgets` on the row's first head b6335984 (run 47712823410), against 
 - **The trim after the first read.** `Parts` and `WhatChanges` each carried the same shell (the part,
   its way back, its head, a row's value, the desk's first line at 48). It is now the page's, once
   (`+page.svelte`, under `.reviews`): `WhatChanges`' stylesheet is 1.1 to 0.8 KB, `Parts`' 1.2 to 1.0 KB
-  and the page's 1.1 to 1.3 KB. The estimate, from compiled CSS, is about 0.15 KB off the route, 13.7
-  KB, so the 12.5 KB target stays missed: the rest is `WhatChanges`' own rules and `WeekLines`'
-  (0.8 KB), which a no-JavaScript Week 1 needs on the server's first paint. CI's next `pnpm budgets`
-  line replaces the estimate.
-- **Precache, measured.** 287 files and 1,044.7 KB (the run's base, 287 and 1,044.8 KB):
+  and the page's 1.1 to 1.3 KB. CI read 13.6 KB after it (13.9 KB before), so the 12.5 KB target stays
+  missed: the rest is `WhatChanges`' own rules and `WeekLines`' (0.8 KB), which a no-JavaScript Week
+  1 needs on the server's first paint.
+- **Precache, measured.** 291 files and 1,048.6 KB decoded (main 287 and 1,044.8 KB):
   `NextCycleCard` (JS and CSS) is replaced by `NextBlock` (JS and CSS), and the row adds
   `WhatChanges` and `NextBlockSheets` (JS and CSS each); the reviews route is in neither
   `OFFLINE_PAGES` nor `TAB_PAGES`, so none is reached from a precached page. `precacheKb` and

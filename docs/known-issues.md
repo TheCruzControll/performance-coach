@@ -103,11 +103,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   review says what Start will post in a line above it ('Keeping Bench press · Easier week: Skipped',
   `pickWords`), so a pick Back dropped is seen before Start posts. Closed by: the owner asking for
   the picks to survive Back (kept per review in `sessionStorage`).
-- **Week 7's exercises are checked as a subset, not as an equality, in `season-story.ts`.** The
-  Exercises page lists the exercises the block judged, and the next block plans accessories the
-  block never judged, so `checkNextBlock` asserts that each exercise the page says stays or comes in
-  is planned and each it says goes is not, and not that week 7 holds nothing else. Closed by: the
-  page listing what the next block plans, or the rows keeping the generator's own list.
+- **The Exercises page says an exercise stays that the next block's first week does not plan (on
+  `main` too; found at `v2/17g`).** `exercisesPage` (`review-words.ts`) reads 'Stays' for every
+  exercise the block judged that `directivesFrom` does not rotate, but the next block plans its own
+  list: in the season story the page says eleven stay, Bench press, Overhead press and Sliding leg
+  curl among them, and week 7 plans eight. The owner can read 'Bench press · Stays', start the block and find no
+  bench press on Train. `season-story.ts` therefore checks the swaps (each exercise that comes in
+  is in week 7, each that goes is not) and not 'Stays'. Closed by: reading 'Stays' from the default
+  preview's `exercise_kept` decisions, or wording the rows 'Not swapped'.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),

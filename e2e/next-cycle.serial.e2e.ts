@@ -16,7 +16,8 @@
  * - block-end-late (ended weeks ago): two starts on offer, so Start opens a sheet; 'This week' says it
  *   starts today, the lived-through weeks read as an unplanned bridge and the next block's dates
  *   follow it; its row starts this week, which plans the bridge and the block from this Monday
- * - a block with an easier week (a regressed squat): the Easier week row opens its sheet, whose
+ * - a block with an easier week (an advanced lifter, whose season deloads after three weeks, so the
+ *   next four-week block ends on one on any day): the Easier week row opens its sheet, whose
  *   Skip it and Move it to week 1 are in the URL, said above Start, posted, and planned
  * - offline, Start is disabled and says why; without JavaScript Start posts the start the rules chose;
  *   with its posting code failing to load a row of the sheet still posts the start it names
@@ -165,8 +166,8 @@ test.describe('block-end', () => {
 		await expect(
 			preview(page).getByTestId('next-cycle-week').getByTestId('session-card').first()
 		).toBeVisible();
-		// The block has no deload: nothing to move.
-		await expect(preview(page).getByTestId('next-cycle-deload')).toHaveText(/No easier week/);
+		// Whether this next block has an easier week depends on the day the test runs (the rules end a
+		// block on one when it is seeded on a Sunday), so only the advanced lifter's describe reads it.
 		await expectNoSideScroll(page);
 
 		// Back to the review, and Start.
@@ -407,20 +408,24 @@ test.describe('block-end', () => {
 });
 
 /**
- * A block whose next block plans an easier week: the squat's later weeks are lighter than its
- * first, so it has regressed and the rules plan a lighter last week. Seeded as the bench is, in the
- * training data before the review is first written, never in a stored review.
+ * A block whose next block plans an easier week, on any day. The rules plan it from the season's
+ * cadence (rules/deload.ts CADENCE: an advanced lifter deloads after three loading weeks), not from
+ * a regressed lift: a block-end lift is prescribed as a working set, never a main lift's top set,
+ * so no squat regression could plan one. The owner's strength, running and Muay Thai experience is
+ * set to advanced before the review is first written, as tests/integration/reviews/next-cycle.test.ts
+ * does, and the four-week next block is three loading weeks and a deload, whatever the date (the
+ * fixture has no event, so no taper holds the deload back). Without it the next block has one only
+ * when the test runs on a Sunday, which is why no other test here asserts for or against one.
  */
-test.describe('block-end, a regressed squat', () => {
+test.describe('block-end, an advanced lifter', () => {
 	let seeded: SeededReview;
 
 	test.beforeEach(async ({ request }) => {
 		seeded = await seedReview(request, 'block-end');
 		await query(
-			`update set_records set weight = 100 - 5 * ((performed_at::date - (
-				select min(performed_at)::date from set_records where exercise_id = $1::uuid)) / 7)
-			where exercise_id = $1::uuid`,
-			[seeded.exercises.back_squat]
+			`insert into discipline_experience (owner_id, discipline, level)
+			select o.id, d, 'advanced' from owners o, unnest(array['strength', 'running', 'muay_thai']) d
+			on conflict (owner_id, discipline, custom_label) do update set level = 'advanced'`
 		);
 	});
 
@@ -431,7 +436,8 @@ test.describe('block-end, a regressed squat', () => {
 			`select w.kind from program_versions v
 			join program_version_weeks vw on vw.version_id = v.id
 			join program_weeks w on w.id = vw.week_id
-			where v.program_id = $1::uuid and v.number = 2 and w.starts_on > $2::date
+			where v.program_id = $1::uuid and v.number = 2
+				and w.starts_on > $2::date and w.starts_on <= $2::date + 28
 			order by w.starts_on`,
 			[seeded.programId, end]
 		);
@@ -444,7 +450,8 @@ test.describe('block-end, a regressed squat', () => {
 		await page.getByTestId('next-cycle-preview-row').click();
 		await expect(preview(page)).toBeVisible();
 		const row = preview(page).getByTestId('next-cycle-deload');
-		await expect(row).toHaveText(/Easier week\s*Week \d+/);
+		// Four weeks, the easier one the last.
+		await expect(row).toHaveText(/Easier week\s*Week 4/);
 		await row.click();
 		const sheet = page.getByTestId('easier-sheet');
 		await expect(sheet).toBeVisible();
@@ -578,10 +585,14 @@ test.describe('block-end-late', () => {
 			const next = addDays(seeded.review.blockEndsOn, 1);
 			await createReview(page);
 			// The module that posts in place (next-week-actions.svelte.ts) is the one that does not load.
+			let aborted = 0;
 			await page.route('**/_app/immutable/**/*.js', async (route) => {
 				const response = await route.fetch();
 				const body = await response.text();
-				if (/keepTitle/.test(body)) return route.abort();
+				if (/keepTitle/.test(body)) {
+					aborted += 1;
+					return route.abort();
+				}
 				await route.fulfill({ response, body });
 			});
 			await start(page).click();
@@ -589,6 +600,8 @@ test.describe('block-end-late', () => {
 			// (the sheet's rows are controls named start as well, so the form's `start` is not one element).
 			await page.locator('[data-testid="next-cycle-start"][data-start="next_monday"]').click();
 			await expect(page).toHaveURL(/\/train\/plan$/);
+			// The post did not go in place: the module was refused, so the form posted as it was.
+			expect(aborted, 'the posting code was refused').toBeGreaterThan(0);
 			const blocks = await blocksOf(seeded.programId!, 2);
 			expect(blocks.slice(1, 3)).toMatchObject([
 				{ phase: 'transition', startsOn: next, endsOn: addDays(thisMonday, 6) },

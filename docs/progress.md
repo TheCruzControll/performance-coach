@@ -364,8 +364,11 @@ and updates milestones.md.
   13.9 KB route CSS, and failed on padded Button text in three specs, the starting loads' closed
   disclosure in the season story, and a 404 test that the new page made false; the fix round
   repairs those, shows what Start will post above it (the Back button drops a pick, which lives in the
-  URL), proves the easier week's sheet and the offline Start on a block whose squat regressed, and
-  trims the shell `WhatChanges` shared with `Parts` from the route's CSS.
+  URL), proves the easier week's sheet and the offline Start on an advanced lifter's block (its next block ends on an easier week on any date), and
+  trims the shell `WhatChanges` shared with `Parts` from the route's CSS. CI's second run
+  (47716904172) read 61.0 KB initial JS, 4.3 KB awaited and 13.6 KB route CSS, and failed on two
+  tests that assumed what the date or the Exercises page's 'Stays' decided; the last fix round
+  seeds the easier week the rules' way and checks the swaps only.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

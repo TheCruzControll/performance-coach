@@ -359,8 +359,11 @@ export const ROWS: readonly Requirement[] = [
 				file: 'src/lib/domain/programming/review/cycle.test.ts',
 				title: 'needs a deload when fatigue is high and lifts regressed'
 			},
-			// A block whose squat regressed plans an easier week: What changes says where it is, its
-			// sheet moves or skips it, and Start says the pick and plans it so.
+			// An advanced lifter's next block ends on an easier week, whatever the date (the season's
+			// cadence, rules/deload.ts CADENCE: a deload after three loading weeks), so the preview has
+			// one to place: What changes says where it is, its sheet moves or skips it, and Start says the
+			// pick and plans it so. (The need the review judges, from fatigue and regressed lifts, is
+			// proven below the screen, in the two proofs above.)
 			{
 				kind: 'e2e',
 				file: NEXT_CYCLE,

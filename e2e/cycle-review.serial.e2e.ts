@@ -474,7 +474,7 @@ test.describe('block-end', () => {
 		}
 	});
 
-	test('an unknown part is the 404 page, and so is the next block’s page once the block has started', async ({
+	test('an unknown part is the 404 page, and the next block’s page is a page of the review while it is to decide', async ({
 		page
 	}) => {
 		for (const part of ['trends', 'unknown']) {
@@ -485,13 +485,6 @@ test.describe('block-end', () => {
 		const open = await page.goto(await partUrl('next'));
 		expect(open?.status(), 'next, while it is to decide').toBe(200);
 		await expect(page.getByTestId('next-cycle-preview')).toBeVisible();
-		// Once the block has started there is nothing left to change: the page is gone.
-		await gotoHydrated(page, await reviewUrl());
-		await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
-		await page.getByTestId('next-cycle-start-block').click();
-		await expect(page).toHaveURL(/\/train\/plan$/);
-		const gone = await page.goto(await partUrl('next'));
-		expect(gone?.status(), 'next, once it has started').toBe(404);
 	});
 
 	test.describe('in a desktop window', () => {
@@ -569,5 +562,25 @@ test.describe('block-end', () => {
 			await expect(page.getByTestId('back-to-reviews')).toBeHidden();
 			await expectNoSideScroll(page);
 		});
+	});
+});
+
+/**
+ * Its own review, last in the file: Start decides the review, which the desktop tests above read
+ * open (the foot with its amber, Not now under it).
+ */
+test.describe('block-end, once started', () => {
+	test.beforeAll(async ({ request }) => {
+		seeded = await seedReview(request, 'block-end');
+	});
+
+	test('the next block’s page is the 404 page once the block has started', async ({ page }) => {
+		await gotoHydrated(page, await reviewUrl());
+		await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
+		await page.getByTestId('next-cycle-start-block').click();
+		await expect(page).toHaveURL(/\/train\/plan$/);
+		// Nothing is left to change: the page is gone.
+		const gone = await page.goto(await partUrl('next'));
+		expect(gone?.status(), 'next, once it has started').toBe(404);
 	});
 });
