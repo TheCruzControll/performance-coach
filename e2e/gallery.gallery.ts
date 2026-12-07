@@ -307,6 +307,9 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('detail-line').first()).toBeVisible();
 			});
 			await seedReview(request, 'block-end');
+			// The finished block's review, Progress's whole screen once (v2/17h): the home writes it on
+			// this first visit, before the list shows it.
+			await shot('progress', 'review-ready', () => visit(page, '/progress'));
 			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
 			// What changes next block: the block's review, with its next block still to decide.
 			await shot('progress', 'cycle-review-next', async () => {

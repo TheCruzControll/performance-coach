@@ -347,6 +347,11 @@ export interface ReviewsDeps extends Pick<TrainingDeps, 'db'> {
 	narration?: typeof reviewNarration;
 	/** Writes the due reviews before the list is read: ensureDueReviews. */
 	ensure?: typeof ensureDueReviews;
+	/**
+	 * Called with a block's lineage id whenever a block's review is shown: the page sets
+	 * `pc-review-seen`, so Progress's home stops offering it as the whole screen (v2/17h).
+	 */
+	seen?: (lineage: string) => void;
 }
 
 const titleOf = (weekStartsOn: IsoDate) => slotWords(weekStartsOn, 'week', false).label;
@@ -856,7 +861,8 @@ export async function loadReviews(
 		record = recordServerError,
 		today: dayOf = ownerToday,
 		narration = reviewNarration,
-		ensure = ensureDueReviews
+		ensure = ensureDueReviews,
+		seen
 	}: ReviewsDeps = {}
 ): Promise<ReviewsData> {
 	const parsed = parseReviewKey(key);
@@ -886,6 +892,7 @@ export async function loadReviews(
 		let selected: WeeklyReviewData | CycleReviewData | null = null;
 		if (parsed?.kind === 'cycle') {
 			const shown = await cycleView(ownerId, parsed.id, today, { db });
+			seen?.(shown.review.blockLineageId);
 			// A late start's bridge is numbered in the program's weeks, from its start.
 			const next = nextCycleView(shown, { today, programStartsOn: program?.startsOn ?? null });
 			selected = cycleReviewData(shown, page.items, { next, today });

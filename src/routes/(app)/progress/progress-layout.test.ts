@@ -19,7 +19,7 @@ const loadProgress = vi.hoisted(() => vi.fn());
 vi.mock('./load.ts', async (original) => ({ ...(await original<typeof Load>()), loadProgress }));
 
 const { load: layoutLoad } = await import('./+layout.server.ts');
-const { load: pageLoad } = await import('./+page.server.ts');
+const { load: pageLoad, actions } = await import('./+page.server.ts');
 const { readsFor } = await import('./load.ts');
 
 /** What a screen's How and numbers are: each has a page of its own, so /progress is never sent them (detail.ts). */
@@ -30,13 +30,20 @@ const HOW = {
 	twins: []
 };
 const NUMBERS = { title: 'Week by week', lead: 'How far you ran each week', rows: [] };
+const READY = {
+	id: 'review-1',
+	lineage: 'block-1',
+	statement: 'Base is finished',
+	lead: 'Four weeks'
+};
 const HOME = {
 	list: { rows: [] },
-	screen: { view: 'overview', numbers: NUMBERS, how: HOW }
+	screen: { view: 'overview', numbers: NUMBERS, how: HOW },
+	ready: null
 } as unknown as HomeData;
 const SCREEN = { view: 'strength', numbers: NUMBERS, how: HOW } as unknown as ProgressScreen;
 /** The same, as sent. */
-const HOME_SENT = { list: HOME.list, screen: { view: 'overview' } };
+const HOME_SENT = { list: HOME.list, screen: { view: 'overview' }, ready: null };
 const SCREEN_SENT = { view: 'strength' };
 const PROGRESS = '/(app)/progress';
 const DAY = '2026-12-05';
@@ -45,7 +52,7 @@ const DAY = '2026-12-05';
  * A load's event, as SvelteKit's is for what this file reads, recording every read of the URL
  * that is not inside `untrack`: what SvelteKit would rerun the load for, and what it depends on.
  */
-function eventAt(href: string, routeId = PROGRESS, cookie?: string) {
+function eventAt(href: string, routeId = PROGRESS, cookie?: string, seen?: string) {
 	const reads: string[] = [];
 	const depends: string[] = [];
 	let tracking = true;
@@ -69,7 +76,10 @@ function eventAt(href: string, routeId = PROGRESS, cookie?: string) {
 		}
 	});
 	const event = {
-		cookies: { get: (name: string) => (name === 'pc-test-fail' ? cookie : undefined) },
+		cookies: {
+			get: (name: string) =>
+				name === 'pc-test-fail' ? cookie : name === 'pc-review-seen' ? seen : undefined
+		},
 		depends: (...ids: string[]) => depends.push(...ids),
 		locals: { requestId: 'req-1', session: { kind: 'owner', ownerId: 'owner-1' } },
 		request: { method: 'GET' },
@@ -127,6 +137,26 @@ describe('the layout: the home, beside every view', () => {
 		);
 		// ?view is never read: another view leaves this load's data as it is.
 		expect(reads).toEqual(['?period']);
+	});
+
+	it('sends a finished block’s review until this device’s cookie names its block (v2/17h)', async () => {
+		loadProgress.mockResolvedValue({
+			...{ failed: false, view: 'overview', period: '12w', today: DAY },
+			home: { ...HOME, ready: READY }
+		} satisfies ProgressData);
+		// No cookie, or one for another block: the whole screen is still to show.
+		for (const seen of [undefined, 'block-0']) {
+			const { event, reads } = eventAt('/progress', PROGRESS, undefined, seen);
+			expect(await layoutLoad(event), String(seen)).toEqual({
+				home: { ...HOME_SENT, ready: READY },
+				homeDay: DAY
+			});
+			// A cookie is no dependency: the load reads the URL's period only.
+			expect(reads).toEqual(['?period']);
+		}
+		// Its own block's lineage: opened, or Later; the home is as it was without it.
+		const { event } = eventAt('/progress', PROGRESS, undefined, 'block-1');
+		expect(await layoutLoad(event)).toEqual({ home: HOME_SENT, homeDay: DAY });
 	});
 
 	it('gives no home when its read failed, so the home says so and a view stands alone', async () => {
@@ -274,5 +304,52 @@ describe('the test cookie', () => {
 		const [layoutDeps, pageDeps] = loadProgress.mock.calls.map(([, , , deps]) => deps as object);
 		expect(layoutDeps, 'the layout’s read').toEqual({});
 		expect(Object.keys(pageDeps!), 'the page’s read').toHaveLength(5);
+	});
+});
+
+describe('the page’s `later` action: a finished block’s review, dealt with on this device (v2/17h)', () => {
+	const BLOCK = '33333333-3333-4333-8333-333333333333';
+
+	/** The action as the form posts it: `lineage` in the body, over the home's URL. */
+	async function later(href: string, lineage: string) {
+		const set = vi.fn();
+		const body = new FormData();
+		body.set('lineage', lineage);
+		const event = {
+			cookies: { set },
+			request: { formData: async () => body },
+			url: new URL(href, 'https://coach.example.test')
+		};
+		const thrown = await actions
+			.later(event as unknown as Parameters<typeof actions.later>[0])
+			.then(
+				() => null,
+				(error: unknown) => error as { status: number; location: string }
+			);
+		return { set, thrown };
+	}
+
+	it('sets pc-review-seen to the block’s lineage and sends the owner back to the home, 303', async () => {
+		const { set, thrown } = await later('/progress?/later', BLOCK);
+		expect(set).toHaveBeenCalledExactlyOnceWith(
+			'pc-review-seen',
+			BLOCK,
+			expect.objectContaining({
+				...{ path: '/', httpOnly: true, sameSite: 'lax', secure: true },
+				expires: expect.any(Date)
+			})
+		);
+		expect(thrown).toMatchObject({ status: 303, location: '/progress' });
+	});
+
+	it('keeps the period the screen was shown over', async () => {
+		const { thrown } = await later('/progress?period=26w&/later', BLOCK);
+		expect(thrown).toMatchObject({ status: 303, location: '/progress?period=26w' });
+	});
+
+	it('sets nothing for a lineage that is not an id', async () => {
+		const { set, thrown } = await later('/progress?/later', 'not-an-id');
+		expect(set).not.toHaveBeenCalled();
+		expect(thrown).toMatchObject({ status: 303, location: '/progress' });
 	});
 });

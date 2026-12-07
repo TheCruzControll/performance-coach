@@ -1,5 +1,9 @@
+import { redirect } from '@sveltejs/kit';
 import { version } from '$app/env';
+import { resolve } from '$app/paths';
+import { setDeviceCookie } from '#lib/server/auth/http.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
+import { isUuid } from '#lib/server/services/ids.ts';
 import {
 	clearGoalAction,
 	deleteWeightAction,
@@ -13,7 +17,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { summaryOf } from './detail';
 import { importHow } from './inline-how';
 import { loadProgress, readsFor } from './load';
-import { DEFAULT_VIEW, progressParams } from './params';
+import { DEFAULT_VIEW, progressParams, progressQuery } from './params';
+import { reviewSeen } from './review-seen';
 
 /**
  * The view and period from the URL (params.ts), and on a view its screen, read for the owner's
@@ -57,10 +62,23 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 };
 
 /**
+ * 'Later' on a finished block's review (v2/17h, ReviewReady): this device has dealt with it, so the
+ * home stops offering it as the whole screen (the cookie holds the block's lineage id, review-seen.ts)
+ * and is shown as it was, over the same period. An id that is not a uuid sets nothing.
+ */
+const later = async ({ cookies, request, url }: Parameters<Actions[string]>[0]) => {
+	const lineage = String((await request.formData()).get('lineage') ?? '');
+	if (isUuid(lineage)) setDeviceCookie(cookies, url, reviewSeen(lineage));
+	const { period } = progressParams(url.searchParams);
+	redirect(303, `${resolve('/(app)/progress')}${progressQuery({ view: DEFAULT_VIEW, period })}`);
+};
+
+/**
  * The Weight view's form actions (forms/weight.ts): log, edit and delete a weigh-in, set the goal,
- * edit its milestones, clear it, and set the nutrition phase.
+ * edit its milestones, clear it, and set the nutrition phase; and `later` (above).
  */
 export const actions = {
+	later,
 	logWeight: logWeightAction,
 	editWeight: editWeightAction,
 	deleteWeight: deleteWeightAction,

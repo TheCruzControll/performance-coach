@@ -234,6 +234,18 @@ and updates milestones.md.
   room for `v2/17h` and `v2/18d`), with the precache at 290 files and 1,045.0 KB, from 291 and
   1,048.7 (run 47769440978; docs/performance.md, "Room on Progress's home"). How is busy and empty
   after a period change until its code arrives, never the last period's figures.
+- **Instrument v2 a finished block's review is the whole screen once (`v2/17h`), the last of eight for
+  `v2/17`.** Progress's home now writes the due reviews first (`loadProgress` calls the prompt with
+  `write: true`), so its Reviews row reads 'One to read' on the first view. When the prompt's review
+  is a block's (`ready`, composed by `readyWords`), the home is replaced by `ReviewReady.svelte`: the
+  statement 'Base is finished. Your review is ready', the lead, 'Read the review' (amber) and 'Later';
+  the tab bar stays. The `pc-review-seen` cookie (the block's lineage, 60 days, per device) hides it:
+  `Later` (the page's `?/later` action, a 303 back to the home over the same period, with or without
+  JavaScript; pending, failed and offline are the screen's own) and opening the review (the reviews
+  load sets it whenever it shows a block's review). Weekly reviews get no full screen.
+  `ReviewPrompt.svelte` is deleted. Nothing stored changes. The e2e specs (`review-entry.serial`'s
+  'block-end, on Progress', and `reviews.serial`'s Sunday case), the budgets and the axe runs are CI's
+  to prove.
 - **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
   PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
@@ -285,8 +297,8 @@ and updates milestones.md.
   recorded (`load: 'reviews-write'`), returned and never fails the load. The services re-read the
   live review under the owner's lock, so two tabs, a second load or Today's `?/createCycle` write
   once (`tests/integration/reviews/auto-write.test.ts`, which holds the lock while two loads reach
-  it). `loadReviewPrompt` takes `write: true` for v2/17h; nothing passes it yet, so Today and
-  Progress's home still only read. The list has no Create button: `ReviewList.svelte` is one list
+  it). `loadReviewPrompt` takes `write: true` for v2/17h (which passes it from Progress's home; Today
+  still only reads). The list has no Create button: `ReviewList.svelte` is one list
   of `ListRow`s (a review to read is the bold row 'Ready', the others say '5 of 6', `toRead` and
   `listSubline` now take the current program, read once by `loadReviews`), and a review that is not
   written is a row-shaped submit button that writes it when tapped ('Not written yet' for a due one

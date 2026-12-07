@@ -812,5 +812,5 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		rows: views,
 		reviews
 	};
-	return { list, screen };
+	return { list, screen, ready: review?.ready ?? null };
 }

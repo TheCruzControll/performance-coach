@@ -1683,6 +1683,24 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
+## A finished block's review is the whole screen once (v2/17h) — estimated, CI measures
+
+- **Budget (spec 17.4).** `/(app)/progress` at most +0.6 KB initial JS and +0.3 KB route CSS over
+  60.3 / 10.8 KB. `ReviewReady` is a statement, a lead and two controls, in the leaf's own chunk
+  with `Button` and `use:enhance` already in it or its shared chunks; the page's change is one
+  derived value and a branch. The builder could not build here: a svelte compile with a crude strip
+  puts the component at about 1.1 KB gzip of JS (identifiers unminified, so the real figure is
+  lower, the builder's guess 0.5 to 0.7 KB) and 0.5 KB of CSS before the bundler minifies it (about
+  0.3 KB). If CI's `pnpm budgets` reads over, the first thing to move is the `later` form's failure
+  state behind `import()`.
+- **Precache.** `ReviewReady` adds no file (it is inside `/progress`'s chunk); `ReviewPrompt`
+  (`ReviewPrompt.svelte`, under `lib/ui/analytics`) had no caller, so it was already out of every route's
+  graph and its deletion changes no precached file. `precacheKb` and `precacheFiles` are untouched.
+- **`pnpm db:explain`.** The home writes first (`ensureDueReviews`: the program, the block and the
+  week) and then reads the same three for the prompt, so `/progress` at `all` gains two reads over
+  the prompt's own (spec 17.4); the explain case times a home whose reviews are written. The first
+  load that writes is once a week or block.
+
 ## Room on Progress's home — measured in CI on this PR (run 47769440978)
 
 `/(app)/progress` stood at **61.7 KB** of initial JS against its 62 KB limit (main's run

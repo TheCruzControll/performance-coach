@@ -3,7 +3,9 @@
  * when a week completes, Today's one line under the day reads 'Last week · Review ready' and opens
  * Progress → Reviews, which writes it on load (reviews write themselves); when a block completes,
  * the block is Today's day ('Done'), its button the review's create form, Review the block.
- * Progress's Reviews row reads 'Ready to review' until the review is written, then 'One to read'.
+ * Progress's home writes the due review on load (v2/17h), so its Reviews row reads 'One to read' on
+ * the first view; a finished block's review is the home's whole screen once on a device, until
+ * Later or Read the review.
  *
  * - week-complete: Today's line, under the day, with Start still above the tab bar on a 393 × 659
  *   phone; it opens the reviews list, which has written the review and lists it, Ready. Once
@@ -15,7 +17,11 @@
  *   then leaves it to Progress, whose Overview reads 'See your review'. A 500 is the day's one
  *   red line, and its button reads Try again.
  * - A program that started this week, mid-week with sessions to come: no review on Today.
- * - Progress: the prompt at the top of Overview creates and opens the review.
+ * - Progress, a week: the home has written the review, and the Reviews row opens it; no full screen.
+ * - Progress, a block (v2/17h): its review is the whole screen once (statement, lead, Read the
+ *   review, Later, the tab bar kept), Later hides it on this device and lands on the home (with and
+ *   without JavaScript; a failed post keeps it with one red line; offline Later is disabled), Read
+ *   the review opens it and hides it after; at a desk it is one readable column.
  * - On a phone and in a desktop window: in the day's column, nothing scrolls sideways, axe clean
  *   in both themes, the screens captured; on Progress at a desk the Reviews row sits in the list's
  *   column, beside the home's lead (v2/14g).
@@ -379,6 +385,182 @@ test.describe('block-end, on Today', () => {
 	});
 });
 
+/** P1 (ReviewReady): a finished block's review, Progress's whole screen once on a device. */
+const ready = (page: Page) => page.getByTestId('review-ready');
+const readyRead = (page: Page) => page.getByTestId('review-ready-read');
+const readyLater = (page: Page) => page.getByTestId('review-ready-later');
+/** The home's own boxes, none of which are drawn behind the whole screen. */
+const homeBoxes = (page: Page) =>
+	page.getByTestId('progress-lead').or(page.getByTestId('progress-list'));
+/** Later's POST: the home's own action. */
+const isLater = (url: URL) => url.pathname === '/progress' && url.search.includes('/later');
+
+test.describe('block-end, on Progress', () => {
+	let seeded: SeededReview;
+
+	test.beforeAll(async ({ request }) => {
+		seeded = await seedOnboarded(request, 'block-end');
+	});
+
+	/** The seeded block's lineage (a block-end review is the block's). */
+	const lineage = () => {
+		const target = seeded.review;
+		if (target.kind !== 'cycle') throw new Error('block-end reviews a block');
+		return target.blockLineageId;
+	};
+
+	test('a finished block’s review is Progress’s whole screen once, and Later hides it on this device', async ({
+		page
+	}, testInfo) => {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoHydrated(page, '/progress');
+		// The home wrote the block's review on load; Today did not.
+		const rows = await cycleReviews(lineage());
+		expect(rows.filter((r) => r.live)).toHaveLength(1);
+		await expect(ready(page)).toBeVisible();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-ready', '');
+		await expect(page.getByTestId('review-ready-statement')).toHaveText(
+			'Base is finished. Your review is ready'
+		);
+		await expect(ready(page)).toContainText(
+			/Four weeks(, \S+ of \S+ sessions?| of Base)\. Here’s what it built, and what I’d change for \S/
+		);
+		// The home's period line, list and rows are not drawn behind it; its page title is still there.
+		await expect(homeBoxes(page)).toHaveCount(0);
+		await expect(reviewsRow(page)).toHaveCount(0);
+		await expect(page.getByTestId('progress-period')).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeAttached();
+		// Two ways out, above the tab bar, which stays.
+		const tabBar = page.getByRole('navigation', { name: 'Primary' });
+		await expect(tabBar).toBeVisible();
+		await expect(readyRead(page)).toHaveAccessibleName('Read the review');
+		await expect(readyRead(page)).toHaveAttribute('href', `${LIST}/c-${rows[0]!.id}`);
+		await expect(readyLater(page)).toHaveAccessibleName('Later');
+		const [read, later, tabs] = [
+			await boxOf(readyRead(page)),
+			await boxOf(readyLater(page)),
+			await boxOf(tabBar)
+		];
+		expect(read.y + read.height, 'Read the review above Later').toBeLessThanOrEqual(later.y);
+		expect(later.y + later.height, 'Later above the tab bar').toBeLessThanOrEqual(tabs.y);
+		await expectNoSideScroll(page);
+		await auditBothThemes(page, 'Progress, a finished block’s review');
+		await captureScreen(page, testInfo, 'review-entry-progress-ready-phone');
+
+		// Later: this device has dealt with it, and the home is as it was.
+		await readyLater(page).click();
+		await expect(ready(page)).toHaveCount(0);
+		await expect(page.getByTestId('progress-lead')).toBeVisible();
+		await expect(page).toHaveURL(/\/progress$/);
+		await expect(reviewsRow(page)).toContainText('One to read');
+		await expect(reviewsRow(page)).toHaveAttribute('href', `${LIST}/c-${rows[0]!.id}`);
+		await gotoHydrated(page, '/progress');
+		await expect(page.getByTestId('progress-lead')).toBeVisible();
+		await expect(ready(page)).toHaveCount(0);
+		expect((await cycleReviews(lineage())).filter((r) => r.live)).toHaveLength(1);
+	});
+
+	test('Read the review opens it, and Progress is the home after it', async ({ page }) => {
+		await gotoHydrated(page, '/progress');
+		await expect(ready(page)).toBeVisible();
+		const href = await readyRead(page).getAttribute('href');
+		await readyRead(page).click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}$`));
+		expect(page.url()).toContain(href!);
+		await expect(page.getByTestId('cycle-review')).toBeVisible();
+		await gotoHydrated(page, '/progress');
+		await expect(page.getByTestId('progress-lead')).toBeVisible();
+		await expect(ready(page)).toHaveCount(0);
+		await expect(reviewsRow(page)).toContainText('One to read');
+	});
+
+	test('the screen shows again on a device that has not dealt with it: the cookie is per device', async ({
+		page,
+		context
+	}) => {
+		await gotoHydrated(page, '/progress');
+		await readyLater(page).click();
+		await expect(ready(page)).toHaveCount(0);
+		await context.clearCookies({ name: 'pc-review-seen' });
+		await gotoHydrated(page, '/progress');
+		await expect(ready(page)).toBeVisible();
+	});
+
+	test.describe('in a desktop window', () => {
+		test.use({ ...DESKTOP });
+
+		test('one readable column, Read the review 260 px wide, no list beside it', async ({
+			page
+		}, testInfo) => {
+			await gotoHydrated(page, '/progress');
+			await expect(ready(page)).toBeVisible();
+			await expect(page.getByTestId('progress-screen')).not.toHaveAttribute('data-layout', 'split');
+			await expect(homeBoxes(page)).toHaveCount(0);
+			const [column, read] = [await boxOf(ready(page)), await boxOf(readyRead(page))];
+			expect(column.width).toBeLessThanOrEqual(561);
+			expect(Math.abs(read.width - 260), 'Read the review, 260 px').toBeLessThanOrEqual(1);
+			await readyRead(page).hover();
+			await expectNoSideScroll(page);
+			await auditBothThemes(page, 'Progress, a finished block’s review, desktop');
+			await captureScreen(page, testInfo, 'review-entry-progress-ready-desktop');
+		});
+	});
+
+	test.describe('without JavaScript', () => {
+		test.use({ javaScriptEnabled: false });
+
+		test('Later posts and lands on the home, and the period is kept', async ({ page }) => {
+			await page.goto('/progress?period=26w');
+			await expect(ready(page)).toBeVisible();
+			await readyLater(page).click();
+			await expect(page).toHaveURL(/\/progress\?period=26w$/);
+			await expect(page.getByTestId('progress-lead')).toBeVisible();
+			await expect(ready(page)).toHaveCount(0);
+		});
+	});
+
+	test.describe('with requests held', () => {
+		// page.route sees requests from a page the service worker controls only when it is blocked.
+		test.use({ serviceWorkers: 'block' });
+
+		test('a Later that fails keeps the screen with one red line, and pressing it again hides the screen', async ({
+			page
+		}) => {
+			await gotoHydrated(page, '/progress');
+			await expect(ready(page)).toBeVisible();
+			await page.route(isLater, (route) => route.abort());
+			await readyLater(page).click();
+			const failure = page.getByTestId('review-ready-failure');
+			await expect(failure).toHaveText('Couldn’t save that. Try again.');
+			await expect(failure).toHaveAttribute('role', 'alert');
+			await expect(ready(page)).toBeVisible();
+			await expect(page.getByTestId('error-view')).toHaveCount(0);
+			await expect(readyLater(page)).toBeEnabled();
+
+			await page.unrouteAll({ behavior: 'wait' });
+			await readyLater(page).click();
+			await expect(ready(page)).toHaveCount(0);
+			await expect(page.getByTestId('progress-lead')).toBeVisible();
+		});
+	});
+
+	test('offline, Later is disabled and says nothing', async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
+		await gotoHydrated(page, '/progress');
+		await expect(ready(page)).toBeVisible();
+		// Going offline while the service worker installs would fail its install: let it take control.
+		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+			timeout: 15_000
+		});
+		await expect(readyLater(page)).toBeEnabled();
+		await context.setOffline(true);
+		await expect(readyLater(page)).toBeDisabled();
+		await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t save' })).toHaveCount(0);
+		await context.setOffline(false);
+		await expect(readyLater(page)).toBeEnabled();
+	});
+});
+
 test('mid-week, with sessions to come in a program that started this week: no review on Today', async ({
 	page,
 	request
@@ -406,26 +588,28 @@ test.describe('week-complete, on Progress', () => {
 	}, testInfo) => {
 		test.skip(isSunday(seeded), SUNDAY);
 		await gotoHydrated(page, '/progress');
-		await expect(reviewsRow(page)).toContainText('Ready to review');
-		await auditBothThemes(page, 'Progress, a week to review');
+		// The home wrote the week's review on load (v2/17h), so the row reads One to read on the
+		// first view; a week's review is never the whole screen.
+		await expect(reviewsRow(page)).toContainText('One to read');
+		await expect(reviewsRow(page)).toHaveAttribute('href', `${LIST}/w-${weekOf(seeded)}`);
+		await expect(page.getByTestId('review-ready')).toHaveCount(0);
+		await expect(page.getByTestId('progress-lead')).toBeVisible();
+		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
+		await auditBothThemes(page, 'Progress, a week to read');
 		await captureScreen(page, testInfo, 'review-entry-progress-phone');
 
-		// The home only reads (v2/17h will have it write): the list does, on load, and lists it Ready.
-		await reviewsRow(page).click();
-		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+		// The list shows the same review, Ready; the home's row opens it.
+		await gotoHydrated(page, LIST);
 		await expect(listCreate(page, seeded)).toHaveCount(0);
-		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
-		await page
-			.locator(`[data-key="w-${weekOf(seeded)}"] [data-testid="review-row"]`)
-			.filter({ hasText: 'Ready' })
-			.click();
-		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
-		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
-
+		await expect(
+			page
+				.locator(`[data-key="w-${weekOf(seeded)}"] [data-testid="review-row"]`)
+				.filter({ hasText: 'Ready' })
+		).toBeVisible();
 		await gotoHydrated(page, '/progress');
-		await expect(reviewsRow(page)).toContainText('One to read');
 		await reviewsRow(page).click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
+		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 	});
 
 	test.describe('in a desktop window', () => {

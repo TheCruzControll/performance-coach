@@ -360,6 +360,9 @@ test.describe('week-complete', () => {
 		// when tapped.
 		await openLastWeek(page, seeded, 1);
 		await gotoHydrated(page, '/progress');
+		// On a Sunday the list also wrote the block's review, which Progress offers once, as the whole
+		// screen (v2/17h): Later leaves the home, whose row this test is about.
+		if (isSunday(seeded)) await page.getByTestId('review-ready-later').click();
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});

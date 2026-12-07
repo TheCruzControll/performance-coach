@@ -49,6 +49,7 @@
 	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
+	import ReviewReady from './ReviewReady.svelte';
 	import WeightRows from './WeightRows.svelte';
 
 	let { data }: PageProps = $props();
@@ -56,7 +57,7 @@
 	let offline = $state(false);
 	let retrying = $state(false);
 	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
-	let line: ReturnType<typeof PeriodLine> | undefined;
+	let line = $state.raw<ReturnType<typeof PeriodLine>>();
 
 	/** The home: the layout's read (+layout.server.ts), null when it failed. */
 	const home = $derived(data.home ?? null);
@@ -70,10 +71,16 @@
 	/** The page did not load: on the home the layout's read, on a view the page's. */
 	const failed = $derived(data.view === DEFAULT_VIEW ? home === null && !waiting : data.failed);
 	/**
-	 * The list beside the screen at a desk: the home has history to list (8.1). The home in a state
-	 * stands in for the views, and a view whose list did not load stands alone, each one column.
+	 * A finished block's review, the whole screen once (v2/17h, ReviewReady): on the home, never
+	 * beside a view. The layout's read has dropped it once this device has dealt with it.
 	 */
-	const split = $derived(home !== null && home.screen.state === null);
+	const ready = $derived(data.view === DEFAULT_VIEW ? (home?.ready ?? null) : null);
+	/**
+	 * The list beside the screen at a desk: the home has history to list (8.1). The home in a state
+	 * stands in for the views, and a view whose list did not load stands alone, each one column, as
+	 * does the review to read.
+	 */
+	const split = $derived(home !== null && home.screen.state === null && ready === null);
 	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
 	const stage = $derived(
 		failed ? undefined : data.view === DEFAULT_VIEW ? home?.screen.stage : data.screen?.stage
@@ -109,6 +116,12 @@
 	);
 	/** What the period links keep before their period: the view, on a view. */
 	const keep = $derived(data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`);
+
+	/** Later's action: this period's home, so it comes back to it (the `later` action, +page.server.ts). */
+	const later = $derived.by(() => {
+		const query = progressQuery({ view: DEFAULT_VIEW, period: data.period });
+		return `${query ? `${query}&` : '?'}/later`;
+	});
 
 	/** This screen's own address: the view and period shown, nothing else. */
 	const here = $derived(
@@ -208,6 +221,7 @@
 	data-page={data.view === DEFAULT_VIEW ? 'home' : 'view'}
 	data-view={data.view}
 	data-stage={stage}
+	data-ready={ready ? '' : undefined}
 >
 	<sheet.component
 		bind:open={sheet.open}
@@ -217,61 +231,71 @@
 		onclosed={sheetClosed}
 	/>
 
-	<header class="head">
-		<PeriodLine
-			bind:this={line}
-			{back}
-			period={data.period}
-			{keep}
-			{offline}
-			{sheet}
-			periodAt={data.view === 'weight' ? 'desk' : 'always'}
-		/>
+	{#if ready}
 		<h1 class="title">Progress</h1>
-		{#if split && home}<p class="subline" data-testid="progress-subline">
-				{home.list.subline}
-			</p>{/if}
-		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
-	</header>
-
-	<!-- Its children are the screen's own boxes (display: contents); while another period loads
-	     they hold their place, dimmed after a beat, so a fast switch shows nothing. -->
-	<div class="period-content" inert={busy} aria-busy={busy || waiting} data-testid="period-content">
-		{#if data.view !== DEFAULT_VIEW && split && home}
-			<ProgressList list={home.list} views current={data.view} />
-		{/if}
-		{#if failed}
-			<section class="failed" data-testid="progress-failed">
-				<h2 class="statement">Your progress didn’t load</h2>
-				<p class="lead">Your training is safe. Try again in a moment.</p>
-				<Button
-					variant="secondary"
-					size="lg"
-					block
-					loading={retrying}
-					onclick={retry}
-					data-testid="progress-retry"
-				>
-					Try again
-				</Button>
-			</section>
-		{:else if data.view === DEFAULT_VIEW && home}
-			<ProgressScreen screen={home.screen} period={data.period}>
-				{#snippet list()}
-					<ProgressList list={home.list} views={!home.screen.state} />
-				{/snippet}
-			</ProgressScreen>
-		{:else if data.screen?.weight}
-			<!-- No rows (nothing logged yet) draws no list and none of its room. -->
-			<ProgressScreen
-				screen={data.screen}
+		<ReviewReady {ready} action={later} {offline} />
+	{:else}
+		<header class="head">
+			<PeriodLine
+				bind:this={line}
+				{back}
 				period={data.period}
-				body={data.screen.weight.rows.length > 0 ? weightRows : undefined}
+				{keep}
+				{offline}
+				{sheet}
+				periodAt={data.view === 'weight' ? 'desk' : 'always'}
 			/>
-		{:else if data.screen}
-			<ProgressScreen screen={data.screen} period={data.period} />
-		{/if}
-	</div>
+			<h1 class="title">Progress</h1>
+			{#if split && home}<p class="subline" data-testid="progress-subline">
+					{home.list.subline}
+				</p>{/if}
+			<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
+		</header>
+
+		<!-- Its children are the screen's own boxes (display: contents); while another period loads
+		     they hold their place, dimmed after a beat, so a fast switch shows nothing. -->
+		<div
+			class="period-content"
+			inert={busy}
+			aria-busy={busy || waiting}
+			data-testid="period-content"
+		>
+			{#if data.view !== DEFAULT_VIEW && split && home}
+				<ProgressList list={home.list} views current={data.view} />
+			{/if}
+			{#if failed}
+				<section class="failed" data-testid="progress-failed">
+					<h2 class="statement">Your progress didn’t load</h2>
+					<p class="lead">Your training is safe. Try again in a moment.</p>
+					<Button
+						variant="secondary"
+						size="lg"
+						block
+						loading={retrying}
+						onclick={retry}
+						data-testid="progress-retry"
+					>
+						Try again
+					</Button>
+				</section>
+			{:else if data.view === DEFAULT_VIEW && home}
+				<ProgressScreen screen={home.screen} period={data.period}>
+					{#snippet list()}
+						<ProgressList list={home.list} views={!home.screen.state} />
+					{/snippet}
+				</ProgressScreen>
+			{:else if data.screen?.weight}
+				<!-- No rows (nothing logged yet) draws no list and none of its room. -->
+				<ProgressScreen
+					screen={data.screen}
+					period={data.period}
+					body={data.screen.weight.rows.length > 0 ? weightRows : undefined}
+				/>
+			{:else if data.screen}
+				<ProgressScreen screen={data.screen} period={data.period} />
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -284,7 +308,8 @@
 	/* Body weight fills the window above the tab bar, so what stands at its foot is at the foot of a
 	   phone (Today's rule); a desk's column is as tall as its content. */
 	@media (width < 64rem) {
-		.progress[data-view='weight'] {
+		.progress[data-view='weight'],
+		.progress[data-ready] {
 			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
 		}
 	}

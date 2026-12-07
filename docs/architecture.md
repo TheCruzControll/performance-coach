@@ -737,8 +737,9 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   reviewable, the week its plan covers), each create in its own try, a failure recorded and never
   thrown. It is safe under two tabs because `createWeeklyReview` and `createCycleReview` re-read
   the live review under the owner's advisory lock (`createReviewsRepository(tx).lock`) in the
-  create's transaction; Today and Progress's home read only (`loadReviewPrompt` writes with
-  `write: true`, which v2/17h passes). `review-words.ts` composes the screens' words from the stored
+  create's transaction; Today reads only, and Progress's home writes first (`loadReviewPrompt` with
+  `write: true`, passed by `loadProgress`, v2/17h), so a finished block's review is the home's whole
+  screen once (`ReviewReady.svelte`; `pc-review-seen` per device, `review-seen.ts`). `review-words.ts` composes the screens' words from the stored
   snapshot, server-side. A review's sections are pages of the same route (v2/17d, v2/17f): `+page.ts`
   reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it (`WhatChanges.svelte` for
   a block's `?part=next`, the biggest page), through `review-body.ts`; the server load reads nothing

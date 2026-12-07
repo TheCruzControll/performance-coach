@@ -931,6 +931,25 @@ describe('cycle reviews', () => {
 		expect(data.rows.map((r) => r.state)).toEqual(['due', 'reviewed', 'not_reviewed']);
 	});
 
+	it('tells the page which block’s review it shows, so Progress’s home stops offering it (v2/17h)', async () => {
+		const seen = vi.fn();
+		const d = (key: string | undefined) => ({
+			...{ db, seen, today: vi.fn(async () => TODAY), ensure: vi.fn(async () => ({ failed: [] })) },
+			...{ list: vi.fn(async () => ({ items: [], next: null })), current: vi.fn(async () => null) },
+			...{ reviewable: vi.fn(async () => null), block: vi.fn(async () => null) },
+			...{ record: vi.fn(async () => null), key },
+			cycleView: vi.fn(async () => ({
+				...legacy,
+				review: { ...legacy.review, blockLineageId: LINEAGE }
+			}))
+		});
+		// The list shows no review.
+		await loadReviews('owner', { key: undefined, origin }, new Date(), d(undefined) as never);
+		expect(seen).not.toHaveBeenCalled();
+		await loadReviews('owner', { key: `c-${ID}`, origin }, new Date(), d(`c-${ID}`) as never);
+		expect(seen).toHaveBeenCalledExactlyOnceWith(LINEAGE);
+	});
+
 	it('an unknown cycle review is a 404, never a recorded failure', async () => {
 		const d = {
 			db,

@@ -32,10 +32,19 @@ const BASE = '22222222-2222-4222-8222-222222222222';
 const BUILD = '33333333-3333-4333-8333-333333333333';
 const db = {} as NonNullable<ReviewPromptDeps['db']>;
 
+/** What a stored block review's snapshot says of the block (readyWords reads these). */
+const SNAPSHOT = {
+	block: { name: 'Base', weeks: 4 },
+	adherence: { planned: 24, completed: 23 },
+	next: { name: 'Build' }
+};
+
 interface World {
 	program?: Partial<CurrentProgram> | null;
 	block?: UnreviewedBlock | null;
 	cycleReviews?: Record<string, string>;
+	/** A block's review written before the stored snapshot's current version (legacy: summary only). */
+	legacy?: string[];
 	week?: string | null;
 	weekReviews?: Record<string, string>;
 }
@@ -73,7 +82,10 @@ function deps(world: World) {
 		block: read('block', () => world.block ?? null),
 		cycleReview: read('cycleReview', (_owner: string, _program: string, lineage: string) => {
 			const summary = world.cycleReviews?.[lineage];
-			return summary ? ({ id: `c-id-${lineage}`, summary } as StoredCycleReview) : null;
+			const read = world.legacy?.includes(lineage)
+				? { legacy: true, summary }
+				: { legacy: false, summary, snapshot: SNAPSHOT };
+			return summary ? ({ id: `c-id-${lineage}`, summary, read } as StoredCycleReview) : null;
 		}),
 		week: read('week', () =>
 			world.week ? { weekStartsOn: world.week, reason: 'ended' as const } : null
@@ -395,5 +407,74 @@ describe('ensureDueReviews: reviews write themselves', () => {
 			TODAY,
 			expect.objectContaining({ db, program: given.program, block: given.block, week: given.week })
 		);
+	});
+
+	it('passes the request a failed write is recorded under to ensureDueReviews', async () => {
+		const ensure = vi.fn(async () => ({ failed: [] }));
+		const { given } = deps({ week: LAST_WEEK });
+		const origin = { requestId: 'req-1', method: 'GET', path: '/progress' };
+		await loadReviewPrompt('owner-1', TODAY, {
+			...given,
+			write: true,
+			ensure,
+			origin,
+			errorsDb: db
+		});
+		expect(ensure).toHaveBeenCalledWith(
+			'owner-1',
+			TODAY,
+			expect.objectContaining({ origin, errorsDb: db })
+		);
+	});
+});
+
+describe('a finished block’s review, ready to be the whole screen (v2/17h)', () => {
+	const ended = {
+		lastPlannedDay: '2026-11-08',
+		blocks: [{ lineage: BASE, startsOn: '2026-10-12', endsOn: '2026-11-08', plannedWeeks: 4 }]
+	} as Partial<CurrentProgram>;
+
+	it('carries the review’s id, its block’s lineage and the words readyWords composes', async () => {
+		const { view } = await prompt({
+			program: ended,
+			cycleReviews: { [BASE]: 'Base built your squat.' }
+		});
+		expect(view?.ready).toEqual({
+			id: `c-id-${BASE}`,
+			lineage: BASE,
+			statement: 'Base is finished. Your review is ready',
+			lead: 'Four weeks, 23 of 24 sessions. Here’s what it built, and what I’d change for Build'
+		});
+	});
+
+	it('reads a legacy review (no snapshot) without counts', async () => {
+		const { view } = await prompt({
+			program: ended,
+			cycleReviews: { [BASE]: 'Base built your squat.' },
+			legacy: [BASE]
+		});
+		expect(view?.ready).toMatchObject({
+			lineage: BASE,
+			statement: 'Your block is finished. Your review is ready',
+			lead: 'Here’s what it built, and what I’d change next'
+		});
+	});
+
+	it('is the newest block’s review, and never a week’s or a block still to review’s', async () => {
+		const week = await prompt({ weekReviews: { [THIS_WEEK]: 'Every session done.' } });
+		expect(week.view).toMatchObject({ kind: 'weekly', state: 'reviewed' });
+		expect(week.view?.ready).toBeUndefined();
+
+		const block = {
+			...{ programId: PROGRAM_ID, blockLineage: BUILD, name: 'Build' },
+			...{ startsOn: '2026-10-12', endsOn: '2026-11-08', reviewable: true }
+		};
+		const due = await prompt({ block });
+		expect(due.view).toMatchObject({ kind: 'cycle', state: 'due' });
+		expect(due.view?.ready).toBeUndefined();
+
+		// Build's review (the newest block) before Base's, once the next block has started.
+		const both = await prompt({ cycleReviews: { [BASE]: 'Base.', [BUILD]: 'Build.' } });
+		expect(both.view?.ready).toMatchObject({ id: `c-id-${BUILD}`, lineage: BUILD });
 	});
 });

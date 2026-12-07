@@ -17,7 +17,9 @@
  * list still offers it.
  *
  * The same rules say what `ensureDueReviews` writes (v2/17b): reviews write themselves, so the
- * Reviews load calls it before it reads, and Progress's home will with `write: true` (v2/17h).
+ * Reviews load calls it before it reads, and Progress's home does with `write: true` (v2/17h). A
+ * block's review, once written, is also the home's full screen once (`ready`, review-words.ts
+ * readyWords): the home's load drops it when the cookie says it has been dealt with.
  */
 import { resolve } from '$app/paths';
 import { addDays, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
@@ -37,6 +39,7 @@ import {
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
+import { readyWords } from './reviews/[[key]]/review-words.ts';
 
 /**
  * How long 'See your review' stays once the review exists, in days after the reviewed week or
@@ -66,6 +69,9 @@ export interface ReviewReads extends Pick<TrainingDeps, 'db'> {
 export interface ReviewPromptDeps extends ReviewReads {
 	/** Write the due reviews first (ensureDueReviews): Progress's home, which reviews write themselves on. */
 	write?: boolean;
+	/** What a failed write is recorded under (`ensureDueReviews`): the request, and the database it goes to. */
+	origin?: WriteOrigin;
+	errorsDb?: TrainingDeps['db'];
 	ensure?: typeof ensureDueReviews;
 }
 
@@ -224,6 +230,8 @@ export async function loadReviewPrompt(
 		week: weekToReview = reviewableWeek,
 		weekReview = getLiveWeeklyReview,
 		write = false,
+		origin,
+		errorsDb,
 		ensure = ensureDueReviews
 	}: ReviewPromptDeps = {}
 ): Promise<ReviewPromptView | null> {
@@ -234,7 +242,9 @@ export async function loadReviewPrompt(
 			db,
 			program: currentProgram,
 			block: blockToReview,
-			week: weekToReview
+			week: weekToReview,
+			...(origin && { origin }),
+			...(errorsDb && { errorsDb })
 		});
 	const program = await currentProgram(ownerId, today, { db });
 	if (!program) return null;
@@ -255,7 +265,13 @@ export async function loadReviewPrompt(
 
 	for (const block of recentBlocks(program, today)) {
 		const review = await cycleReview(ownerId, program.id, block.lineage, { db });
-		if (review) return seen('cycle', 'Your block in review', `c-${review.id}`, review.summary);
+		if (review) {
+			const words = readyWords(review.read.legacy ? null : review.read.snapshot);
+			return {
+				...seen('cycle', 'Your block in review', `c-${review.id}`, review.summary),
+				ready: { id: review.id, lineage: block.lineage, ...words }
+			};
+		}
 	}
 
 	const covered = coveredWeek(program);

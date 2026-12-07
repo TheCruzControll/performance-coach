@@ -6,6 +6,7 @@
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import type { NutritionPhase } from '#lib/domain/profile/catalog.ts';
+import type { ReviewReady } from '#lib/ui/analytics/review-prompt.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableData } from '#lib/ui/charts/table.ts';
@@ -277,10 +278,16 @@ export interface ProgressList {
 export interface HomeData {
 	list: ProgressList;
 	screen: ProgressScreen;
+	/**
+	 * A finished block's review, to be the whole screen once (v2/17h, ReviewReady): the prompt's
+	 * `ready`. The layout's read drops it when the owner has dealt with it (review-seen.ts).
+	 */
+	ready: ReviewReady | null;
 }
 
 /** The home as /progress receives it: the list and the screen's summary (detail.ts `summaryOfHome`). */
 export interface HomeSummary {
 	list: ProgressList;
 	screen: ScreenSummary;
+	ready: ReviewReady | null;
 }
