@@ -66,6 +66,7 @@ import { detailOf } from '../../src/routes/(app)/progress/detail';
 import { loadProgress } from '../../src/routes/(app)/progress/load';
 import { PROGRESS_VIEWS } from '../../src/routes/(app)/progress/params';
 import { ensureDueReviews } from '../../src/routes/(app)/progress/review-prompt.server';
+import { loadWeighIns } from '../../src/routes/(app)/progress/weight/weigh-ins.server';
 import {
 	LIST_LIMIT,
 	loadReviews,
@@ -419,6 +420,20 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 				);
 				return data.failed || data.view === 'overview' ? data : detailOf(data.screen, 'lifts');
 			}
+		],
+		/**
+		 * Weigh-ins (v2/18e): the three months a visit lists, from the dataset's two years of weigh-ins
+		 * (five a week); each Show older reads three more by the same query. Page data gated with the
+		 * rest.
+		 */
+		[
+			'/progress/weight, 3 months',
+			() =>
+				loadWeighIns(owner, { months: 3, period: '12w', origin: ORIGIN }, NOW, {
+					db,
+					today: deps.today,
+					record: rethrow
+				})
 		],
 		[
 			`/progress/reviews/${weeklyKey(week)}`,
