@@ -108,6 +108,8 @@ describe('exportDatabase', () => {
 			{ name: 'auth_rate_limits', reason: EXCLUDED_TABLES.auth_rate_limits },
 			{ name: 'auth_sessions', reason: EXCLUDED_TABLES.auth_sessions },
 			{ name: 'backup_runs', reason: EXCLUDED_TABLES.backup_runs },
+			{ name: 'coros_connections', reason: EXCLUDED_TABLES.coros_connections },
+			{ name: 'coros_oauth_pending', reason: EXCLUDED_TABLES.coros_oauth_pending },
 			{ name: 'email_sign_in_links', reason: EXCLUDED_TABLES.email_sign_in_links },
 			{ name: 'webauthn_challenges', reason: EXCLUDED_TABLES.webauthn_challenges }
 		]);
