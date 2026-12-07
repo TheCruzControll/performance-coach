@@ -233,10 +233,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   so the class's INP at 4x CPU is unmeasured until that workflow runs on the head. Closed by: an
   e2e that rewrites Save's request, an offline Save case, and a perf run.
 - **`v2/13f` took bytes instead of giving them (+4.0 KB).** Spec 16.2 expected about -10 KB;
-  measured, the precache is 290 files and 1,085.8 KB against main's 294 and 1,081.8 KB, because
-  the three prerendered workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and
-  the Shell are one chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s
-  xl rules (0.5 KB) three times (`docs/performance.md`). It leaves 14.2 KB of the 1,100 KB limit.
+  measured by CI at the head with main merged in (run 47807496833), the precache is 290 files and
+  1,088.1 KB against main's 294 and 1,084.1 KB (run 47806204557), because the three prerendered
+  workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and the Shell are one
+  chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s xl rules (0.5 KB)
+  three times (`docs/performance.md`). It leaves 11.9 KB of the 1,100 KB limit.
   Closes when a later row gives bytes back, or `TopLine` loads its `IconButton` after the first
   paint.
 - **Code the header left behind (v2/13f).** `WorkoutMenu`'s More trigger with its Finish, Settings
@@ -655,12 +656,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Stop and the ticks (the time's text is tabular; an hour on, its box is checked); and no focus ring on
   Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
   heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
-- **Before you start adds one tap to every planned strength start (Q1, the default built by
-  v2/10h).** A planned strength link opens the overview, read once from the kit, and its Start
-  writes the workout; Today's Start no longer starts it at once, and a run, a class and an
-  ad-hoc start still do. Opening Today's session page instead would break starting with no signal.
-  Closes on the owner's answer: keep the tap, or drop the overview (`BeforeStart.svelte`, and
-  `StartFlow.svelte` starts the workout as `startPlanned` does).
+- **Before you start adds one tap to every planned strength start and every planned run (Q1, the
+  default built by v2/10h, and v2/13g for the run).** A planned strength or run link opens the
+  overview, read once from the kit, and its Start writes the workout; Today's Start no longer
+  starts it at once, and a class and an ad-hoc start still do. Opening Today's session page
+  instead would break starting with no signal. Closes on the owner's answer: keep the tap, or
+  drop the overview (`BeforeStart.svelte`, and `StartFlow.svelte` starts the workout as
+  `startPlanned` does).
+- **A run's Before you start says the plan and no more (v2/13g).** Paper's `last week` lines
+  are not built (v2/13's spec leaves them out), a repeat group of two work segments reads
+  `4 × 400 m + 200 m` and drops its pace, and a segment with neither a distance nor a time reads
+  as its kind alone. The line under the title counts minutes by the plan's targets, as Swap's
+  bike does (`minutesToRun`), so a plan with no pace and no time says nothing there. A kit saved
+  on this device before the plan changed lists the old plan until Today saves it again, as the
+  strength overview does (the entry below). Closes with the owner's word on the plan's detail.
+- **A `workout.abandon` write that fails for a start the server accepted drops the page to the
+  empty state while the device keeps the workout (v2/11i, found in its second review).**
+  Pre-existing: neither v2/11i nor v2/13g changed it, and no e2e drives it. It is recorded from
+  the review's note and was not reproduced here. Closes with a fix that keeps the page on the
+  workout and says the write was not saved, and an e2e that refuses the write.
 - **Before you start says less than the session page (v2/10h).** Its load column is the
   prescribed weight, 'find it' on a baseline set, and empty otherwise: the session page's 'RPE 8'
   and '72%' are not said, since the overview reads the kit on the device, which carries neither

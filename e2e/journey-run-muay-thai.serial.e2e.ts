@@ -20,7 +20,7 @@ import type { CustomMetric } from '../src/lib/domain/training/types';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ, seedProgram, type SeededProgram } from './program-support';
 import { captureScreen, gotoHydrated, profileAction, query, resetTrainingProfile } from './support';
-import { historyAfterDone, readActive, readOutbox } from './workout-support';
+import { historyAfterDone, readActive, readOutbox, startFromOverview } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 // The desktop test reads the workouts the journey left: it runs only after the journey passed.
@@ -177,6 +177,8 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		const start = page.getByTestId('start-workout');
 		await expect(start).toHaveAttribute('href', `/workout?start=${lineageOf(RUN)}`);
 		await start.click();
+		// Before you start reads the run (v2/13g); its Start writes the workout, on the run's route.
+		await startFromOverview(page);
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(segmentHeading(page)).toHaveText('Warm-up');
 		await expect(page.getByTestId('run-xl')).toHaveText('10:00');

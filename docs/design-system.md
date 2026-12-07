@@ -1168,7 +1168,11 @@ No workout page has a header any more: all three are focus mode.
   (rules in the start flow's own stylesheet, precached once). The heading takes the focus as it
   replaces the skeleton, and Back and Change are inert while Start writes. At a desk it is the
   readable column with no rail, the columns kept at the phone's 64 and 76 px (Paper draws 72 and
-  80), and Start 260 px wide under the rows. A run, a class, an ad-hoc start
+  80), and Start 260 px wide under the rows. A planned run (v2/13g, Paper R1 and F1) is the same
+  screen with its lines in place of the rows: a repeat group of work and recovery is one 84 px
+  line (`6 × 400 m`, then `3:45 to 4:00 per km, 1:30 recovery` in secondary), each other segment
+  one (`Warm-up`, `10 min, Zone 2`), a hairline under each but the last, and the line under the
+  title says `About 38 min` or `14 km · about 82 min`. A class, an ad-hoc start
   and a link to the workout already in progress go straight on, and a conflict answers first.
 - **The menus.** The × menu (v2/11b): Come back to it later (Today, where the resume bar waits),
   Finish here and Discard it, three rows. Finish here asks first when planned sets are open, and
@@ -1259,8 +1263,8 @@ No workout page has a header any more: all three are focus mode.
 | `RunFixSheet`                    | `src/routes/workout/fix`, like the next two. A refused segment or run log: the reason on one red line, then its values as `SegmentFields` asks for them (and its RPE and notes); Save and send re-queues it under the same id.                                                                              |
 | `OtherFixSheet`                  | A refused session log: the reason on one red line, then `SessionFields` with the server's errors at their fields; a metric its plan lacks can be removed; Save and send re-queues it under the same id.                                                                                                     |
 | `SubstituteFixSheet`             | A refused swap: the slot's alternatives again, ranked for the swap's reason, under why; choosing one re-queues the swap under the same id.                                                                                                                                                                  |
-| `StartFlow`                      | Getting your session ready (a skeleton, aria-busy), then Before you start for a planned strength session (`BeforeStart`) or the workout at once for the rest. Another workout going, can't start and signed out are a statement page each (v2/11i): a title, a sentence, one button, at most one link.      |
-| `BeforeStart`                    | Before you start (v2/10h): Back and Change, the title and its line, one static `ListRow` per exercise (its name, sets and load, the last two in fixed columns) and Start, busy while it writes. Its own top line and foot, so it hides the Shell's; the readable column at a desk, Start 260 px wide.       |
+| `StartFlow`                      | Getting your session ready (a skeleton, aria-busy), then Before you start for a planned strength session or run (`BeforeStart`), or the workout at once. Another workout going, can't start and signed out are a statement page each (v2/11i): a title, a sentence, one button, at most one link.           |
+| `BeforeStart`                    | Before you start (v2/10h, runs v2/13g): Back and Change, the title and its line, one static `ListRow` per exercise or one 84 px line per run part, and Start, busy while it writes. Its own top line and foot, so it hides the Shell's; the readable column at a desk, Start 260 px wide.                   |
 | `EmptyWorkout`, `SignedOutState` | No workout here: 'What did you do', then Strength, A run, or Muay Thai or something else (a `pushState` step); its × goes back, or to Today; no header. After a 401, `SignedOutState` (v2/11i): 'Signed out on this device', the changes waiting in words and Sign in, as `StartFlow`'s statement.          |
 | `RunView`                        | `src/routes/workout/run` (v2/13d). The run, one segment to a screen: `SegmentScreen`, `RecoveryScreen` (a timed recovery), `SegmentsScreen`, `RunEntrySheet`, `AddSegmentSheet`, What happened?; Done and Finished are `FinishScreen`'s.                                                                    |
 | `SegmentFields`                  | The Fix editor's segment fields (distance, time and heart rate, the pace worked out as they change); the run page no longer uses them.                                                                                                                                                                      |

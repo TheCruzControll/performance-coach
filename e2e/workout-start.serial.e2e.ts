@@ -2,8 +2,9 @@
  * Starting a workout from /workout?start=<lineage> and ?new=run|other against the real server
  * (StartFlow.svelte, client/workout/start.ts): M3's 'workout-day' program, seeded this week, has
  * a strength session, an interval run and a Muay Thai class today. The strength session opens
- * Before you start (BeforeStart.svelte, v2/10h), which starts nothing until its Start; the run
- * and the class start by URL. Each shows its plan on its own route, and Postgres gets the workout pinned to its planned session; the
+ * Before you start (BeforeStart.svelte, v2/10h) and the run (v2/13g) open Before you start, which
+ * starts nothing until its Start; the class starts by URL. Each shows its plan on its own route,
+ * and Postgres gets the workout pinned to its planned session; the
  * loading, signed-out, conflict (A2), offline and missing (A3) states are designed, axe-clean and
  * captured, the last four one statement each (v2/11i); with no kit saved, a kit that never comes is given up on within 1.5 s; a kit saved
  * earlier starts at once, offline too, syncs later, and is replaced by the fresh kit in the
@@ -304,6 +305,7 @@ test.describe('starting a planned session', () => {
 
 	test('a workout in progress is answered before Before you start', async ({ page }) => {
 		await page.goto(startUrl(run()));
+		await startFromOverview(page);
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await page.goto(startUrl(strength()));
 		await expect(conflict(page)).toBeVisible();
@@ -314,8 +316,54 @@ test.describe('starting a planned session', () => {
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 	});
 
+	test('a planned run opens Before you start: three lines, and nothing started', async ({
+		page
+	}, testInfo) => {
+		await page.goto(startUrl(run()));
+		const overview = beforeStart(page);
+		await expect(overview).toBeVisible();
+		// Read from the kit, with the workout not yet written: the query stays and nothing is stored.
+		await expect(page).toHaveURL(startUrl(run()));
+		expect(await activeWorkout(page)).toBeNull();
+		await expect(overview.getByRole('heading', { level: 1 })).toHaveText('Intervals');
+		await expect(overview).toContainText('About 38 min');
+		// Fourteen segments are three lines: the warm-up, the repeat group, the cool-down.
+		const lines = overview.getByRole('listitem');
+		await expect(lines).toHaveCount(3);
+		await expect(lines.nth(0)).toHaveText(/^\s*Warm-up\s*10 min, Zone 2\s*$/);
+		await expect(lines.nth(1)).toHaveText(/^\s*6 × 400 m\s*3:45 to 4:00 per km, 1:30 recovery\s*$/);
+		await expect(lines.nth(2)).toHaveText(/^\s*Cool-down\s*10 min, Zone 2\s*$/);
+		// Back and Change as the strength session's: Change is the session's own page.
+		await expect(overview.getByTestId('before-start-back')).toHaveAttribute('href', '/today');
+		await expect(overview.getByTestId('change-session')).toHaveAttribute(
+			'href',
+			`/train/session/${run().lineage}`
+		);
+		await expect(page.getByTestId('workout-header')).toBeHidden();
+		// Each line is 84 px tall.
+		for (const [i, line] of (await lines.all()).entries()) {
+			expect(Math.abs((await boxOf(line)).height - 84), `line ${i} is 84 px`).toBeLessThanOrEqual(
+				1
+			);
+		}
+		const start = await boxOf(overview.getByTestId('start-workout'));
+		expect(start.height).toBeGreaterThanOrEqual(59);
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'workout-before-run');
+		await audit(page, 'Before you start, a run');
+
+		// Start writes the one workout.start, and the run opens at its warm-up.
+		await overview.getByTestId('start-workout').click();
+		await expect(page).toHaveURL(/\/workout\/run$/);
+		await expect(page.getByTestId('run-xl')).toHaveText('10:00');
+		const { id } = (await activeWorkout(page))!;
+		expect(await landed(page, id)).toMatchObject({ lineage: run().lineage });
+		expect(await page.evaluate(countWorkouts, { name: DB_NAME, store: STORES.workouts })).toBe(1);
+	});
+
 	test('the run starts on its own route with its planned segments', async ({ page }) => {
 		await page.goto(startUrl(run()));
+		await startFromOverview(page);
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(page.getByTestId('run-entry').getByRole('heading', { level: 2 })).toHaveText(
 			'Warm-up'
