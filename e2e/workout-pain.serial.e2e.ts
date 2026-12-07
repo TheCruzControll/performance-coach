@@ -1,36 +1,31 @@
 /**
- * 'This hurts' on /workout (PainSheet, opened from ExerciseActionsSheet; Fix in fix/pain.ts),
- * against the real server and the server's own kit (startFromKit):
- * - what to do comes first: Stop, then the gentler options, then End the workout here, with where
- *   it hurts, how bad and the note folded under 'Add details (optional)'; Stop is in view on a
- *   phone as the sheet opens
- * - the gentler options are the kit's for the chosen area: none that loads the lower back on the
- *   Romanian deadlift, none that bends the knee deep on the leg press; with none, Stop is offered
- * - Stop reads Stopped and stores the report; a gentler option swaps with reason pain; severe
- *   offers End the workout here, which opens the finish
+ * Something hurts on /workout (PainSheet, opened from What happened?; Fix in fix/pain.ts), against
+ * the real server and the server's own kit (startFromKit):
+ * - one choice (v2/11h, Paper S7): "Stopping is always fine", a sentence that names the exercise it
+ *   goes to, one button, Stop {exercise}, in view as the sheet opens, and a footnote that links
+ *   Profile → Injuries; no area, severity, note, gentler options or End the workout here
+ * - Stop reads Stopped, moves to the next exercise and stores the report with no area or severity
  * - the sheet's words never suggest carrying on through pain and name no diagnosis
  * - Profile → Injuries opens, and the workout stays on the device
  * - a refused report (a 600-character note) is fixed from the sync sheet and lands once
  * - offline, it waits in the outbox and syncs once
- * - axe in both themes, the screens, and the desktop dialog with its keyboard and hover.
+ * - axe in both themes, and the desktop dialog with its keyboard and hover.
  * Serial: programs, workouts and the profile are the one owner's.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { KitExercise, StrengthKit } from '../src/lib/domain/workout';
-import { PAIN_COPY } from '../src/lib/domain/workout/copy';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
-import { PROGRAM_TZ, seedProgram } from './program-support';
+import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile } from './support';
 import {
 	exerciseName,
-	gotoWorkout,
 	goToExercise,
+	openAllExercises,
 	injectMutation,
 	readOutbox,
-	readWorkout,
-	seedWorkout
+	readWorkout
 } from './workout-support';
 import { startFromKit } from './workout-start-support';
 
@@ -50,13 +45,9 @@ const main = (page: Page) => page.getByTestId('workout-main');
 const setScreen = (page: Page) => main(page).getByTestId('set-logger');
 const heading = exerciseName;
 const pain = (page: Page) => page.getByTestId('pain-sheet');
-const options = (page: Page) => pain(page).getByTestId('alternative');
+/** Fix's details: where it hurts. */
 const area = (page: Page, label: string) =>
 	pain(page).getByTestId('pain-area').getByRole('radio', { name: label, exact: true });
-const severity = (page: Page, label: string) =>
-	pain(page)
-		.getByTestId('pain-severity')
-		.getByRole('radio', { name: new RegExp(`^${label}`) });
 
 const goTo = goToExercise;
 
@@ -69,16 +60,6 @@ async function hurts(page: Page) {
 }
 
 const toggle = (page: Page) => pain(page).getByTestId('pain-details-toggle');
-
-/** Unfolds 'Add details (optional)': where it hurts, how bad and the note. */
-async function details(page: Page) {
-	await toggle(page).click();
-	await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-}
-
-/** Each option's text starts with its name. */
-const names = (list: readonly { exercise: { name: string } }[]) =>
-	list.map((o) => new RegExp('^' + o.exercise.name.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')));
 
 const entry = (kit: unknown, key: string): KitExercise =>
 	(kit as StrengthKit).exercises.find((e) => e.exercise.key === key)!;
@@ -104,15 +85,6 @@ const reports = (workoutId: string) =>
 
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 
-/** The choices, what to do (not the area and severity groups): their border and the gap between them. */
-const boxed = (page: Page) =>
-	pain(page)
-		.getByRole('region', { name: PAIN_COPY.choices })
-		.evaluate((el) => {
-			const style = getComputedStyle(el);
-			return { border: style.borderTopWidth, gap: style.rowGap };
-		});
-
 /** axe in the dark and the light theme, the page as it is. */
 async function audit(page: Page, what: string) {
 	for (const theme of ['dark', 'light']) {
@@ -137,179 +109,66 @@ async function audit(page: Page, what: string) {
 }
 
 test.describe('reach mid-set', () => {
-	test('Stop is first and in view, the details folded; the gentler options come second', async ({
+	test('one choice: Stop, its sentence names the next exercise, the footnote links Profile', async ({
 		page,
 		request
 	}) => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await hurts(page);
-		await expect(pain(page).getByTestId('pain-stop')).toBeInViewport();
-		await expect(pain(page)).toContainText('Stopping is always OK.');
-		// Stop, then the fold; nothing about the area shown yet.
-		const testids = (selectors: string[]) =>
-			pain(page)
-				.locator(selectors.map((id) => `[data-testid="${id}"]`).join(', '))
-				.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
-		expect(await testids(['pain-stop', 'pain-details-toggle', 'pain-area'])).toEqual([
-			'pain-stop',
-			'pain-details-toggle'
-		]);
-		await expect(toggle(page)).toHaveText('Add details (optional)');
-		await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
-		// It names what it controls only while that is there.
-		await expect(toggle(page)).not.toHaveAttribute('aria-controls');
-		await expect(pain(page).getByTestId('pain-severity')).toHaveCount(0);
-		await expect(pain(page).getByTestId('pain-note')).toHaveCount(0);
-
-		await details(page);
-		await expect(toggle(page)).toHaveAttribute('aria-controls', 'pain-details');
-		await expect(pain(page).locator('#pain-details')).toBeVisible();
-		await area(page, 'Knee').check();
-		await severity(page, 'Severe').check();
-		// The gentler options come second: after Stop, before End the workout here and the fold.
-		await expect(options(page).first()).toBeVisible();
-		const order = await testids([
-			'pain-stop',
-			'alternative',
-			'pain-end',
+		// A dialog named by what it says first, with Stop in view as it opens.
+		await expect(page.getByRole('dialog', { name: 'Stopping is always fine' })).toBeVisible();
+		const stop = pain(page).getByTestId('pain-stop');
+		await expect(stop).toBeInViewport();
+		await expect(stop).toHaveText('Stop leg press');
+		await expect(pain(page).getByTestId('pain-stop-sentence')).toHaveText(
+			'I’ll mark the rest of leg press as skipped and take you to Romanian deadlift.'
+		);
+		// Nothing else to choose: no details, area, severity or note, no gentler options, no End.
+		for (const gone of [
 			'pain-details-toggle',
-			'pain-area'
-		]);
-		expect(order[0]).toBe('pain-stop');
-		expect(order.slice(-3)).toEqual(['pain-end', 'pain-details-toggle', 'pain-area']);
-		expect(order.slice(1, -3).length).toBeGreaterThan(0);
-		expect(order.slice(1, -3).every((id) => id === 'alternative')).toBe(true);
-
-		// Folded again, the choices stay as they were.
-		await toggle(page).click();
-		await expect(pain(page).getByTestId('pain-area')).toHaveCount(0);
-		await expect(pain(page).getByTestId('pain-end')).toBeVisible();
-		await expect(options(page).first()).toBeVisible();
-	});
-});
-
-test.describe('the gentler options', () => {
-	test('lower back on the Romanian deadlift: nothing that loads the spine, back-friendly first', async ({
-		page,
-		request
-	}, testInfo) => {
-		const { kit } = await startFromKit(page, request);
-		const rdl = entry(kit, 'romanian_deadlift');
-		const gentler = rdl.gentler!.lower_back!;
-		// The plain alternatives include spinal loading, so the area really removes some.
-		expect(rdl.alternatives!.some((a) => a.exercise.tags.includes('spinal_loading'))).toBe(true);
-		expect(gentler.some((a) => a.exercise.tags.includes('spinal_loading'))).toBe(false);
-		expect(gentler[0]!.exercise.tags).toContain('back_friendly');
-
-		await goTo(page, 'Romanian deadlift');
-		await hurts(page);
-		await expect(options(page)).toHaveCount(0);
-		await details(page);
-		await area(page, 'Lower back').check();
-		await severity(page, 'Moderate').check();
-		await expect(pain(page).getByTestId('pain-gentler-heading')).toHaveText(
-			'Gentler on your lower back'
+			'pain-area',
+			'pain-severity',
+			'pain-note',
+			'pain-end',
+			'pain-gentler-heading',
+			'alternative'
+		]) {
+			await expect(pain(page).getByTestId(gone), gone).toHaveCount(0);
+		}
+		// Close and Stop: no other button.
+		await expect(pain(page).getByRole('button')).toHaveCount(2);
+		// The footnote: a lasting problem to Profile, sharp or lasting pain to a professional.
+		const care = pain(page).getByTestId('pain-care');
+		await expect(care).toHaveText(
+			'If it keeps coming back, add it to your injuries in Profile later and I’ll plan around it. If it is sharp or it lasts, see a doctor or physio.'
 		);
-		await expect(options(page)).toHaveText(names(gentler));
-		// Stop always comes first, and moderate pain offers no End the workout here.
-		const choices = pain(page).locator('[data-testid="pain-stop"], [data-testid="alternative"]');
-		await expect(choices.first()).toHaveAttribute('data-testid', 'pain-stop');
-		await expect(pain(page).getByTestId('pain-end')).toHaveCount(0);
-		await captureScreen(page, testInfo, 'workout-pain');
+		const link = pain(page).getByTestId('pain-injuries');
+		await expect(link).toHaveText('add it to your injuries in Profile');
+		await expect(link).toHaveAttribute('href', /\/profile\/injuries$/);
 	});
 
-	test('knee on the leg press: no deep knee bends; a gentler option swaps with reason pain', async ({
+	test('from the last exercise the sentence goes back to the first one with sets left', async ({
 		page,
 		request
 	}) => {
-		const { kit, workoutId } = await startFromKit(page, request);
-		const gentler = entry(kit, 'leg_press').gentler!.knee!;
-		expect(gentler.length).toBeGreaterThan(0);
-		expect(gentler.some((a) => a.exercise.tags.includes('deep_knee_flexion'))).toBe(false);
-
-		await goTo(page, 'Leg press');
+		await startFromKit(page, request);
+		await goTo(page, 'Plank');
 		await hurts(page);
-		await details(page);
-		await area(page, 'Knee').check();
-		await expect(options(page)).toHaveText(names(gentler));
-		await options(page).first().click();
-		await expect(pain(page)).toBeHidden();
-		await expect(heading(page)).toHaveText(gentler[0]!.exercise.name);
-		await expect(setScreen(page).getByTestId('slot-state')).toContainText(
-			'Swapped for this session'
+		await expect(pain(page).getByTestId('pain-stop-sentence')).toHaveText(
+			'I’ll mark the rest of plank as skipped and take you to back squat.'
 		);
-		await synced(page);
-
-		const subs = await query<{ id: string; reason: string; to_key: string }>(
-			`select s.client_mutation_id as id, s.reason, t.key as to_key
-			   from workout_substitutions s
-			   join workouts w on w.id = s.workout_id
-			   join exercises t on t.id = s.to_exercise_id
-			  where w.client_id = $1 and s.deleted_at is null`,
-			[workoutId]
-		);
-		expect(subs).toEqual([
-			{ id: expect.any(String), reason: 'pain', to_key: gentler[0]!.exercise.key }
-		]);
-		expect(await reports(workoutId)).toEqual([
-			{
-				id: expect.any(String),
-				area: 'knee',
-				severity: null,
-				action: 'substituted',
-				note: null,
-				exercise: 'leg_press',
-				substitution: subs[0]!.id
-			}
-		]);
-		const preferences = await query('select 1 from exercise_preferences');
-		expect(preferences).toEqual([]);
-	});
-
-	test('with nothing gentler for the area, it says so and still offers Stop', async ({
-		page,
-		request
-	}) => {
-		// The server finds gentler options for every area of this session, so the device's kit
-		// is given none for the knee.
-		const program = await seedProgram(request, { fixture: 'workout-day', start: 'this_week' });
-		const session = program.sessions.find((s) => s.date === program.today)!;
-		const kit = (await (
-			await request.get(`/api/workouts/kit?lineage=${session.lineage}`)
-		).json()) as StrengthKit;
-		const bare: StrengthKit = {
-			...kit,
-			exercises: kit.exercises.map((e) =>
-				e.exercise.key === 'leg_press' ? { ...e, gentler: { ...e.gentler, knee: [] } } : e
-			)
-		};
-		await seedWorkout(page, bare);
-		await gotoWorkout(page, 'strength', { sync: 'real' });
-		await goTo(page, 'Leg press');
-		await hurts(page);
-		await details(page);
-		await area(page, 'Knee').check();
-		await expect(pain(page).getByTestId('pain-no-gentler')).toHaveText(
-			'Nothing gentler on your knee today, so stopping is the safe choice.'
-		);
-		await expect(options(page)).toHaveCount(0);
-		await expect(pain(page).getByTestId('pain-stop')).toBeVisible();
 	});
 });
 
 test.describe('stopping', () => {
-	test('Stop: the exercise reads Stopped, and the report is stored with what was said', async ({
+	test('Stop: the exercise reads Stopped, its sets are skipped, and the report is stored as stopped with no details', async ({
 		page,
 		request
 	}) => {
 		const { workoutId } = await startFromKit(page, request);
 		await goTo(page, 'Romanian deadlift');
 		await hurts(page);
-		await details(page);
-		await area(page, 'Lower back').check();
-		await severity(page, 'Moderate').check();
-		await pain(page).getByTestId('pain-note').fill('Twinge on the way up');
 		await pain(page).getByTestId('pain-stop').click();
 		await expect(pain(page)).toBeHidden();
 		await expect(heading(page)).not.toHaveText('Romanian deadlift');
@@ -322,10 +181,10 @@ test.describe('stopping', () => {
 		expect(await reports(workoutId)).toEqual([
 			{
 				id: expect.any(String),
-				area: 'lower_back',
-				severity: 'moderate',
+				area: null,
+				severity: null,
 				action: 'stopped',
-				note: 'Twinge on the way up',
+				note: null,
 				exercise: 'romanian_deadlift',
 				substitution: null
 			}
@@ -342,25 +201,22 @@ test.describe('stopping', () => {
 		expect(sets.every((s) => s.skipped)).toBe(true);
 	});
 
-	test('severe: End the workout here opens the finish, and the report says ended_workout', async ({
+	test('Stop from the sentence’s own exercise goes to the exercise it named, and All exercises says Stopped', async ({
 		page,
 		request
 	}) => {
-		const { workoutId } = await startFromKit(page, request);
+		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await hurts(page);
-		await expect(pain(page).getByTestId('pain-end')).toHaveCount(0);
-		await details(page);
-		await severity(page, 'Severe').check();
-		const end = pain(page).getByTestId('pain-end');
-		await expect(end).toHaveText(/End the workout here/);
-		await end.click();
+		await pain(page).getByTestId('pain-stop').click();
 		await expect(pain(page)).toBeHidden();
-		await expect(page.getByTestId('finish-sheet')).toBeVisible();
-		await synced(page);
-		expect(await reports(workoutId)).toEqual([
-			expect.objectContaining({ severity: 'severe', action: 'ended_workout', area: null })
-		]);
+		await expect(heading(page)).toHaveText(/Romanian deadlift\s*$/);
+		const list = await openAllExercises(page);
+		await expect(
+			list.getByTestId('exercise-row').filter({
+				has: page.getByTestId('exercise-row-name').getByText('Leg press', { exact: true })
+			})
+		).toHaveText(/Stopped/);
 	});
 
 	test('offline: the report waits on the device and syncs once', async ({
@@ -373,8 +229,6 @@ test.describe('stopping', () => {
 		// The sheet's code is loaded online; a device offline from the start has it precached.
 		await hurts(page);
 		await context.setOffline(true);
-		await details(page);
-		await area(page, 'Knee').check();
 		await pain(page).getByTestId('pain-stop').click();
 		await expect(pain(page)).toBeHidden();
 		await expect
@@ -384,7 +238,7 @@ test.describe('stopping', () => {
 		await context.setOffline(false);
 		await synced(page);
 		const rows = await reports(workoutId);
-		expect(rows.map((r) => [r.area, r.action])).toEqual([['knee', 'stopped']]);
+		expect(rows.map((r) => [r.area, r.action])).toEqual([[null, 'stopped']]);
 	});
 });
 
@@ -396,14 +250,9 @@ test.describe('the words and the way out', () => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await hurts(page);
-		// Every part shown: the gentler options and End the workout here.
-		await details(page);
-		await area(page, 'Lower back').check();
-		await severity(page, 'Severe').check();
-		await expect(pain(page).getByTestId('pain-end')).toBeVisible();
 		const text = await pain(page).innerText();
 		expect(text).toContain('Stop');
-		expect(text).toContain('If the pain is sharp or persists, see a doctor or physiotherapist.');
+		expect(text).toContain('If it is sharp or it lasts, see a doctor or physio.');
 		expect(text.match(PUSH_THROUGH)).toBeNull();
 		expect(text.match(DIAGNOSIS)).toBeNull();
 	});
@@ -477,71 +326,59 @@ test.describe('the words and the way out', () => {
 		]);
 	});
 
-	test('the sheet passes axe in dark and light, with its gentler options open', async ({
-		page,
-		request
-	}) => {
+	test('the sheet passes axe in dark and light', async ({ page, request }) => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await hurts(page);
 		await audit(page, 'the pain sheet');
-		await details(page);
-		await area(page, 'Knee').check();
-		await severity(page, 'Severe').check();
-		await expect(options(page).first()).toBeVisible();
-		await audit(page, 'the pain sheet with its choices');
-		// The choices stand apart, with no box around them.
-		expect(await boxed(page)).toEqual({ border: '0px', gap: '8px' });
 	});
 });
 
 test.describe('desktop', () => {
 	test.use(DESKTOP);
 
-	test('the sheet is a dialog: area and severity by keyboard, with hover and focus states', async ({
+	test('the sheet is a dialog: Stop and the Profile link by keyboard, with hover and focus states', async ({
 		page,
 		request
 	}, testInfo) => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
 		await hurts(page);
-		await expect(page.getByRole('dialog', { name: 'This hurts' })).toBeVisible();
+		await expect(page.getByRole('dialog', { name: 'Stopping is always fine' })).toBeVisible();
+		await page.waitForFunction(() =>
+			document
+				.getAnimations()
+				.every(
+					(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+				)
+		);
+		const box = await pain(page).locator('.sheet').boundingBox();
+		expect(box!.width, 'the 480 px dialog').toBeCloseTo(480, 0);
 
-		// The details unfold by keyboard.
-		await toggle(page).focus();
-		await page.keyboard.press('Enter');
-		await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-
-		// The area by keyboard: Space picks, the arrows move the choice.
-		await area(page, 'Neck').focus();
-		await page.keyboard.press('Space');
-		await expect(area(page, 'Neck')).toBeChecked();
-		await page.keyboard.press('ArrowRight');
-		await expect(area(page, 'Shoulder')).toBeChecked();
-		// Tab leaves the group for the severity, where the arrows move the choice too.
-		await page.keyboard.press('Tab');
-		await expect(severity(page, 'Mild')).toBeFocused();
-		await page.keyboard.press('Space');
-		await page.keyboard.press('ArrowDown');
-		await page.keyboard.press('ArrowDown');
-		await expect(severity(page, 'Severe')).toBeChecked();
-		await expect(pain(page).getByTestId('pain-end')).toBeVisible();
-
-		// Back up the reading order: Stop comes before everything else, with a keyboard focus ring.
+		// Tab reaches Stop, then the Profile link, each with a focus ring.
 		const stop = pain(page).getByTestId('pain-stop');
-		for (let i = 0; i < 30 && !(await stop.evaluate((el) => el === document.activeElement)); i++) {
-			await page.keyboard.press('Shift+Tab');
+		const link = pain(page).getByTestId('pain-injuries');
+		for (let i = 0; i < 10 && !(await stop.evaluate((el) => el === document.activeElement)); i++) {
+			await page.keyboard.press('Tab');
 		}
 		await expect(stop).toBeFocused();
 		await expect(stop).toHaveCSS('outline-style', 'solid');
+		await page.keyboard.press('Tab');
+		await expect(link).toBeFocused();
+		expect(await link.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+		expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
-		// Hover strengthens End the workout here's background.
-		const end = pain(page).getByTestId('pain-end');
-		const before = await end.evaluate((el) => getComputedStyle(el).backgroundColor);
-		await end.hover();
-		await expect
-			.poll(() => end.evaluate((el) => getComputedStyle(el).backgroundColor))
-			.not.toBe(before);
+		// Hover strengthens Stop's background and the link's colour.
+		await page.mouse.move(5, 5);
+		const fill = () => stop.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const before = await fill();
+		await stop.hover();
+		await expect.poll(fill).not.toBe(before);
+		const colour = () => link.evaluate((el) => getComputedStyle(el).color);
+		await page.mouse.move(5, 5);
+		const resting = await colour();
+		await link.hover();
+		await expect.poll(colour).not.toBe(resting);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-pain-desktop');
 	});

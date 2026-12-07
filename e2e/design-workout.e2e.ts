@@ -570,7 +570,7 @@ test.describe('/design → Workout', () => {
 		await expect(editor.getByTestId('fix-reason')).toHaveText('Not sent. Weight: Up to 1000 kg.');
 		await expect(editor.getByTestId('edit-load')).toHaveCount(1);
 		await expect(editor.getByTestId('edit-amount')).toHaveCount(1);
-		await expect(editor.getByTestId('rpe-chips')).toHaveCount(0);
+		await expect(editor.getByTestId('edit-rpe')).toHaveCount(0);
 		await expect(editor.getByTestId('save-set')).toHaveText('Save and send');
 		await expectHitAreas(editor.getByRole('button'));
 		await captureScreen(page, test.info(), 'design-workout-sync-fix');
@@ -698,7 +698,7 @@ test.describe('/design → Workout', () => {
 			await pick(panel, 'set-kind', 'Barbell');
 			await panel.getByTestId('set-screen-specimen').getByTestId('set-hint').click();
 			const sheet = page.getByTestId('exercise-history-sheet');
-			await expect(sheet.getByTestId('history-best')).toContainText('Best estimated max 123.5 kg');
+			await expect(sheet).toHaveAccessibleDescription('Best estimated max 123.5 kg');
 			await expect(sheet.getByTestId('history-session')).toHaveCount(2);
 			await captureScreen(page, test.info(), 'design-workout-history');
 			await page.keyboard.press('Escape');

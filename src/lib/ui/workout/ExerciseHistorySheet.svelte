@@ -1,22 +1,25 @@
 <!--
   @component
-  A lift's last times (Instrument v2, spec v2/16 section 8), in a BottomSheet (a centred dialog
-  from 1024 px), code-split and loaded when an exercise is tapped: in a History workout's detail,
-  on the workout screen (the set screen's hint), and by exercise id alone (no name, no session on
-  the device) from an exercise source in a coach answer.
-  - A lead with its best estimated max ('Best estimated max 123.5 kg'), then one row a session,
-    newest first: its day, its sets ('4 × 5') and its heaviest load, a page at a time (Show older).
-    A page is 20 sets, so while one follows, the session the last set belongs to may go on there:
-    it waits for Show older rather than be summed from part of its sets.
-    A row is not a link: from the workout it must not leave the workout. Every set stays on that
-    session's History page, and the rep maxes on the exercise's Progress page.
+  A lift's last times (Instrument v2: v2/16d's rows, v2/11h's lines, Paper S10), in a BottomSheet
+  (a centred dialog from 1024 px), code-split and loaded when an exercise is tapped: in a History
+  workout's detail, on the workout screen (the set's hint), and by exercise id alone (no name, no
+  session on the device) from an exercise source in a coach answer.
+  - The best estimated max is the sheet's line under its title ('Best estimated max 123.5 kg'),
+    then one line a session, newest first: its day ('Wed 11 Nov'), its heaviest load ('97.5 kg',
+    'Bodyweight', or a timed exercise's longest hold) and its sets' amounts ('5, 5, 5, 5'), a page
+    at a time (Show older). A page is 20 sets, so while one follows, the session the last set
+    belongs to may go on there: it waits for Show older rather than be summed from part of its
+    sets. A line is not a link: from the workout it must not leave the workout. Every set stays on
+    that session's History page.
+  - After the sessions, the heaviest weight lifted for each rep count ('5 reps', '100 kg', the day)
+    in the same shape.
   - Each state is one line and at most one thing to do. Offline it asks nothing: it shows the
     session this device already has (`fallback`: the kit's previous session, or the one attached
-    to the workout) as one row and says so, or that it has none. By exercise id alone it says the
+    to the workout) as one line and says so, or that it has none. By exercise id alone it says the
     history needs a connection, with Try again.
   - A request that fails, or gets no answer within HISTORY_TIMEOUT_MS, is one red line with Try again.
-  - See this lift in Progress opens the exercise's Progress page (/progress/exercises/[id]) from
-    any of its states, but not for an exercise that is gone.
+  - See trends opens the exercise's Progress page (/progress/exercises/[id]) from any of its
+    states, but not for an exercise that is gone.
   - Ask the coach opens Coach with 'How has my <exercise> progressed?' about it (a link:
     ui/ask-link.ts, so the workout loads no coach module). Not by exercise id alone: that sheet is
     already over a conversation.
@@ -36,13 +39,16 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import { tick, untrack } from 'svelte';
 	import {
 		bestWords,
-		deviceSessionWords,
+		deviceRowWords,
+		historyRowWords,
 		offlineWords,
-		sessionWords,
-		sheetTitle
+		repMaxWords,
+		sheetTitle,
+		type HistoryRowWords
 	} from './history-words.ts';
 
 	interface Props {
@@ -139,12 +145,23 @@
 	const rows = $derived(
 		sessions.map((session) => ({
 			key: session.workoutId,
-			...sessionWords(session, history?.exercise)
+			...historyRowWords(session, history?.exercise)
 		}))
 	);
-	const best = $derived(history?.records.bestE1rm && bestWords(history.records.bestE1rm));
+	/** The heaviest weight for each rep count, fewest reps first. */
+	const bests = $derived(
+		(history?.records.repMaxes ?? [])
+			.toSorted((a, b) => a.reps - b.reps)
+			.map((m) => repMaxWords(m, history?.exercise))
+	);
+	/** The sheet's line under its title: the estimate, once the history is here and has a best. */
+	const bestLine = $derived(
+		status === 'ready' && history?.records.bestE1rm
+			? bestWords(history.records.bestE1rm)
+			: undefined
+	);
 	const fallback = $derived(shown?.fallback ?? null);
-	const device = $derived(fallback && deviceSessionWords(fallback, shown?.exercise));
+	const device = $derived(fallback && deviceRowWords(fallback, shown?.exercise));
 	const offline = $derived(offlineWords(shown));
 	const question = $derived(shown?.name === undefined ? null : ASK_QUESTIONS.exercise(shown.name));
 </script>
@@ -152,18 +169,18 @@
 <BottomSheet
 	bind:open
 	title={sheetTitle(shown, history)}
-	description="Last performances"
+	description={bestLine}
 	{onclose}
 	data-testid="exercise-history-sheet"
 >
 	<div class="body" data-state={status} bind:this={content}>
 		{#if status === 'loading'}
 			<p class="visually-hidden" role="status">Loading history…</p>
-			<ul class="sessions" role="list" aria-busy="true" data-testid="exercise-history-loading">
-				<li class="session"></li>
-				<li class="session"></li>
-				<li class="session"></li>
-			</ul>
+			<ol class="sessions" role="list" aria-busy="true" data-testid="exercise-history-loading">
+				{#each [0, 1, 2] as n (n)}
+					<li class="session"><Skeleton height="1rem" width="60%" /></li>
+				{/each}
+			</ol>
 		{:else if status === 'failed'}
 			<div class="line" data-tone="danger" data-testid="exercise-history-error">
 				<p role="alert">Couldn’t load this history.</p>
@@ -174,11 +191,11 @@
 			<p class="line" data-testid="exercise-history-offline">
 				You’re offline. Showing the last session saved on this device.
 			</p>
-			<ul class="sessions" role="list">
+			<ol class="sessions" role="list" data-testid="history-sessions">
 				<li class="session" data-testid="history-session">
 					{@render columns(device)}
 				</li>
-			</ul>
+			</ol>
 		{:else if status === 'offline'}
 			<div class="line" data-testid="exercise-history-offline">
 				<p>{offline}</p>
@@ -190,19 +207,18 @@
 				This exercise is no longer in your exercises.
 			</p>
 		{:else}
-			{#if best}<p class="lead" data-testid="history-best">{best}</p>{/if}
 			{#if rows.length === 0}
 				<p class="line" data-testid="history-none">
 					No sets logged yet. They show here after your first session.
 				</p>
 			{:else}
-				<ul class="sessions" role="list">
+				<ol class="sessions" role="list" data-testid="history-sessions">
 					{#each rows as row (row.key)}
 						<li class="session" data-testid="history-session">
 							{@render columns(row)}
 						</li>
 					{/each}
-				</ul>
+				</ol>
 			{/if}
 			<p class="visually-hidden" role="status">
 				{older === 'loading' ? 'Loading older sessions…' : ''}
@@ -223,42 +239,48 @@
 					<Button variant="link" onclick={retryOlder}>Try again</Button>
 				</div>
 			{/if}
+			{#if bests.length > 0}
+				<ol
+					class="bests"
+					role="list"
+					aria-label="Heaviest for each rep count"
+					data-testid="history-rep-prs"
+				>
+					{#each bests as best, i (i)}
+						<li class="session">{@render columns(best)}</li>
+					{/each}
+				</ol>
+			{/if}
 		{/if}
-		{#if shown && status !== 'not-found'}
-			<ListRow
-				title="See this lift in Progress"
-				href={resolve('/(app)/progress/exercises/[id]', { id: shown.exerciseId })}
-				data-testid="history-trends"
-			/>
-		{/if}
-		{#if question}
-			<ListRow
-				title="Ask the coach"
-				subtitle={question}
-				href={askHref(question, 'exercise', { type: 'exercise', id: shown!.exerciseId })}
-				data-testid="ask-coach"
-			/>
-		{/if}
+		<div class="rows">
+			{#if shown && status !== 'not-found'}
+				<ListRow
+					title="See trends"
+					href={resolve('/(app)/progress/exercises/[id]', { id: shown.exerciseId })}
+					data-testid="history-trends"
+				/>
+			{/if}
+			{#if question}
+				<ListRow
+					title="Ask the coach"
+					subtitle={question}
+					href={askHref(question, 'exercise', { type: 'exercise', id: shown!.exerciseId })}
+					data-testid="ask-coach"
+				/>
+			{/if}
+		</div>
 	</div>
 </BottomSheet>
 
-{#snippet columns(words: { day: string; sets: string; load: string })}
-	<span class="day">{words.day}</span>
-	<span class="sets">{words.sets}</span>
-	<span class="load">{words.load}</span>
+{#snippet columns(words: HistoryRowWords)}
+	<span class="date">{words.date}</span>
+	<span class="top">{words.top}</span>
+	<span class="amounts">{words.amounts}</span>
 {/snippet}
 
 <style>
 	.body {
 		min-height: 16rem;
-	}
-
-	/* The best estimated max: a lead over the rows, as quiet as their sets. */
-	.lead {
-		margin: 0;
-		padding: var(--space-1-5) 0 var(--space-4);
-		font: var(--type-secondary);
-		color: var(--color-text-secondary);
 	}
 
 	/* A state in one line, and the one thing to do about it beside it. */
@@ -282,23 +304,47 @@
 	}
 
 	/*
-	 * Rows of 60 px with a hairline under each, the last session's too: the link rows follow in the
-	 * same list, and the last of them (a ListRow) has none.
+	 * Lines of 60 px with a hairline under each but the list's last: Show older, the rep bests and
+	 * the link rows each start their own block.
 	 */
-	.sessions {
+	.sessions,
+	.bests {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
+	.bests {
+		margin-top: var(--space-5);
+	}
+
+	.rows {
+		margin-top: var(--space-5);
+	}
+
 	.session {
 		display: flex;
 		align-items: center;
+		column-gap: var(--space-3);
 		min-height: 3.75rem; /* 60, Paper: no token */
 		border-bottom: 1px solid var(--color-hairline);
 	}
 
-	.day {
+	.session:last-child {
+		border-bottom: 0;
+	}
+
+	/* The date: 15/18 secondary in 7 rem (Paper 112, no token). */
+	.date {
+		flex: none;
+		width: 7rem;
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18, v2/10's no-token rule */
+		color: var(--color-text-secondary);
+	}
+
+	/* The top: 17/22 in the text colour, taking what the others leave. */
+	.top {
 		flex: 1 1 0;
 		min-width: 0;
 		overflow-wrap: anywhere;
@@ -306,33 +352,25 @@
 		color: var(--color-text);
 	}
 
-	/* Columns of 64 and 88 px (Paper: no tokens) that give way to a longer word ('Warm-up only'). */
-	.sets,
-	.load {
-		flex: none;
+	/* The amounts: 15/18 secondary, right-aligned in at least 6 rem (Paper 96), wrapping at a comma. */
+	.amounts {
+		flex: 0 1 auto;
+		min-width: 6rem;
+		max-width: 50%;
 		text-align: end;
-		white-space: nowrap;
-	}
-
-	.sets {
-		min-width: 4rem;
 		font: var(--type-secondary);
+		line-height: 1.2;
 		color: var(--color-text-secondary);
 	}
 
-	.load {
-		min-width: 5.5rem;
-		font: var(--type-row);
-		color: var(--color-text);
-	}
-
 	/* After the shorthands above, which reset it. */
-	.sets,
-	.load {
+	.date,
+	.top,
+	.amounts {
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* Show older: a 60 px row in words, as the History list's. */
+	/* Show older: a 60 px row in words, as the History list's, under the sessions' last. */
 	.older {
 		display: block;
 		box-sizing: border-box;
@@ -341,7 +379,7 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-		border-bottom: 1px solid var(--color-hairline);
+		border-top: 1px solid var(--color-hairline);
 		background: none;
 		font: var(--type-row);
 		color: var(--color-text-secondary);

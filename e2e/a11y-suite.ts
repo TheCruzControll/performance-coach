@@ -462,7 +462,9 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 				// Opened from the set's hint, which reads last time (v2/10d).
 				await pick(panel, 'set-kind', 'Barbell');
 				await panel.getByTestId('set-screen-specimen').getByTestId('set-hint').click();
-				await expect(page.getByTestId('history-best')).toBeVisible();
+				await expect(page.getByTestId('exercise-history-sheet')).toHaveAccessibleDescription(
+					/^Best estimated max /
+				);
 				await page.waitForTimeout(300);
 				expect(await audit(page), 'the history sheet over the set screen').toEqual([]);
 			});

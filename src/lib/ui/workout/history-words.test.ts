@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { ExerciseHistory, HistorySet } from '#lib/client/workout/exercise-history.ts';
 import type { LoadType, Measure } from '#lib/domain/training/vocabulary.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
-import { loadWords, setsWords } from '../../../routes/(app)/progress/workouts/[[id]]/past-words.ts';
+import { loadWords } from '../../../routes/(app)/progress/workouts/[[id]]/past-words.ts';
 import {
 	bestWords,
 	dayOf,
-	deviceSessionWords,
+	deviceRowWords,
+	historyRowWords,
 	offlineWords,
-	sessionWords,
+	repMaxWords,
 	sheetTitle
 } from './history-words.ts';
 
@@ -54,25 +55,36 @@ const set = (fields: Partial<HistorySet> = {}): HistorySet => ({ ...SET, ...fiel
 const session = (sets: HistorySet[]) => ({ at: SET.performedAt, sets });
 const SQUAT = { measure: 'reps', loadType: 'external' } as const;
 
-describe('sessionWords', () => {
-	it('is the day, the working sets and the heaviest load', () => {
+describe('historyRowWords', () => {
+	it('is the day, the heaviest load and the working sets’ reps', () => {
 		const sets = [set(), set(), set(), set()];
-		expect(sessionWords(session(sets), SQUAT, 'UTC')).toEqual({
-			day: 'Wed 4 Nov',
-			sets: '4 × 5',
-			load: '100 kg'
+		expect(historyRowWords(session(sets), SQUAT, 'UTC')).toEqual({
+			date: 'Wed 4 Nov',
+			top: '100 kg',
+			amounts: '5, 5, 5, 5'
 		});
 	});
 
-	it('gives a range of reps, least to most, and the heaviest of different loads', () => {
+	it('names the day of the first set, not the last', () => {
+		const first = set({ performedAt: '2026-11-04T10:00:00.000Z' });
+		const last = set({ performedAt: '2026-11-04T23:30:00.000Z' });
+		expect(historyRowWords({ at: last.performedAt, sets: [first, last] }, SQUAT, 'UTC').date).toBe(
+			'Wed 4 Nov'
+		);
+		expect(
+			historyRowWords({ at: '2026-11-05T00:30:00.000Z', sets: [first, last] }, SQUAT, 'UTC').date
+		).toBe('Wed 4 Nov');
+	});
+
+	it('lists each set’s reps in the order they were done, and the heaviest of different loads', () => {
 		const sets = [
 			set({ weight: 100, reps: 5 }),
 			set({ weight: 102.5, reps: 4 }),
 			set({ weight: 90, reps: 5 })
 		];
-		expect(sessionWords(session(sets), SQUAT, 'UTC')).toMatchObject({
-			sets: '3 × 4–5',
-			load: '102.5 kg'
+		expect(historyRowWords(session(sets), SQUAT, 'UTC')).toMatchObject({
+			top: '102.5 kg',
+			amounts: '5, 4, 5'
 		});
 	});
 
@@ -82,80 +94,98 @@ describe('sessionWords', () => {
 			set({ weight: 100 }),
 			set({ isSkipped: true, weight: 120 })
 		];
-		expect(sessionWords(session(sets), SQUAT, 'UTC')).toMatchObject({
-			sets: '1 × 5',
-			load: '100 kg'
+		expect(historyRowWords(session(sets), SQUAT, 'UTC')).toMatchObject({
+			top: '100 kg',
+			amounts: '5'
 		});
 	});
 
-	it('says Not done, with no load, when every set was skipped, and Warm-up only for a warm-up', () => {
-		expect(sessionWords(session([set({ isSkipped: true })]), SQUAT, 'UTC')).toMatchObject({
-			sets: 'Not done',
-			load: ''
+	it('says Not done, with no top, when every set was skipped, and Warm-up only for a warm-up', () => {
+		expect(historyRowWords(session([set({ isSkipped: true })]), SQUAT, 'UTC')).toMatchObject({
+			top: '',
+			amounts: 'Not done'
 		});
-		expect(sessionWords(session([set({ isWarmup: true })]), SQUAT, 'UTC')).toMatchObject({
-			sets: 'Warm-up only',
-			load: ''
+		expect(historyRowWords(session([set({ isWarmup: true })]), SQUAT, 'UTC')).toMatchObject({
+			top: '',
+			amounts: 'Warm-up only'
 		});
 	});
 
-	it('says a time as a duration and a distance in metres', () => {
+	it('says the longest hold of a timed exercise, and its times', () => {
 		const held = { measure: 'time', loadType: 'none' } as const;
 		const plank = [
 			set({ reps: null, seconds: 45, weight: null }),
-			set({ reps: null, seconds: 45, weight: null })
+			set({ reps: null, seconds: 40, weight: null })
 		];
-		expect(sessionWords(session(plank), held, 'UTC')).toMatchObject({ sets: '2 × 0:45', load: '' });
+		expect(historyRowWords(session(plank), held, 'UTC')).toMatchObject({
+			top: '0:45',
+			amounts: '0:45, 0:40'
+		});
+	});
+
+	it('says a distance in metres, under the weight carried', () => {
 		const carry = { measure: 'distance', loadType: 'external' } as const;
 		const carries = [
 			set({ reps: null, metres: 400, weight: 32 }),
 			set({ reps: null, metres: 400, weight: 32 })
 		];
-		expect(sessionWords(session(carries), carry, 'UTC')).toMatchObject({
-			sets: '2 × 400 m',
-			load: '32 kg'
+		expect(historyRowWords(session(carries), carry, 'UTC')).toMatchObject({
+			top: '32 kg',
+			amounts: '400 m, 400 m'
 		});
+	});
+
+	it('says Bodyweight when no working set has a weight', () => {
+		const pullUp = { measure: 'reps', loadType: 'bodyweight' } as const;
+		expect(
+			historyRowWords(
+				session([set({ reps: 8, weight: null }), set({ reps: 7, weight: null })]),
+				pullUp,
+				'UTC'
+			)
+		).toMatchObject({ top: 'Bodyweight', amounts: '8, 7' });
+		const none = { measure: 'reps', loadType: 'none' } as const;
+		expect(historyRowWords(session([set({ weight: null })]), none, 'UTC').top).toBe('Bodyweight');
 	});
 
 	it('signs an added weight with a plus and the least help with a minus (U+2212)', () => {
 		const pullUp = { measure: 'reps', loadType: 'bodyweight' } as const;
-		expect(sessionWords(session([set({ reps: 6, weight: 10 })]), pullUp, 'UTC').load).toBe(
+		expect(historyRowWords(session([set({ reps: 6, weight: 10 })]), pullUp, 'UTC').top).toBe(
 			'+10 kg'
 		);
-		expect(sessionWords(session([set({ reps: 6, weight: null })]), pullUp, 'UTC').load).toBe('');
 		const assisted = { measure: 'reps', loadType: 'assisted' } as const;
 		const help = [set({ weight: null, assistance: 30 }), set({ weight: null, assistance: 20 })];
-		expect(sessionWords(session(help), assisted, 'UTC').load).toBe('\u221220 kg');
+		expect(historyRowWords(session(help), assisted, 'UTC').top).toBe('\u221220 kg');
 	});
 
 	it('keeps a set’s own unit', () => {
 		const lb = [set({ weight: 225, unit: 'lb' })];
-		expect(sessionWords(session(lb), SQUAT, 'UTC').load).toBe('225 lb');
+		expect(historyRowWords(session(lb), SQUAT, 'UTC').top).toBe('225 lb');
 	});
 
 	it('reads the measure and the load off the sets when the exercise is not known', () => {
-		expect(sessionWords(session([set()]), undefined, 'UTC')).toMatchObject({
-			sets: '1 × 5',
-			load: '100 kg'
+		expect(historyRowWords(session([set()]), undefined, 'UTC')).toMatchObject({
+			top: '100 kg',
+			amounts: '5'
 		});
 		const timed = [set({ reps: null, seconds: 30, weight: null })];
-		expect(sessionWords(session(timed), undefined, 'UTC')).toMatchObject({
-			sets: '1 × 0:30',
-			load: ''
+		expect(historyRowWords(session(timed), undefined, 'UTC')).toMatchObject({
+			top: '0:30',
+			amounts: '0:30'
 		});
 		const helped = [set({ weight: null, assistance: 20 })];
-		expect(sessionWords(session(helped), undefined, 'UTC').load).toBe('\u221220 kg');
+		expect(historyRowWords(session(helped), undefined, 'UTC').top).toBe('\u221220 kg');
 	});
 
-	it('is the same row History’s exercise row draws, for every kind of exercise and set', () => {
+	it('counts the sets when a set holds no amount', () => {
+		const none = [set({ reps: null }), set({ reps: null })];
+		expect(historyRowWords(session(none), SQUAT, 'UTC').amounts).toBe('2 sets');
+		expect(historyRowWords(session([set({ reps: null })]), SQUAT, 'UTC').amounts).toBe('1 set');
+	});
+
+	it('shows the load History’s exercise row shows, for every kind of exercise and set', () => {
 		const cases: { measure: Measure; loadType: LoadType; sets: HistorySet[] }[] = [
 			{ measure: 'reps', loadType: 'external', sets: [set(), set({ reps: 8, weight: 90 })] },
-			{
-				measure: 'reps',
-				loadType: 'external',
-				sets: [set({ isWarmup: true }), set({ isSkipped: true })]
-			},
-			{ measure: 'reps', loadType: 'external', sets: [set({ isWarmup: true })] },
 			{
 				measure: 'reps',
 				loadType: 'external',
@@ -174,14 +204,6 @@ describe('sessionWords', () => {
 			},
 			{ measure: 'reps', loadType: 'assisted', sets: [set({ weight: null, assistance: null })] },
 			{
-				measure: 'time',
-				loadType: 'none',
-				sets: [
-					set({ reps: null, seconds: 30, weight: null }),
-					set({ reps: null, seconds: 45, weight: null })
-				]
-			},
-			{
 				measure: 'distance',
 				loadType: 'external',
 				sets: [
@@ -196,34 +218,68 @@ describe('sessionWords', () => {
 			}
 		];
 		for (const { measure, loadType, sets } of cases) {
-			const row = sessionWords(session(sets), { measure, loadType }, 'UTC');
-			expect(row.sets, `${measure} ${loadType} sets`).toBe(setsWords(sets, measure));
-			expect(row.load, `${measure} ${loadType} load`).toBe(
-				loadWords(sets, setFields(measure, loadType))
+			const row = historyRowWords(session(sets), { measure, loadType }, 'UTC');
+			// History's own row says nothing for bodyweight alone; this line says so.
+			expect(row.top, `${measure} ${loadType} load`).toBe(
+				loadWords(sets, setFields(measure, loadType)) || 'Bodyweight'
 			);
 		}
 	});
 });
 
-describe('deviceSessionWords', () => {
+describe('deviceRowWords', () => {
 	it('is the session this device holds, on its own day, with no exercise to read', () => {
 		const { id: _id, workoutId: _w, setIndex: _s, performedAt: _p, isSkipped: _k, ...logged } = SET;
-		expect(
-			deviceSessionWords({ date: '2026-11-02', sets: [logged, logged, logged, logged] })
-		).toEqual({
-			day: 'Mon 2 Nov',
-			sets: '4 × 5',
-			load: '100 kg'
+		expect(deviceRowWords({ date: '2026-11-02', sets: [logged, logged, logged, logged] })).toEqual({
+			date: 'Mon 2 Nov',
+			top: '100 kg',
+			amounts: '5, 5, 5, 5'
 		});
 	});
 
-	it('reads an added weight as the history’s rows do when its opener knew the exercise', () => {
+	it('reads an added weight as the history’s lines do when its opener knew the exercise', () => {
 		const { id: _id, workoutId: _w, setIndex: _s, performedAt: _p, isSkipped: _k, ...logged } = SET;
 		const previous = { date: '2026-11-02', sets: [{ ...logged, weight: 10 }] };
-		expect(deviceSessionWords(previous).load).toBe('10 kg');
-		expect(deviceSessionWords(previous, { measure: 'reps', loadType: 'bodyweight' }).load).toBe(
+		expect(deviceRowWords(previous).top).toBe('10 kg');
+		expect(deviceRowWords(previous, { measure: 'reps', loadType: 'bodyweight' }).top).toBe(
 			'+10 kg'
 		);
+	});
+});
+
+describe('repMaxWords', () => {
+	it('is the reps, the weight lifted in the unit it was logged in, and the day', () => {
+		expect(repMaxWords({ reps: 5, weightKg: 100, set: SET }, undefined, 'UTC')).toEqual({
+			date: '5 reps',
+			top: '100 kg',
+			amounts: 'Wed 4 Nov'
+		});
+		expect(
+			repMaxWords(
+				{ reps: 1, weightKg: 102.058, set: { ...SET, weight: 225, unit: 'lb' } },
+				undefined,
+				'UTC'
+			)
+		).toEqual({
+			date: '1 rep',
+			top: '225 lb',
+			amounts: 'Wed 4 Nov'
+		});
+	});
+
+	it('signs a load as the session lines do: an added weight with a plus, a barbell weight bare', () => {
+		const added = { measure: 'reps', loadType: 'bodyweight' } as const;
+		const barbell = { measure: 'reps', loadType: 'external' } as const;
+		const max = { reps: 8, weightKg: 10, set: { ...SET, weight: 10 } };
+		expect(repMaxWords(max, added, 'UTC').top).toBe('+10 kg');
+		expect(repMaxWords(max, barbell, 'UTC').top).toBe('10 kg');
+		// The same words as the session line says for the same set.
+		const session = historyRowWords(
+			{ at: SET.performedAt, sets: [{ ...SET, weight: 10 }] },
+			added,
+			'UTC'
+		);
+		expect(repMaxWords(max, added, 'UTC').top).toBe(session.top);
 	});
 });
 

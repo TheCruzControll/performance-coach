@@ -200,6 +200,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   reason `equipment_unavailable` (Q11; the alternative is `situational`, neutral). D7's confirm
   ('I'll open with: can we change today's workout?') is not built: 'Ask the coach about it' opens
   Coach with the question as before (Q18). Closes when the owner answers.
+- **v2/11h's defaults the owner has not confirmed (spec Q15 to Q17).** The strength workout's
+  Something hurts is Stop alone (Q15): where it hurts, how bad, a note, the gentler options for the
+  area and End the workout here are gone from it, so a report there has no area or severity; the
+  safer alternative is the exercise sheet's Swap it for today, and ending is the ×'s Finish here.
+  The run, the class and Fix keep their pain sheet. The history sheet's line is the best estimate,
+  not 'Up 10 kg in four weeks' (Q16: no trend rule yet), and it lists the heaviest weight for each
+  rep count after the sessions (Q17; v2/16d had left them to Progress). The spec's own example
+  reads 'take you to romanian deadlift'; the as-built `inSentence` keeps the proper adjective, so
+  the sheet says 'Romanian deadlift' (D7). Closes when the owner answers.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -470,13 +479,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The set edit sheet keeps 56 px controls (v2 is 60) in its edit mode until v2/11.** Button and
-  IconButton `lg` are 60 px everywhere else, and the set screen's numbers sheet has them since
-  v2/10d (its test is "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in
-  `e2e/workout-log.e2e.ts`). Editing a logged set (`src/routes/workout/SetEditSheet.svelte`) pins
-  its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
-  56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
-  v2/11 restyles the editor (C3) and removes the pin.
 - **`v2/12d` is 0.5 KB over its precache share.** CI measured its first head at 292 files and
   1,054.8 KB decoded (run 47772556842), +1.0 KB over the merge base's 1,053.8 KB, where the row's
   share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
@@ -1413,6 +1415,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **No e2e opens the Fix editor on a refused skip (`v2/11g` fix round).** A refused `set.skip` opens
+  the editor on the undo step: the dialog stays named 'Fix set n' and 'Undo skipping set n?' is a
+  line under the red 'Not sent.' one. No sync spec raises a refusal of a skip
+  cheaply (a skip carries a place and a unit, no value to bound), so that screen is read from the
+  markup only. Closed by: a refusal the server gives a skip, injected in `workout-sync.serial`.
 - **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Proven by CI's e2e run on
   the fix round's head (run 47802006615: 23 of 23 in `e2e/progress-weight.serial.e2e.ts`): Log, the
   replaced day, Which day?, An earlier day, offline, the failed chunk and its Try again, the first
@@ -1450,8 +1457,8 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   §15 allows +0.3 KB), `/workout/run` 58.2 to 58.9 KB (+0.7 KB) and the precache 1,077.3 to
   1,080.2 KB (+2.9 KB, §15 allows +1.5 KB); the limits are 62 KB and 1,100 KB
   (docs/performance.md). The strength view hosts the picker's and the form's screens in the
-  initial chunk. `v2/11f` took the precache back by 3.0 KB (1,081.8 KB on the builder's Node
-  build of its base, to CI's 294 files and 1,078.8 KB, run 47799771239) and left `/workout` at
+  initial chunk. `v2/11f` took the precache back by 2.2 KB (1,081.8 KB on the builder's Node
+  build of its base, to CI's 294 files and 1,079.6 KB, run 47804023303) and left `/workout` at
   58.9 KB JS and 8.7 KB CSS and `/workout/run` at 58.5 KB. Closed by: a later row's deletion
   taking `/workout` back (`v2/11h`'s and `v2/11i`'s), or the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The

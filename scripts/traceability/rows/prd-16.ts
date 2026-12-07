@@ -102,7 +102,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The v2 tokens are in place, but screens still pin pre-v2 values until their v2 rows: the workout logger and set edit sheet keep 56 px controls (v2 is 60) and a 20 px gutter (v2 is 28), and cards, stat tiles, chips and segmented controls remain (docs/known-issues.md). No guard fails a raw colour or size outside tokens.css.',
+			why: 'The v2 tokens are in place, but screens still pin pre-v2 values until their v2 rows: cards, stat tiles, chips and segmented controls remain (docs/known-issues.md). No guard fails a raw colour or size outside tokens.css.',
 			closes:
 				'v2/10 and the other v2 screen rows remove the pins (and the known issues), and a guard in scripts/layout-rules.ts refuses raw colours in component styles',
 			who: 'agent'
