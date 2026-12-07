@@ -1,13 +1,15 @@
 /**
- * Logging an other session on /workout/session against the real server (sync 'real'): the
- * fixture's Muay Thai class, seeded as an ad-hoc workout, saved with its minutes, effort and
- * metrics and stored in Postgres; the page is How was it?: the duration's stepper, the effort
- * question inline, then What kind and the metrics as rows, each opening its sheet, and Add a note
- * under Save; a change after it synced edits the one record with one audit row; an
+ * A class or other session on /workout/session against the real server (sync 'real'), in focus
+ * mode (v2/13f): the fixture's Muay Thai class, seeded as an ad-hoc workout, is its live screen
+ * (the title, the class clock, one hint, Finish and Something hurts); Finish, or the × menu's
+ * Finish workout, is How was it?: the duration's stepper, the effort question inline, then What
+ * kind and the metrics as rows, each opening its sheet, and Add a note under Save; Save is the one
+ * way to save and ends the class, stored in Postgres with its minutes, effort and metrics. An
  * ad-hoc conditioning session takes a metric of the owner's own; a refused other.log on a planned
- * class is fixed from the sync sheet; a reload restores what was changed but not saved. Each test
- * asserts only its own workout's rows, by client id. Serial, with the other workout specs that
- * write Postgres (the refused change's test stores a program, which empties the workouts).
+ * class is fixed from the sync sheet; a reload restores what was changed but not saved, on the
+ * live screen. Each test asserts only its own workout's rows, by client id. Serial, with the
+ * other workout specs that write Postgres (the refused change's test stores a program, which
+ * empties the workouts).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -15,12 +17,15 @@ import type { CustomMetric } from '../src/lib/domain/training/types';
 import type { OtherKit } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { BELOW_DESKTOP_WIDTH, boxOf, DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
-import { layoutWidth, tokenPx } from './desktop';
+import { layoutWidth } from './desktop';
 import { seedProgram } from './program-support';
 import { captureScreen, query } from './support';
 import {
+	expectFocusColumn,
 	gotoWorkout,
+	historyAfterDone,
 	injectMutation,
+	openMenu,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
@@ -35,10 +40,13 @@ test.beforeAll(async () => {
 	kit = { ...planned, plannedLineage: null, plannedSessionId: null, programId: null };
 });
 
+/** The live screen (F7). */
 const entry = (page: Page) => page.getByTestId('session-entry');
+/** How was it? (F8). */
+const after = (page: Page) => page.getByTestId('session-after');
 const stepper = (scope: Locator, testId: string) =>
 	scope.getByTestId(testId).getByRole('spinbutton');
-/** The session's title: the workout header's. */
+/** The session's title: the top line's heading, visually hidden. */
 const title = (page: Page) => page.getByTestId('workout-header').getByRole('heading', { level: 1 });
 const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const effortGroup = (page: Page) => page.getByTestId('effort');
@@ -46,6 +54,7 @@ const effortRadio = (page: Page, n: string) =>
 	effortGroup(page).getByRole('radio', { name: n, exact: true });
 const save = (page: Page) => page.getByTestId('save-session');
 const pill = (page: Page) => page.getByTestId('sync-pill');
+const OWN_HINT = 'The clock is all there is to do. Finish when you’re out.';
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 
 async function type(field: Locator, text: string) {
@@ -89,6 +98,29 @@ async function open(page: Page) {
 	await gotoWorkout(page, 'other', { sync: 'real' });
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 }
+
+/** Finish on the live screen: How was it? comes, with its heading focused. */
+async function toAfter(page: Page) {
+	await page.getByTestId('class-finish').click();
+	await expect(after(page)).toBeVisible();
+	await expect(after(page).getByRole('heading', { name: 'How was it?' })).toBeFocused();
+}
+
+/** The live screen, then How was it?: the page as Save is reached. */
+async function openAfter(page: Page) {
+	await open(page);
+	await toAfter(page);
+}
+
+/** The workout's stored finish. */
+const finishOf = async (workoutId: string) =>
+	(
+		await query<{ status: string; seconds: number | null; rpe: number | null }>(
+			`select status, duration_s as seconds, session_rpe::float8 as rpe
+			   from workouts where client_id = $1`,
+			[workoutId]
+		)
+	)[0];
 
 const recordOf = async (workoutId: string) =>
 	query<{
@@ -139,16 +171,27 @@ test.describe('logging an other session', () => {
 		const workoutId = await seedWorkout(page, kit);
 		await open(page);
 		await expect(title(page)).toHaveText('Muay Thai class');
-		await expect(page.getByTestId('session-after').getByRole('heading', { level: 2 })).toHaveText(
-			'How was it?'
-		);
+
+		// The live screen (F7): the title, the class clock, one hint, and the two ways out.
+		await expect(page).toHaveTitle('Muay Thai class · Session · Performance Coach');
+		await expect(page.getByTestId('session-label')).toHaveText('Muay Thai class');
+		await expect(page.getByTestId('stopwatch')).toHaveAccessibleName(/^Class time, 12:\d\d$/);
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+		await expect(page.getByTestId('class-finish')).toHaveText('Finish');
+		await expect(page.getByTestId('session-hurts')).toHaveText('Something hurts');
+		await expect(after(page)).toHaveCount(0);
+		await expect(page.getByTestId('save-session')).toHaveCount(0);
+		await captureScreen(page, testInfo, 'workout-muay-thai-live');
+		await audit(page, 'the live class');
+
+		// Finish is How was it? (F8): the top line's way back, and the focus on its heading.
+		await toAfter(page);
+		await expect(after(page).getByRole('heading', { level: 2 })).toHaveText('How was it?');
 		await expect(page).toHaveTitle('How was it? · Session · Performance Coach');
-		// Ad hoc: its own line, not a plan's.
-		await expect(page.getByTestId('session-line')).toHaveText(/ · your own session$/);
-		await expect(page.getByTestId('session-plan')).toHaveCount(0);
+		await expect(page.getByTestId('keep-going')).toHaveText(/^\s*Workout\s*$/);
 		await expect(page.getByTestId('session-kind')).toContainText('Class');
 		// The stopwatch's minutes until changed: the workout started 12 minutes ago.
-		await expect(stepper(entry(page), 'session-duration')).toHaveValue('12');
+		await expect(stepper(after(page), 'session-duration')).toHaveValue(/^1[23]$/);
 		// The effort question is on the page, none picked, and Leave it out waits for a pick.
 		await expect(page.getByTestId('effort-clear')).toBeHidden();
 		await expect(effortGroup(page).getByRole('radio')).toHaveCount(10);
@@ -162,8 +205,10 @@ test.describe('logging an other session', () => {
 		await expect((await metric(page, 'rounds')).getByRole('spinbutton')).toHaveValue('6');
 		await audit(page, 'a metric’s sheet over How was it?');
 		await closeSheets(page);
-		await expect(page.getByTestId('session-status')).toHaveText('Not saved yet');
+		// Save ends the class whatever was changed: it is there, enabled, with no status word.
 		await expect(save(page)).toHaveText('Save class');
+		await expect(save(page)).toBeEnabled();
+		await expect(page.getByTestId('session-status')).toHaveCount(0);
 
 		// What kind is a pick: a tap picks and closes, and the row says it.
 		await page.getByTestId('session-kind').click();
@@ -176,7 +221,7 @@ test.describe('logging an other session', () => {
 		await expect(page.getByTestId('session-kind')).toContainText('Class');
 		await expect(save(page)).toHaveText('Save class');
 
-		await type(stepper(entry(page), 'session-duration'), '90');
+		await type(stepper(after(page), 'session-duration'), '90');
 		await effort(page, '8');
 		// Leave it out takes the pick back; a pick again.
 		await page.getByTestId('effort-clear').click();
@@ -186,12 +231,17 @@ test.describe('logging an other session', () => {
 		await (await metric(page, 'sparred')).getByRole('switch', { name: 'Sparred' }).check();
 		await closeSheets(page);
 		await expect(page.getByTestId('keep-sparred')).toContainText('Yes');
+		await captureScreen(page, testInfo, 'workout-muay-thai');
+
+		// Nothing has been sent but the workout's start: the values are a draft until Save.
+		await synced(page);
+		expect(await recordOf(workoutId)).toEqual([]);
 		await save(page).click();
-		await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
-		await expect(save(page)).toBeDisabled();
+		await historyAfterDone(page);
+		// Finished, or History's detail, never the screen it came from.
+		await expect(page).not.toHaveTitle(/^How was it\?/);
 
 		await synced(page);
-		await expect(pill(page)).toHaveText('Saved');
 		expect(await recordOf(workoutId)).toEqual([
 			{
 				id: expect.any(String),
@@ -205,51 +255,8 @@ test.describe('logging an other session', () => {
 				notes: null
 			}
 		]);
-
-		await captureScreen(page, testInfo, 'workout-muay-thai');
-		await audit(page, 'the session');
-	});
-
-	test('rounds changed to 7 after it synced: one record with rounds 7, and one audit row', async ({
-		page
-	}) => {
-		const workoutId = await seedWorkout(page, kit);
-		await open(page);
-		await type(stepper(entry(page), 'session-duration'), '90');
-		await save(page).click();
-		await synced(page);
-		expect(await recordOf(workoutId)).toEqual([
-			expect.objectContaining({
-				metrics: [
-					{ ...ROUNDS, value: 6 },
-					{ ...SPARRED, value: false }
-				]
-			})
-		]);
-
-		await type((await metric(page, 'rounds')).getByRole('spinbutton'), '7');
-		await closeSheets(page);
-		await expect(page.getByTestId('keep-rounds')).toContainText('7');
-		await expect(page.getByTestId('session-status')).toHaveText('Changes not saved');
-		await expect(save(page)).toHaveText('Save changes');
-		await save(page).click();
-		await synced(page);
-
-		const records = await recordOf(workoutId);
-		expect(records).toEqual([
-			expect.objectContaining({
-				minutes: 90,
-				metrics: [
-					{ ...ROUNDS, value: 7 },
-					{ ...SPARRED, value: false }
-				]
-			})
-		]);
-		const audits = await query(
-			`select 1 from training_audit where table_name = 'other_session_records' and row_id = $1`,
-			[records[0]!.id]
-		);
-		expect(audits).toHaveLength(1);
+		// Save finished the class with its 90 minutes and its effort: not the stopwatch's.
+		expect(await finishOf(workoutId)).toEqual({ status: 'completed', seconds: 5400, rpe: 8 });
 	});
 
 	test('an ad-hoc conditioning session with a metric of the owner’s own: Bike calories 120', async ({
@@ -263,8 +270,11 @@ test.describe('logging an other session', () => {
 			other: { kind: 'conditioning', durationMinutes: 30, targetRpe: null, metrics: [] }
 		});
 		await open(page);
-		// A session of your own has no metrics yet, and one way to add: its quiet last row.
-		await expect(page.locator('[data-testid^="keep-"]')).toHaveCount(0);
+		// A session of your own: the clock is all there is to do, and no lighter format to swap to.
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+		await toAfter(page);
+		// It has no metrics yet, and one way to add: its quiet last row.
+		await expect(after(page).locator('[data-testid^="keep-"]')).toHaveCount(0);
 		await page.getByTestId('add-metric').click();
 		const adding = sheet(page, 'Add something to track');
 		await expect(adding).toContainText('Name it once and pick number, yes or no, or a few words.');
@@ -283,6 +293,7 @@ test.describe('logging an other session', () => {
 		await expect(page.getByTestId('keep-bike_calories')).toContainText('120.5');
 		await expect(save(page)).toHaveText('Save session');
 		await save(page).click();
+		await historyAfterDone(page);
 
 		await synced(page);
 		expect(await recordOf(workoutId)).toEqual([
@@ -291,13 +302,14 @@ test.describe('logging an other session', () => {
 				metrics: [{ key: 'bike_calories', label: 'Bike calories', unit: null, value: 120.5 }]
 			})
 		]);
+		expect((await finishOf(workoutId))?.status).toBe('completed');
 	});
 
 	test('a reload restores what was changed and not saved, and nothing was sent', async ({
 		page
 	}) => {
 		const workoutId = await seedWorkout(page, kit);
-		await open(page);
+		await openAfter(page);
 		await synced(page);
 		const drafted = () => readWorkout(page, workoutId).then((w) => w?.device);
 		await effort(page, '6');
@@ -315,15 +327,21 @@ test.describe('logging an other session', () => {
 				metrics: expect.arrayContaining([expect.objectContaining({ key: 'rounds', value: 5 })])
 			}
 		});
+		// A reload on How was it? is the live screen again.
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await stepper(entry(page), 'session-duration').fill('75');
+		await expect(entry(page)).toBeVisible();
+		await expect(after(page)).toHaveCount(0);
+		await toAfter(page);
+		await stepper(after(page), 'session-duration').fill('75');
 		await expect.poll(drafted).toMatchObject({ session: { durationMinutes: 75 } });
 
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(stepper(entry(page), 'session-duration')).toHaveValue('75');
+		await expect(entry(page)).toBeVisible();
+		await toAfter(page);
+		await expect(stepper(after(page), 'session-duration')).toHaveValue('75');
 		await expect(effortRadio(page, '6')).toBeChecked();
 		await expect((await metric(page, 'rounds')).getByRole('spinbutton')).toHaveValue('5');
 		await closeSheets(page);
@@ -335,41 +353,32 @@ test.describe('logging an other session', () => {
 		const noting = await notesSheet(page);
 		await expect(noting.getByTestId('session-notes')).toHaveValue('Clinch work');
 		await closeSheets(page);
-		await expect(page.getByTestId('session-status')).toHaveText('Not saved yet');
 		expect(await readOutbox(page)).toEqual([]);
 		expect(await recordOf(workoutId)).toEqual([]);
 	});
 
-	test('Leave it out after a saved effort sends a clear: Postgres has the effort null', async ({
+	test('Leave it out takes a picked effort back: Save sends none, and Postgres has the effort null', async ({
 		page
 	}) => {
 		const workoutId = await seedWorkout(page, kit);
-		await open(page);
-		await type(stepper(entry(page), 'session-duration'), '90');
+		await openAfter(page);
+		await type(stepper(after(page), 'session-duration'), '90');
 		await effort(page, '8');
-		await save(page).click();
-		await synced(page);
-		expect((await recordOf(workoutId)).map((r) => r.rpe)).toEqual([8]);
-
 		await page.getByTestId('effort-clear').click();
 		await expect(effortGroup(page).getByRole('radio', { checked: true })).toHaveCount(0);
-		await expect(page.getByTestId('session-status')).toHaveText('Changes not saved');
-		await expect(save(page)).toHaveText('Save changes');
 		await save(page).click();
-		// The one record is edited, so the poll reads the row and not the outbox, which may not have
-		// taken the second change yet.
-		await expect
-			.poll(async () => (await recordOf(workoutId)).map((r) => r.rpe), { timeout: 15_000 })
-			.toEqual([null]);
+		await historyAfterDone(page);
+
 		await synced(page);
 		expect((await recordOf(workoutId)).map((r) => [r.minutes, r.rpe])).toEqual([[90, null]]);
+		expect(await finishOf(workoutId)).toEqual({ status: 'completed', seconds: 5400, rpe: null });
 	});
 
 	test('a typed note dismissed with Escape or Close is not kept, here or on the server', async ({
 		page
 	}) => {
 		const workoutId = await seedWorkout(page, kit);
-		await open(page);
+		await openAfter(page);
 		const link = page.getByTestId('session-note');
 
 		await (await notesSheet(page)).getByTestId('session-notes').fill('Dropped by Escape');
@@ -387,8 +396,9 @@ test.describe('logging an other session', () => {
 		await expect((await notesSheet(page)).getByTestId('session-notes')).toHaveValue('');
 		await closeSheets(page);
 
-		await type(stepper(entry(page), 'session-duration'), '90');
+		await type(stepper(after(page), 'session-duration'), '90');
 		await save(page).click();
+		await historyAfterDone(page);
 		await synced(page);
 		expect(await recordOf(workoutId)).toEqual([expect.objectContaining({ notes: null })]);
 	});
@@ -397,7 +407,7 @@ test.describe('logging an other session', () => {
 		page
 	}) => {
 		await seedWorkout(page, kit);
-		await open(page);
+		await openAfter(page);
 		const link = page.getByTestId('session-note');
 
 		await (await notesSheet(page)).getByTestId('session-notes').fill('Clinch work');
@@ -412,29 +422,139 @@ test.describe('logging an other session', () => {
 		await expect(link).toBeFocused();
 	});
 
-	test('a saved note reaches the server once: one record with the note, one other.log', async ({
+	test('a saved note reaches the server once: one record with the note, one other.log, one finish', async ({
 		page
 	}) => {
 		const workoutId = await seedWorkout(page, kit);
-		await open(page);
-		await type(stepper(entry(page), 'session-duration'), '90');
+		await openAfter(page);
+		await synced(page);
+		await type(stepper(after(page), 'session-duration'), '90');
 		await (await notesSheet(page)).getByTestId('session-notes').fill('Clinch work');
 		await page.getByTestId('save-note').click();
-		// The note is a draft until Save: nothing has been sent.
+		// The note is a draft until Save: nothing has been sent, or waits to be.
 		await expect(sheet(page, 'A note about this session')).toBeHidden();
+		expect(await readOutbox(page)).toEqual([]);
 		expect(await recordOf(workoutId)).toEqual([]);
 		await save(page).click();
+		await historyAfterDone(page);
 		await synced(page);
 
 		expect(await recordOf(workoutId)).toEqual([
 			expect.objectContaining({ minutes: 90, notes: 'Clinch work' })
 		]);
-		const [logged] = await query<{ n: number }>(
-			`select count(*)::int as n from sync_mutations
-			  where workout_client_id = $1 and type = 'other.log'`,
+		const sent = await query<{ type: string; n: number }>(
+			`select type, count(*)::int as n from sync_mutations
+			  where workout_client_id = $1 and type in ('other.log', 'workout.finish')
+			  group by type order by type`,
 			[workoutId]
 		);
-		expect(logged!.n).toBe(1);
+		expect(sent).toEqual([
+			{ type: 'other.log', n: 1 },
+			{ type: 'workout.finish', n: 1 }
+		]);
+	});
+
+	test('Something hurts reports the pain and goes to How was it?; Save then ends the class', async ({
+		page
+	}) => {
+		const workoutId = await seedWorkout(page, kit);
+		await open(page);
+		await page.getByTestId('session-hurts').click();
+		const pain = page.getByTestId('pain-sheet');
+		await expect(pain).toBeVisible();
+		await pain.getByTestId('pain-end').click();
+		await expect(pain).toBeHidden();
+		await expect(after(page)).toBeVisible();
+		// No dialog is left holding the page, and the heading has the focus.
+		await expect(after(page).getByRole('heading', { name: 'How was it?' })).toBeFocused();
+		await type(stepper(after(page), 'session-duration'), '40');
+		await save(page).click();
+		await historyAfterDone(page);
+
+		await synced(page);
+		const [reports] = await query<{ n: number }>(
+			`select count(*)::int as n from pain_reports p join workouts w on w.id = p.workout_id
+			  where w.client_id = $1`,
+			[workoutId]
+		);
+		expect(reports!.n).toBe(1);
+		expect(await finishOf(workoutId)).toEqual({ status: 'completed', seconds: 2400, rpe: null });
+	});
+
+	test('the × menu has Swap to a lighter session and Ask the coach; its Finish workout is How was it?, and Back is the clock', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		const menu = await openMenu(page);
+		await expect(menu.getByTestId('menu-ask-coach')).toHaveAttribute('href', /^\/coach\?ask=/);
+		// Swap opens What happened? at its options: Muay Thai's class steps down to technique,
+		// which sets What kind (a draft, as any change).
+		await menu.getByTestId('menu-swap').click();
+		const swap = sheet(page, 'What happened?');
+		await expect(swap.getByTestId('session-swap')).toBeVisible();
+		await swap.getByTestId('session-swap-option').filter({ hasText: 'Technical' }).click();
+		await expect(swap).toBeHidden();
+		await expect(entry(page)).toBeVisible();
+		await expect(page.getByTestId('class-finish')).toBeVisible();
+
+		const again = await openMenu(page);
+		await again.getByTestId('menu-finish').click();
+		await expect(after(page)).toBeVisible();
+		await expect(page).toHaveTitle('How was it? · Session · Performance Coach');
+		await expect(after(page).getByRole('heading', { name: 'How was it?' })).toBeFocused();
+		await expect(page.getByTestId('session-kind')).toContainText('Technical');
+		// Its way back is in the ×'s place, and the menu is not there.
+		await expect(page.getByTestId('workout-menu-button')).toHaveCount(0);
+		await page.getByTestId('keep-going').click();
+		await expect(entry(page)).toBeVisible();
+		await expect(page).toHaveTitle('Muay Thai class · Session · Performance Coach');
+		await expect(page.getByTestId('class-finish')).toBeFocused();
+		// The values changed there are the draft: Finish shows them again.
+		await toAfter(page);
+		await expect(page.getByTestId('session-kind')).toContainText('Technical');
+	});
+
+	test('the × menu pauses the class clock, the hint says where it resumes, and Resume starts it again', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		const clock = page.getByTestId('stopwatch');
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d$/);
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+
+		// Pause: the clock stops and the hint says the × menu resumes it.
+		const menu = await openMenu(page);
+		await expect(menu.getByTestId('menu-pause')).toHaveText('Pause the clock');
+		await menu.getByTestId('menu-pause').click();
+		await expect(menu).toBeHidden();
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d, paused$/);
+		await expect(page.getByTestId('session-hint')).toHaveText('Paused. The × menu resumes it.');
+		const stopped = await clock.getAttribute('aria-label');
+		await page.waitForTimeout(1500);
+		expect(await clock.getAttribute('aria-label'), 'a paused clock stands still').toBe(stopped);
+
+		// The promise is kept: the menu has Resume, and the hint is the plan's again.
+		const again = await openMenu(page);
+		await expect(again.getByTestId('menu-pause')).toHaveText('Resume the clock');
+		await again.getByTestId('menu-pause').click();
+		await expect(again).toBeHidden();
+		await expect(clock).toHaveAccessibleName(/^Class time, 12:\d\d$/);
+		await expect(page.getByTestId('session-hint')).toHaveText(OWN_HINT);
+	});
+
+	test('discarding the class from the × menu leaves the page’s own title in the tab', async ({
+		page
+	}) => {
+		await seedWorkout(page, kit);
+		await open(page);
+		await expect(page).toHaveTitle('Muay Thai class · Session · Performance Coach');
+		const menu = await openMenu(page);
+		await menu.getByTestId('menu-discard').click();
+		await page.getByTestId('confirm-discard').click();
+		await expect(page.getByTestId('workout-empty')).toBeVisible();
+		await expect(page).toHaveTitle('Session · Performance Coach');
 	});
 
 	test('a refused other.log on a planned class: Fix opens the fields with the error at that metric, and the corrected change lands once', async ({
@@ -507,15 +627,70 @@ test.describe('logging an other session', () => {
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('one readable column, centred; the steppers, the Toggle and the effort by keyboard; hover and focus states', async ({
+	test('the live screen is the 390 px column, Finish where Paper puts it; How was it? by keyboard, with hover and focus states', async ({
 		page
 	}, testInfo) => {
 		await seedWorkout(page, kit);
 		await open(page);
+		// The sync word is no button once everything is saved, so the Tab order below is the screen's.
+		await synced(page);
 
-		const main = await boxOf(page.getByTestId('session-after'));
-		const readable = await tokenPx(page, '--content-readable');
-		expect(Math.abs(main.width - readable), `the column is ${main.width}px`).toBeLessThanOrEqual(1);
+		// The column: 390 px, centred across the layout and down the room under the top line (Paper 13;
+		// the scrollbar's gutter is not the window's, so the layout's width is measured). Finish is the
+		// first thing of its foot: 72 px, then 20 + the 22 px link + 40 to the column's foot (Paper's
+		// 594 to 676), so where it sits follows from the column's measured height H, centred in the
+		// room (spec 12.1: top 84 + (776 - H) / 2; Finish 522 to 594 when the hint wraps to two lines).
+		await expectFocusColumn(page, entry(page));
+		const live = await boxOf(entry(page));
+		expect(
+			Math.abs(live.x - ((await layoutWidth(page)) - 390) / 2),
+			`the column starts ${live.x}px in, not at the centre less half its width`
+		).toBeLessThanOrEqual(1);
+		expect(Math.abs(live.width - 390), 'the column is 390 px wide').toBeLessThanOrEqual(1);
+		const topLine = await boxOf(page.getByTestId('workout-header'));
+		const room = page.viewportSize()!.height - 40 - (topLine.y + topLine.height);
+		const finish = await boxOf(page.getByTestId('class-finish'));
+		const top = topLine.y + topLine.height + (room - live.height) / 2;
+		expect(
+			Math.abs(live.y - top),
+			`the column starts ${live.y}px down, not ${top}`
+		).toBeLessThanOrEqual(1);
+		const footer = live.y + live.height - (finish.y + finish.height);
+		expect(
+			Math.abs(footer - 82),
+			`Finish ends ${footer}px above the column's foot, not 82`
+		).toBeLessThanOrEqual(1);
+		expect(Math.abs(finish.height - 72), 'Finish is 72 px tall').toBeLessThanOrEqual(1);
+		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
+			await page.setViewportSize({ width, height: 900 });
+			await expectNoSideScroll(page);
+		}
+		await page.setViewportSize(DESKTOP.viewport);
+		await captureScreen(page, testInfo, 'desktop-workout-muay-thai-live');
+		await audit(page, 'the live class on a desktop');
+
+		// Finish by keyboard: it is the first stop, Something hurts the second, both with a ring.
+		const finishButton = page.getByTestId('class-finish');
+		await page.getByTestId('workout-menu-button').focus();
+		await page.keyboard.press('Tab');
+		await expect(finishButton).toBeFocused();
+		expect(await finishButton.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+		await page.keyboard.press('Tab');
+		await expect(page.getByTestId('session-hurts')).toBeFocused();
+		await page.keyboard.press('Shift+Tab');
+		await expect(finishButton).toBeFocused();
+		// Hover tints Finish.
+		await page.mouse.move(0, 0);
+		const fill = () => finishButton.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const resting = await fill();
+		await finishButton.hover();
+		await expect.poll(fill).not.toBe(resting);
+		await page.keyboard.press('Enter');
+		await expect(after(page)).toBeVisible();
+
+		await expectFocusColumn(page, after(page), { down: false });
+		const main = await boxOf(after(page));
+		expect(Math.abs(main.width - 390), `the column is ${main.width}px`).toBeLessThanOrEqual(1);
 		const right = (await layoutWidth(page)) - (main.x + main.width);
 		expect(Math.abs(main.x - right), `gaps ${main.x} and ${right}`).toBeLessThanOrEqual(1);
 		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
@@ -525,7 +700,7 @@ test.describe('on a desktop window', () => {
 		await page.setViewportSize(DESKTOP.viewport);
 
 		// The duration by keyboard: arrows nudge a minute, PageUp five, and minutes typed.
-		const minutes = stepper(entry(page), 'session-duration');
+		const minutes = stepper(after(page), 'session-duration');
 		await minutes.focus();
 		expect(await minutes.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 		const from = Number(await minutes.getAttribute('aria-valuenow'));
@@ -566,19 +741,20 @@ test.describe('on a desktop window', () => {
 		await expect(kinds).toBeHidden();
 		await expect(kindRow).toBeFocused();
 
-		await save(page).focus();
-		await page.keyboard.press('Enter');
-		await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
-
 		// Hover tints a row.
 		await page.mouse.move(0, 0);
 		const background = () => kindRow.evaluate((el) => getComputedStyle(el).backgroundColor);
-		const resting = await background();
+		const rowResting = await background();
 		await kindRow.hover();
-		await expect.poll(background).not.toBe(resting);
+		await expect.poll(background).not.toBe(rowResting);
 		expect((await boxOf(kindRow)).height).toBeGreaterThanOrEqual(44);
 
 		await captureScreen(page, testInfo, 'desktop-workout-muay-thai');
-		await audit(page, 'the session on a desktop');
+		await audit(page, 'How was it? on a desktop');
+
+		// Save by keyboard ends the class.
+		await save(page).focus();
+		await page.keyboard.press('Enter');
+		await historyAfterDone(page);
 	});
 });

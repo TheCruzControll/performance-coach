@@ -35,6 +35,8 @@ describe('a held key', () => {
 		'Finish on Done’s screen': element({ testid: 'finish-done' }),
 		'a strength set’s Done': element({ testid: 'complete-set' }),
 		'Finish after the last set’s Done': element({ testid: 'up-next-finish' }),
+		'a class’s Finish': element({ testid: 'class-finish' }),
+		'the top line’s ‹ Workout': element({ testid: 'keep-going' }),
 		'an effort radio': element({ tag: 'input', type: 'radio', group: 'effort' })
 	};
 
@@ -72,7 +74,7 @@ describe('a held key', () => {
 	});
 
 	it('names only the controls that move the screen', () => {
-		expect(HELD_KEY_CONTROLS.split(', ')).toHaveLength(6);
+		expect(HELD_KEY_CONTROLS.split(', ')).toHaveLength(8);
 		expect(HELD_KEY_CONTROLS).not.toMatch(/\bbutton\b/);
 	});
 });

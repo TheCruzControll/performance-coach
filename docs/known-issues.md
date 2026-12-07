@@ -218,13 +218,39 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   it?'s first row (Q10); Save ends the class (Q11); Swap and Ask the coach move to the class's ×
   menu (Q12) and stay in What happened? on a run (Q13); Leave it out clears an effort (Q14); a
   run's before-you-start screen follows v2/10's Q1 (Q15). The run's screens show since `v2/13d`;
-  the class's follow in `v2/13e` and `v2/13f`. Closed by: the owner's answers, or each default
+  the class's since `v2/13e` and `v2/13f`. Closed by: the owner's answers, or each default
   confirmed when the row's last sub-row merges.
 - **The run's screens are proven by e2e this machine could not run (v2/13d).** The walks, the
   desk geometry and the axe audits in both themes are written (`workout-run.serial`,
   `workout-run-clock`, the journeys and `perf-workout`), and CI is their first run; `/design` has
   no specimen of the run's screens (spec 16.2, which keeps them out of the precache). Closed by:
   CI's green run on the pull request, and a specimen if the owner asks for one.
+- **The class's screens are proven by e2e this machine could not run (v2/13f).** The live screen,
+  How was it?, Save ending the class, the desk geometry (Finish at y 522 to 594) and the axe audits
+  in both themes are written (`workout-other.serial`, `journey-run-muay-thai.serial`,
+  `season-story`, `workout-start.serial`, `perf-workout`), and CI is their first run. `/design`
+  shows the class clock (`Stopwatch` xl) and no screen of the class. Closed by: CI's green run on
+  the pull request.
+- **Two checks of the class's spec have no test (v2/13f).** Spec 19.2.4 item 5 says a refused
+  other.log "now arrives with the finish": a Save whose other.log the server refuses, with the
+  finish held back in the same batch, Finished saying it needs attention, and Fix reached from
+  there. `workout-other.serial`'s refused-other.log test injects the bad other.log while the class
+  is live, because the screen cannot make one (a planned class offers only its plan's metrics), so
+  no e2e makes Save itself send a refused one. Save while offline (the finish
+  stays, Finished holds until sync) has no e2e either. And `perf-workout`'s class walk (Finish,
+  the stepper, the effort, Save: 5 taps) runs in the perf workflow, not in any pull-request job,
+  so the class's INP at 4x CPU is unmeasured until that workflow runs on the head. Closed by: an
+  e2e that rewrites Save's request, an offline Save case, and a perf run.
+- **`v2/13f` took bytes instead of giving them (+4.0 KB).** Spec 16.2 expected about -10 KB;
+  measured, the precache is 290 files and 1,085.8 KB against main's 294 and 1,081.8 KB, because
+  the three prerendered workout pages now inline `IconButton`'s 2.7 KB of CSS (the top line and
+  the Shell are one chunk, so SvelteKit's `find_deps` reaches it statically) and `Stopwatch`'s
+  xl rules (0.5 KB) three times (`docs/performance.md`). It leaves 14.2 KB of the 1,100 KB limit.
+  Closes when a later row gives bytes back, or `TopLine` loads its `IconButton` after the first
+  paint.
+- **Code the header left behind (v2/13f).** `WorkoutMenu`'s More trigger with its Finish, Settings
+  and Discard buttons, `SyncStatus`'s pill variant, `hasLoggedSet` and `ownSessionLine` have no
+  caller on a page now. Closed by: deleting them with their tests.
 - **A run's recovery ends in silence (v2/13d).** The strength view buzzes, plays the tone and holds
   the screen awake as a rest ends, when the settings ask; the run's resting screen shows 'Recovery
   over' and says it politely to a screen reader, and does no more. Spec 5.3 names no feedback.
@@ -242,11 +268,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   px inside that column (`workout-run.serial` measures it so). Filling the width would change
   strength's `/workout` from 640 to 1023 px too. Closed by: the owner's answer, a Shell change for
   both views if the full width is wanted.
-- **The class's How was it? keeps three things Paper's F8 does not draw (v2/13e).** The plan's line
-  (`Class · 90 min · RPE 7`), the status word above Save and the Session options row stay, because
-  until `v2/13f` the class has no live screen to say the plan or take Something hurts, and its Save
-  only logs (the header's Finish ends the class). Closed by: `v2/13f`, which gives the plan to the
-  live hint, ends the class in Save and moves the rows to the × menu.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
@@ -468,10 +489,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   share was 0.5 KB; its fix round adds a few small helpers more. No cheap give-back was found (see
   `docs/performance.md`). It leaves under 46 KB of the 1,100 KB limit for the rest of the
   redesign. Closes when a later row gives bytes back, or the limit moves with the owner's say.
-- **The class page keeps the 20 px gutter until v2/13f.** The strength workout has the app's 28 px
-  since v2/10d and the run's since v2/13d; `src/routes/workout/Shell.svelte` keeps 20 px, and the
-  40 rem readable column from 1024 px, for the page without focus mode. Closes when v2/13f
-  redesigns the class.
 - **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
   11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
   screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
@@ -568,9 +585,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
-- **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
-  with v2/13, which redesigns the run and class pages (the strength workout has no header since
-  v2/10d).
 - **A part of the workout that fails to load on hover shows "App updated" (found in v2/10b, older
   than it).** At a desk, offline, with nothing precached, pointing at a set row fetches its
   editor; when that fails, `src/routes/workout/lazy.ts` treats it as a new version. The installed
@@ -584,9 +598,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
   Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
   to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
-- **The More menu on the class page still has the v1 words (v2/11b).** Finish workout, Settings
-  and Discard workout, with 'Keep it', stay buttons in a footer: only the strength and run
-  workouts' × leaves in rows. Closes with v2/13f, which moves the class to the top line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and
@@ -710,10 +721,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   this one', since the session is not known before its kit is read. Paper's A5 starts 'I edited
   this session'; the sentence says it 'changed after this device saved it', as the edit may be the
   owner's own. Each closes on the owner's answer.
-- **The run and class pages' signed-out state has two h1s (v2/11i).** `WorkoutHeader` draws the
-  title as a visible h1 ('Workout' while signed out) beside the statement's. The strength page's
-  top line draws none then. Closes when the run and class pages leave the header for the top line
-  (v2/13d, v2/13f).
 - **All exercises counts a kit's warm-up sets in its totals (v2/11d, found while building it).**
   `StrengthView`'s `ExerciseItem.total` is the kit's set count, warm-ups included, as `flow.ts`
   counts a slot's planned sets, but the set screen's 'Set 2 of 4' counts working sets only. An

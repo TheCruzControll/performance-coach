@@ -2138,6 +2138,38 @@ The fix rounds' own additions (held keys, the double tap on Done) are `FocusGuar
 `held-key.ts`, exported from the menu's chunk (12.1 KB on that run), which loads after the first
 paint, so no page's initial JS carries them and no file is expected from them.
 
+v2/13f (the class is a live screen, and the header goes) was expected to give bytes back (spec
+16.2: about 10 KB) and gave none. Measured, on a local build of this head and of main's `3bfa5783`
+(CI's run 47800827757 agrees to 0.4 KB, the fix round's additions): precache **294
+files, 1,081.8 KB** decoded on main, **290 files, 1,085.8 KB** here (+4.0 KB; CI's head, before
+the fix round: 1,085.4 KB). By kind: HTML 149.8 to 154.6 KB (+4.8), CSS 157.5 to 157.1 KB (-0.4),
+JS 678.8 to 678.5 KB (-0.3). The deleted code was all in lazy chunks that nothing but the precache
+counted (`WorkoutHeader`, `HeaderFinish`, the Shell's `Finish` and `Completed` loaders: -4 files),
+so the give-back is small; the cost is in the three prerendered pages, which inline their route's
+CSS. Per page, `/workout` 42.1 to 43.9 KB, `/workout/run` 36.1 to 37.9 KB, `/workout/session`
+36.8 to 37.9 KB:
+
+- `IconButton`'s CSS (2.7 KB decoded) is now in the first-paint set of all three routes. It is
+  not new code: SvelteKit's `find_deps` skips a chunk's CSS when the chunk is first reached
+  through a dynamic import, and on main the Shell's lazy menu reached `IconButton` before the
+  top line did. With the top line and the Shell in one chunk (all three routes now pass `focus`),
+  the static import comes first and the CSS is inlined. The top line draws no `IconButton` before
+  its menu loads, so this is bytes for nothing, but nothing cheap undoes it: the order is the
+  traversal's, and a lazy `IconButton` in `TopLine` is a change of its own.
+- `Stopwatch`'s `xl` rules (0.5 KB) are in the stylesheet every page's first paint awaits
+  (`WorkoutClock`), so they are inlined three times. Moving them to the class view or a shared
+  `.css` needs a selector that beats the scoped `.stopwatch[data-paused] .time`, which is fragile
+  for 1.5 KB; left as it is.
+- The Shell's own CSS (`Shell.css`, 3.9 KB) is gone; its rules that stay (the body, the columns,
+  the desk centring) moved into the chunk of `TopLine`, now 4.3 KB, where the top line and the
+  Shell are one chunk.
+  Initial JS gzip (main to here): `/workout` 58.9 to 58.0 KB, `/workout/run` 58.5 to 57.7 KB,
+  `/workout/session` 57.9 to 58.1 KB; route CSS gzip: 8.7 to 9.0, 7.7 to 8.1 and 7.8 to 8.1 KB. All
+  pass. The precache keeps 14.2 KB of the 1,100 KB limit and 10 of the 300 files; `precacheKb` and
+  `precacheFiles` are unchanged. The row's acceptance ("budgets back within +3 KB of today") is not
+  met: the total is +4.0 KB over main, and 17 KB over spec 16.1's 1,068.4 KB, the rest of it other
+  rows'. It is recorded in `docs/known-issues.md`.
+
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run
 47666949116, `80c43cd2`): **+3.1 KB**, over the row's +1.5 KB share. The menu's chunk went from 9.6
