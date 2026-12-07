@@ -6,6 +6,7 @@
   (D8): it sends at once (`onuse`, the view logs or corrects the segment) and closes. Escape, the
   backdrop, the × or a drag down close it without sending anything, Escape from a value too unless
   something is being typed there: then the first Escape cancels the edit and the second closes.
+  The heart rate's sheet, opened over it, has its own Escape.
   If another device or tab logs this segment meanwhile (`itemKey` changes), it closes.
   Each opening starts from `initial`, a snapshot: the logged values, the screen's, or the target's
   (run-log.ts's prefillOf), so a kept time ticking on the screen never moves what is typed. The
@@ -125,6 +126,9 @@
 	 */
 	function escape(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || typed || !(event.target instanceof HTMLInputElement)) return;
+		// The heart rate's own sheet is inside this body: its Escape is its own, never this sheet's.
+		if (event.target.closest('dialog') !== (event.currentTarget as HTMLElement).closest('dialog'))
+			return;
 		event.preventDefault();
 		open = false;
 	}

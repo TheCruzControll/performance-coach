@@ -75,6 +75,8 @@
 	);
 	const choiceOf = (item: NextWeekItemView): Choice => choices[item.id] ?? 'proposed';
 	const ahead = $derived(decidable(next.items));
+	/** Keep failed after its sheet was closed: the line says so here, and Keep is the Try again. */
+	const keepFailed = $derived(ui.failed === 'keep' && !!ui.onPage);
 	/** Every change is left out: the amber keeps next week as planned. */
 	const everyLeft = $derived(ahead.length > 0 && ahead.every((item) => choiceOf(item) === 'leave'));
 
@@ -299,7 +301,7 @@
 						type="submit"
 						formaction="?/keep"
 						disabled={!online || !!ui.pending}
-						data-testid="review-next-keep">Keep the plan</Button
+						data-testid="review-next-keep">{keepFailed ? 'Try again' : 'Keep the plan'}</Button
 					>
 				</div>
 			{:else if everyLeft}
@@ -309,7 +311,8 @@
 					block
 					formaction="?/keep"
 					disabled={!online || !!ui.pending}
-					data-testid="review-next-keep">Keep next week as planned</Button
+					data-testid="review-next-keep"
+					>{keepFailed ? 'Try again' : 'Keep next week as planned'}</Button
 				>
 			{:else}
 				<Button
@@ -327,7 +330,8 @@
 						type="submit"
 						formaction="?/keep"
 						disabled={!online || !!ui.pending}
-						data-testid="review-next-keep">Keep next week as planned</Button
+						data-testid="review-next-keep"
+						>{keepFailed ? 'Try again' : 'Keep next week as planned'}</Button
 					>
 				</div>
 			{/if}

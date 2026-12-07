@@ -249,6 +249,14 @@ export async function historyAfterDone(page: Page): Promise<void> {
 	await page.waitForURL(DETAIL);
 }
 
+/** The workout in progress on this device, as the store keeps it (or undefined). */
+export async function readActive(page: Page) {
+	const all = await readStore<
+		{ id: string; status: string; device: { stopwatch: { startedAt: number | null } } }[]
+	>(page, STORES.workouts);
+	return all.find((workout) => workout.status === 'in_progress');
+}
+
 /** A workout's stored record, or undefined. */
 export const readWorkout = (page: Page, workoutId: string) =>
 	readStore<Record<string, unknown> | undefined>(page, STORES.workouts, workoutId);

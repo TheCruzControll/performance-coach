@@ -4,17 +4,17 @@
  * way back, the statement, the reading's frame, the facts as rows (Sessions says its percentage to a
  * screen reader, the lift with the most sessions, what the next block came to), the row to the block in
  * detail (every section is a page of its own: parts.test.ts), the out-of-date line, the foot's one
- * thing, and, while the next block is still to decide, the slot its card loads into (the card's
- * code is not the server's: NextCycleCard). The e2e specs cover the browser.
+ * thing, and, while the next block is still to decide, the row to what changes and the server's own
+ * Start form, which stands in for NextBlock until its code arrives (and is all there is without
+ * JavaScript). The e2e specs cover the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
-import { PREVIEW, view } from './cycle-fixtures.ts';
+import { CURL, PLANNED, PREVIEW, view } from './cycle-fixtures.ts';
 import type { Narration } from './load.ts';
 import { nextCycleView } from './next-cycle-data.ts';
 import CycleReview from './CycleReview.svelte';
-import NextCycleCard from './NextCycleCard.svelte';
 import { linesOf } from './write-up.ts';
 
 const TODAY = '2026-11-23';
@@ -185,10 +185,10 @@ describe('the block review on the server', () => {
 			);
 		});
 
-		it('still to decide: no row, the card stands in its place', () => {
-			const body = html(review(OPEN));
-			expect(rows(body)).not.toContain('Next block');
-			expect(rows(body)).not.toContain('data-testid="next-cycle"');
+		it('still to decide: no Next block row, the row to what changes stands in its place', () => {
+			const list = rows(html(review(OPEN)));
+			expect(list).not.toContain('Next block');
+			expect(tagOf(list, 'next-cycle')).toContain('data-state="open"');
 		});
 	});
 
@@ -287,36 +287,109 @@ describe('the block review on the server', () => {
 });
 
 describe('the next block, while it is to decide', () => {
-	const data = () => review(OPEN);
-	it('is a slot in the What changes row’s place with the card’s head, and its code is not the server’s', () => {
-		const shown = review(OPEN, { narration: WRITTEN });
-		const body = html(shown);
-		const list = rows(body);
-		const at = list.indexOf('<div class="card');
-		expect(at, 'a card row').toBeGreaterThan(-1);
-		const slot = list.slice(at, list.indexOf('</li>', at));
-		expect(tagOf(slot, 'next-cycle-slot')).toContain('aria-busy="true"');
-		const { title, words } = shown.next!;
-		expect(text(slot)).toBe([title, words].filter(Boolean).join(' '));
-		// Between the lift and the block in detail, as one row of the list.
-		expect(list.indexOf('review-lead-lift')).toBeLessThan(list.indexOf('next-cycle-slot'));
-		expect(list.indexOf('next-cycle-slot')).toBeLessThan(list.indexOf('review-detail-row'));
+	const data = (parts: Partial<CycleReviewData> = {}) =>
+		review({ ...OPEN, previews: [PLANNED] }, parts);
+	const row = (body: string) =>
+		/<li[^>]*data-testid="next-cycle"[\s\S]*?<\/li>/.exec(rows(body))![0];
+
+	it('is a row of the facts, between the lift and the block in detail, that opens its page', () => {
+		const shown = data();
+		const list = rows(html(shown));
+		const link = /<a[^>]*data-testid="next-cycle-preview-row"[\s\S]*?<\/a>/.exec(list)![0];
+		expect(link).toContain(`href="/progress/reviews/${shown.key}?part=next"`);
+		expect(text(link)).toBe(shown.parts.find((p) => p.id === 'next')!.title);
+		expect(text(link)).toBe('What changes in Build');
+		expect(list.indexOf('review-lead-lift')).toBeLessThan(list.indexOf('next-cycle-preview-row'));
+		expect(list.indexOf('next-cycle-preview-row')).toBeLessThan(list.indexOf('review-detail-row'));
 		expect(list.match(/<ul\b/g)).toHaveLength(1);
-		// The card's own markup waits for its code, loaded after hydration; so does Start.
-		for (const later of ['next-cycle-start-block', 'data-served', '<form'])
+		expect(row(html(shown))).not.toContain('Includes your coach');
+	});
+
+	it('says a coach’s suggestion is folded in, under its title', () => {
+		const proposal = { id: 'head', revisionOf: 'own', decisionNote: null, rows: [] };
+		const seen = view({ ...OPEN, previews: [PLANNED], proposal } as never);
+		const folded = {
+			...cycleReviewData(seen, [], {
+				next: nextCycleView(seen, { today: TODAY, programStartsOn: null }),
+				today: TODAY
+			})
+		};
+		expect(text(row(html(folded)))).toBe('What changes in Build Includes your coach’s suggestion');
+	});
+
+	it('carries the owner’s picks to its page and to the detail, as the URL has them', () => {
+		const shown = data();
+		const body = html(shown, { choices: { keep: ['curl'], deload: 'none' } });
+		expect(tagOf(body, 'next-cycle-preview-row')).toContain(
+			`href="/progress/reviews/${shown.key}?part=next&amp;keep=curl&amp;deload=none"`
+		);
+		expect(tagOf(body, 'review-detail-row')).toContain(
+			`href="/progress/reviews/${shown.key}?part=detail&amp;keep=curl&amp;deload=none"`
+		);
+	});
+
+	it('the foot is the server’s own Start: one amber and Not now, a form that posts the start the rules chose', () => {
+		const shown = data();
+		const body = html(shown);
+		const foot =
+			/<div class="foot[^"]*"[^>]*data-foot="button"[^>]*data-start[\s\S]*?<\/form>/.exec(body)![0];
+		expect(body.indexOf('class="foot')).toBeGreaterThan(body.indexOf('data-testid="review-facts"'));
+		expect(body).toMatch(
+			/<form id="next-cycle-form" class="[^"]*" method="POST" action="\?\/startCycle"/
+		);
+		expect(body).toContain(`name="reviewId" value="${shown.id}"`);
+		expect(body).toContain(`name="start" value="${PREVIEW.start}"`);
+		expect(body).toContain(`name="fingerprint:${PREVIEW.start}"`);
+		const amber = /<button[^>]*data-testid="next-cycle-start-block"[\s\S]*?<\/button>/.exec(
+			body
+		)![0];
+		expect(amber).toContain('type="submit"');
+		expect(text(amber)).toBe(shown.next!.previews[0]!.button);
+		expect(body.match(/data-variant="primary"/g)).toHaveLength(1);
+		const notNow = tagOf(foot, 'next-cycle-not-now');
+		expect(notNow).toContain('href="/progress/reviews"');
+		expect(body.indexOf('next-cycle-start-block')).toBeLessThan(body.indexOf('next-cycle-not-now'));
+		// Its code is not the server's: no sheet, no failure line until there is one.
+		for (const later of ['start-sheet', 'next-cycle-error', 'next-cycle-failure'])
 			expect(body).not.toContain(later);
-		expect(body.indexOf('next-cycle-slot')).toBeLessThan(body.indexOf('review-discuss'));
 	});
 
-	it('the card posts to ?/startCycle as it does without JavaScript', () => {
-		const card = render(NextCycleCard, { props: { next: data().next!, reviewId: data().id } }).body;
-		expect(card).toMatch(/<form[^>]*action="\?\/startCycle"/);
-		expect(card).toContain(`name="reviewId" value="${data().id}"`);
-		expect(card).toContain(`name="fingerprint:${PREVIEW.start}"`);
+	it('posts the owner’s picks too, as the hidden inputs the form reads', () => {
+		const body = html(data(), { choices: { keep: ['curl', 'bench'], deload: 'first' } });
+		expect(body).toContain('name="keep" value="curl"');
+		expect(body).toContain('name="keep" value="bench"');
+		expect(body).toContain('name="deload" value="first"');
+		expect(html(data())).not.toContain('name="deload"');
 	});
 
-	it('has no slot once decided, or with no next block', () => {
-		for (const shown of [review(APPLIED), review()])
-			expect(html(shown)).not.toContain('next-cycle-slot');
+	it('says what Start will post, above it: the exercises kept and the easier week', () => {
+		const shown = data();
+		expect(html(shown)).not.toContain('next-cycle-picks');
+		const kept = html(shown, { choices: { keep: [CURL], deload: null } });
+		expect(text(/<p[^>]*data-testid="next-cycle-picks"[^>]*>[\s\S]*?<\/p>/.exec(kept)![0])).toBe(
+			'Keeping Curl'
+		);
+		expect(kept.indexOf('next-cycle-picks')).toBeLessThan(kept.indexOf('next-cycle-start-block'));
+		expect(kept.indexOf('next-cycle-picks')).toBeGreaterThan(
+			kept.indexOf('data-testid="review-facts"')
+		);
+	});
+
+	it('Talk it over is the last row of the list, not the foot', () => {
+		const body = html(data({ narration: WRITTEN }));
+		const list = rows(body);
+		expect(tagOf(list, 'review-discuss')).toContain(`href="${DISCUSS.replaceAll('&', '&amp;')}"`);
+		expect(list.indexOf('review-detail-row')).toBeLessThan(list.indexOf('review-discuss'));
+		expect(body.match(/data-testid="review-discuss"/g)).toHaveLength(1);
+		expect(body).not.toContain('data-foot="link"');
+	});
+
+	it('has no form, no Start and no sheet once decided, or with no next block', () => {
+		for (const shown of [review(APPLIED), review()]) {
+			const body = html(shown);
+			expect(body).not.toContain('next-cycle-start-block');
+			expect(body).not.toContain('<form');
+			expect(body).not.toContain('next-cycle-preview-row');
+		}
 	});
 });

@@ -1,31 +1,36 @@
 <!--
   @component
-  A proposal's page (M5 plan, coach-proposals-inbox; the list itself is History's, v2/20f): the
-  proposal at /coach/proposals/<id>. Without an id the route goes to History (the load redirects).
-  From 1024 px it is a split screen (data-layout="split"): every change the coach proposed, the
-  ones waiting for the owner first and then every decision, a page at a time ('Show more'), beside
-  the proposal it opened, in the readable column (until v2/20g puts History's list there). Below,
-  a proposal is its own page (Instrument v2, v2/19e), with one back link and no list header, whose
-  column fills the screen so its Accept sits at the foot. Its back link is '‹ Coach', to the
-  conversation, when the conversation opened it (`?from=chat`), else '‹ History', to History; it
-  is read from the URL, so the server and the browser draw the same one. From 1024 px the list's
-  own '‹ Coach' stays, as before. Opening a proposal keeps the one shown, dimmed and aria-busy,
-  until the next renders. A failed load is its own state with Retry.
+  A proposal's page (M5 plan, coach-proposals-inbox; the list itself is History's, v2/20f and
+  v2/20g): the proposal at /coach/proposals/<id>. Without an id the route goes to History (the
+  load redirects).
+  - From 1024 px it is Profile's measure (data-layout="split" data-measure="profile"; Paper, 14 ·
+    "Coach, history"): History's list (HistoryList, its title an `h2`, the proposal open beside it
+    `aria-current`) at the left and the proposal at the right, behind a hairline, whose title is
+    the page's one `h1`. A row of the list opens another proposal in place, keeping the list's
+    scroll and the focus. The list's own `‹ Coach` and New chat stay, this page's back links are
+    hidden, and when the conversation opened the proposal (`?from=chat`) the list's `‹ Coach` leads
+    back to that conversation (the load gives the list its id).
+  - Below it a proposal is its own page (Instrument v2, v2/19e), with one back link and no list
+    (the list is in the page for the desk, hidden), whose column fills the screen so its Accept
+    sits at the foot. Its back link is '‹ Coach', to the conversation, when the conversation
+    opened it (`?from=chat`), else '‹ History', to History; it is read from the URL, so the server
+    and the browser draw the same one.
+  - Opening a proposal keeps the one shown, dimmed and aria-busy, until the next renders. While its
+    code loads the pane says `Opening {title}` in one quiet line; a failed load of its code, or of
+    the proposal, is the failed statement 'This proposal didn’t load' with Try again, and a list
+    that failed to load is 'Your conversations didn’t load' in the list's column (spec 4.10).
 -->
 <script lang="ts">
 	import { tick, type Component } from 'svelte';
-	import { afterNavigate, invalidateAll, preloadData } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
+	import { CONVERSATION_FAILED, openingWords } from '#lib/ui/coach/coach-notices.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
-	import Surface from '#lib/ui/components/Surface.svelte';
-	import InboxList from './InboxList.svelte';
-	import Pending from './Pending.svelte';
-	import type { InboxDetail, InboxRow } from './inbox.server';
-	import type { PageData, PageProps } from './$types';
+	import HistoryList from '../../history/HistoryList.svelte';
+	import type { InboxDetail } from './inbox.server';
+	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
@@ -33,55 +38,77 @@
 	const COACH = resolve('/(app)/coach/[[thread]]', {});
 	const HISTORY = resolve('/(app)/coach/history');
 
-	const ready = $derived(data.state === 'ready' ? data : null);
-	const detail = $derived(ready?.detail ?? null);
+	const detail = $derived(data.state === 'ready' ? data.detail : null);
 	/** The conversation opened this proposal (its link adds `?from=chat`). */
 	const fromChat = $derived(page.url.searchParams.get('from') === 'chat');
-	/** Back to that conversation, when it did; else the list, as before. */
+	/** Back to that conversation, when it did; else History. */
 	const backToChat = $derived(
 		fromChat && detail?.threadId
 			? resolve('/(app)/coach/[[thread]]', { thread: detail.threadId })
 			: null
 	);
 
-	let retrying = $state(false);
-	async function retry() {
-		retrying = true;
-		await invalidateAll();
-		retrying = false;
+	/** The list's `‹ Coach`: the conversation that opened this proposal (`?from=chat`), else the greeting. */
+	const listBack = $derived(
+		data.history.back === '/coach'
+			? COACH
+			: resolve('/(app)/coach/[[thread]]', { thread: data.history.back.slice('/coach/'.length) })
+	);
+
+	// ---- The failed statements ---------------------------------------------------------------
+
+	/** Which statement's Try again is on its way: the list's or the proposal's. */
+	let retrying = $state<'list' | 'proposal' | null>(null);
+	/** Counts the attempts that failed again: each says its statement afresh, so it is announced. */
+	let listAgain = $state(0);
+	let proposalAgain = $state(0);
+
+	const statement = (testId: string) =>
+		document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+	/** The list: loaded, focus goes to its heading; failed again, it is said again. */
+	async function retryList() {
+		if (retrying) return;
+		retrying = 'list';
+		const before = statement('load-failed');
+		try {
+			await invalidateAll();
+			await tick();
+		} finally {
+			retrying = null;
+		}
+		await tick();
+		const now = statement('load-failed');
+		if (now && now === before) listAgain += 1;
+		else document.getElementById('history-title')?.focus();
 	}
 
-	// ---- 'Show more' -------------------------------------------------------------------------
-
-	type More = { rows: InboxRow[]; next: string | null };
 	/**
-	 * Later pages loaded below the first, kept with the first page's proposals: opening one loads
-	 * the first page again, unchanged, so the list keeps them; a changed first page (a decision)
-	 * starts it again.
+	 * The proposal: its code again, or, when its read failed, the page's load. Once the proposal's
+	 * code has arrived (it renders after it) focus goes to its title; failed again, the statement
+	 * is said again and Try again keeps the focus.
 	 */
-	let more = $state.raw<{ after: string; pages: More[] } | null>(null);
-	const first = $derived(ready ? `${data.filter}:${ready.rows.map((r) => r.id + r.status)}` : '');
-	const pages = $derived(ready && more?.after === first ? more.pages : []);
-	const rows = $derived(ready ? [ready.rows, ...pages.map((p) => p.rows)].flat() : []);
-	const cursor = $derived(ready ? (pages.at(-1) ?? ready).next : null);
-	let loadingMore = $state(false);
-	let moreFailed = $state(false);
-	/** preloadData keeps its last result per URL, a soft failure too: each attempt is its own. */
-	let attempt = 0;
-
-	async function showMore() {
-		if (cursor === null || loadingMore) return;
-		const after = first;
-		loadingMore = true;
-		moreFailed = false;
-		// The page the owner is on: a proposal's, whose load reads the list's next page too.
-		const url = `${page.url.pathname}?more=${encodeURIComponent(cursor)}&attempt=${++attempt}`;
-		const result = await preloadData(url).catch(() => null);
-		loadingMore = false;
-		if (first !== after) return; // the list was loaded again meanwhile
-		const next = result?.type === 'loaded' ? (result.data as PageData) : null;
-		if (next?.state === 'ready') more = { after, pages: [...pages, next] };
-		else moreFailed = true; // offline, a failed request or the load's own failure
+	async function retryProposal() {
+		if (retrying) return;
+		retrying = 'proposal';
+		const before = statement('detail-failed');
+		try {
+			if (detail) detailAttempt++;
+			else await invalidateAll();
+			await tick();
+			await detailCode?.catch(() => {});
+			await tick();
+		} finally {
+			retrying = null;
+		}
+		await tick();
+		const title = document.getElementById('proposal-title');
+		const now = statement('detail-failed');
+		if (title && !now) title.focus();
+		else if (now) {
+			if (now === before) proposalAgain += 1;
+			now.querySelector('button')?.focus();
+		}
 	}
 
 	// ---- The proposal's code ----------------------------------------------------------------
@@ -89,9 +116,9 @@
 	/**
 	 * Budget lever (M5 plan: ProposalCard, RejectSheet and the decisions load on demand): the
 	 * detail's code (Detail.svelte, with the decision client) loads in the browser once a proposal
-	 * is open, so the list's initial JavaScript stays small and the route node adds few bytes to
-	 * every route's router. Loading rows hold its place meanwhile; a failed import offers Retry,
-	 * and failing again while online reloads the page, as Detail.svelte's sheet does.
+	 * is open, so the page's initial JavaScript stays small and the route node adds few bytes to
+	 * every route's router. One quiet line holds its place meanwhile; a failed import offers Try
+	 * again, and failing again while online reloads the page, as Detail.svelte's sheet does.
 	 */
 	type DetailCode = Component<{ detail: InboxDetail; canAsk: boolean; fromChat: boolean }>;
 	const never = () => new Promise<never>(() => {});
@@ -131,150 +158,102 @@
 	});
 </script>
 
-<!-- A part that failed to load, with Retry: EmptyState, already on the page, so no Notice code
-     loads with the list (budget lever, as for Detail.svelte). Announced as an alert. -->
-{#snippet failure(title: string, testId: string, onretry: () => void)}
-	<div role="alert">
-		<Surface padding="none" radius="xl">
-			<EmptyState
-				compact
-				icon="alert"
-				tone="combat"
-				{title}
-				description="Check your connection, then try again."
-				data-testid={testId}
-			>
-				{#snippet actions()}
-					<Button variant="secondary" icon="refresh" onclick={onretry}>Try again</Button>
-				{/snippet}
-			</EmptyState>
-		</Surface>
-	</div>
+<!-- The failed statement (spec 4.10): the words, the shared line under them and Try again. At the
+     foot of a phone's screen, at the top of a desk's column. `level` is the heading it is: the
+     page's one h1 for the proposal, an h2 for the list beside it. -->
+{#snippet failure(
+	words: string,
+	testId: string,
+	level: 1 | 2,
+	busy: boolean,
+	again: number,
+	onretry: () => void
+)}
+	<section class="failed" role="alert" data-testid={testId}>
+		{#key again}
+			<svelte:element this={level === 1 ? 'h1' : 'h2'} class="statement">{words}</svelte:element>
+			<p class="body">{CONVERSATION_FAILED.body}</p>
+		{/key}
+		<div class="again">
+			<Button variant="secondary" size="lg" block {busy} onclick={onretry}>Try again</Button>
+		</div>
+	</section>
 {/snippet}
 
 <svelte:head>
 	<title>{detail ? `${detail.card.title} · Proposals` : 'Proposals'} · Performance Coach</title>
 </svelte:head>
 
-<div
-	class="inbox"
-	class:selected={!!detail}
-	data-layout={ready && !ready.none ? 'split' : undefined}
-	data-testid="inbox"
->
-	<div class="top">
-		{#if backToChat}
-			<a class="back-link" href={backToChat} data-testid="back-to-coach">
+<div class="inbox" data-layout="split" data-measure="profile" data-testid="inbox">
+	{#if backToChat}
+		<a class="back-link" href={backToChat} data-testid="back-to-coach">
+			<Icon name="chevron-left" size={16} /> Coach
+		</a>
+	{:else}
+		<a class="back-link" href={HISTORY} data-testid="all-proposals">
+			<Icon name="chevron-left" size={16} /> History
+		</a>
+	{/if}
+
+	<!-- History's list: at a desk only, beside the proposal. -->
+	<div class="list" bind:this={list}>
+		{#if data.history.failed}
+			<a class="back-link" href={listBack} data-testid="coach-back">
 				<Icon name="chevron-left" size={16} /> Coach
 			</a>
+			{@render failure(
+				'Your conversations didn’t load',
+				'load-failed',
+				2,
+				retrying === 'list',
+				listAgain,
+				retryList
+			)}
 		{:else}
-			<a class="back-link to-coach" href={COACH} data-testid="back-to-coach">
-				<Icon name="chevron-left" size={16} /> Coach
-			</a>
-			<a class="back-link to-list" href={HISTORY} data-testid="all-proposals">
-				<Icon name="chevron-left" size={16} /> History
-			</a>
+			<HistoryList data={data.history} heading={2} picked={detail?.card.id ?? null} />
 		{/if}
-		<div class="list-head"><PageHeader title="Proposals" eyebrow="Coach" /></div>
 	</div>
 
-	{#if !ready}
-		<Surface padding="none" radius="xl">
-			<EmptyState
-				icon="alert"
-				tone="combat"
-				title="Couldn’t load your proposals"
-				description="Nothing was changed. Check your connection, then try again."
-				data-testid="inbox-failed"
-			>
-				{#snippet actions()}
-					<Button
-						variant="secondary"
-						icon="refresh"
-						loading={retrying}
-						onclick={retry}
-						data-testid="inbox-retry">Try again</Button
-					>
-				{/snippet}
-			</EmptyState>
-		</Surface>
-	{:else if ready.none}
-		<Surface padding="none" radius="xl">
-			<EmptyState
-				icon="sparkle"
-				title="No proposals yet"
-				description="When the coach suggests a change to your plan, it waits here for your answer. Nothing changes until you accept."
-				data-testid="inbox-empty"
-			>
-				{#snippet actions()}
-					<Button href={COACH} iconEnd="arrow-right" data-testid="inbox-ask">Ask the coach</Button>
-				{/snippet}
-			</EmptyState>
-		</Surface>
-	{:else}
-		<section class="list" aria-label="Proposals" bind:this={list}>
-			<InboxList {rows} selected={detail?.card.id ?? null} />
-			<p class="visually-hidden" role="status">{loadingMore ? 'Loading more proposals…' : ''}</p>
-			{#if cursor !== null}
-				<Button variant="secondary" loading={loadingMore} onclick={showMore} data-testid="show-more"
-					>Show more</Button
-				>
-			{/if}
-			{#if moreFailed}
-				{@render failure('Couldn’t load more proposals', 'more-failed', showMore)}
-			{/if}
-		</section>
-
-		<div class="pane" aria-busy={opening ? 'true' : undefined} data-testid="inbox-pane">
-			{#if detail}
-				{#await detailCode}
-					<Pending data-testid="detail-loading" />
-				{:then code}
-					{#if code}{#key detail.card.id}<code.default
-								{detail}
-								canAsk={data.canAsk}
-								{fromChat}
-							/>{/key}{/if}
-				{:catch}
-					{@render failure('Couldn’t load this proposal', 'detail-failed', () => detailAttempt++)}
-				{/await}
-			{:else if opening}
-				<Pending data-testid="detail-loading" />
-			{:else}
-				<Surface padding="none" radius="xl">
-					<EmptyState
-						compact
-						icon="sparkle"
-						tone="neutral"
-						title="Pick a proposal"
-						description="What changes, why, and its impact on your weeks show here."
-						data-testid="pick-proposal"
-					/>
-				</Surface>
-			{/if}
-		</div>
-	{/if}
+	<div class="pane" aria-busy={opening ? 'true' : undefined} data-testid="inbox-pane">
+		{#if !detail}
+			{@render failure(
+				'This proposal didn’t load',
+				'detail-failed',
+				1,
+				retrying === 'proposal',
+				proposalAgain,
+				retryProposal
+			)}
+		{:else}
+			{#await detailCode}
+				<p class="opening" role="status" data-testid="detail-loading">
+					{openingWords(detail.card.title)}
+				</p>
+			{:then code}
+				{#if code}{#key detail.card.id}<code.default
+							{detail}
+							canAsk={data.canAsk}
+							{fromChat}
+						/>{/key}{/if}
+			{:catch}
+				{@render failure(
+					'This proposal didn’t load',
+					'detail-failed',
+					1,
+					retrying === 'proposal',
+					proposalAgain,
+					retryProposal
+				)}
+			{/await}
+		{/if}
+	</div>
 </div>
 
 <style>
-	/* One column; from 1024 px a split screen's two (layout.css), the list beside the proposal. */
-	.inbox {
-		display: grid;
-		row-gap: var(--space-5);
-	}
-
-	.inbox:not([data-layout='split']) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.top {
-		grid-column: 1 / -1;
-	}
-
+	/* Below 1024 px an open proposal is a page of its own (the flex column below); from 1024 px
+	   the split screen's two columns are Profile's measure (layout.css), the list beside the
+	   proposal. No grid rule here: a scoped one would outrank layout.css's columns. */
 	.list {
-		display: grid;
-		gap: var(--space-4);
-		align-content: start;
 		min-width: 0;
 	}
 
@@ -288,44 +267,6 @@
 		opacity: 0.6;
 	}
 
-	/* Beside the list it has nothing to go back to; .back-link.to-list outranks .back-link's display. */
-	.back-link.to-list {
-		display: none;
-	}
-
-	/* Below 1024 px the list and a proposal are separate screens; opening one shows the list
-	   until it renders (its row is busy), so the pane shows only once a proposal is open. */
-	@media (width < 64rem) {
-		.inbox {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.selected .list,
-		.selected .to-coach,
-		.selected .list-head,
-		.inbox:not(.selected) .pane {
-			display: none;
-		}
-
-		.selected .to-list {
-			display: inline-flex;
-		}
-
-		/* An open proposal is a page of its own: one back link, then the proposal in a column that
-		   fills the screen above the tab bar (and the shell's foot), so its Accept sits at the foot. */
-		.inbox.selected {
-			display: flex;
-			flex-direction: column;
-			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-8));
-		}
-
-		.selected .pane {
-			display: flex;
-			flex: 1;
-			flex-direction: column;
-		}
-	}
-
 	.back-link {
 		-webkit-tap-highlight-color: transparent;
 	}
@@ -333,5 +274,90 @@
 	.back-link:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
+	}
+
+	/* The failed statement (v2/20, section 4.10): a phone's foot holds it. */
+	.failed {
+		display: grid;
+		gap: var(--space-3);
+		margin-top: auto;
+		padding-bottom: var(--space-11);
+	}
+
+	.statement {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.body {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.again {
+		padding-top: var(--space-8);
+	}
+
+	/* One quiet line where the proposal will appear: no skeleton. */
+	.opening {
+		padding-top: var(--space-7);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	/* Below 1024 px the list and a proposal are separate screens: the list is not shown, and the
+	   proposal is a page of its own, in a column that fills the screen above the tab bar (and the
+	   shell's foot), so its Accept sits at the foot. */
+	@media (width < 64rem) {
+		.list {
+			display: none;
+		}
+
+		.inbox {
+			display: flex;
+			flex-direction: column;
+			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-8));
+		}
+
+		.pane {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+		}
+	}
+
+	@media (width >= 64rem) {
+		/* The list says where you are, and the rail is the way out. */
+		.inbox > .back-link {
+			display: none;
+		}
+
+		/* Level with the list: its top line starts 48 px down, and the proposal's title 22 px (the
+		   hidden back link's place) and 40 px under that (Paper, 14: the detail pads 48 + 22 + 40). */
+		.pane {
+			padding-top: calc(var(--space-12) + 1.375rem);
+		}
+
+		/* The line's own box starts at the title's top, so it is a margin, not padding. */
+		.opening {
+			padding-top: 0;
+			margin-top: var(--space-10);
+		}
+
+		.failed {
+			padding-top: var(--space-10);
+		}
+
+		.failed {
+			margin-top: 0;
+			padding-bottom: 0;
+		}
+
+		/* The list's failed statement sits under its top line, level with History's (a 44 px link
+		   centred on the 22 px line). */
+		.list > .back-link {
+			margin-top: calc(var(--space-12) - 0.6875rem);
+		}
 	}
 </style>

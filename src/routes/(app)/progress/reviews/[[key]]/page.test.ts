@@ -40,7 +40,8 @@ const selected = {
 	parts: [{ id: 'detail' }, { id: 'sessions' }, { id: 'rpe' }]
 };
 const data = { failed: false, key: 'w-2026-10-26', rows: [], empty: false, selected };
-const whole = { part: null, Parts: null };
+const picks = { keep: [], deload: null };
+const whole = { part: null, Parts: null, choices: picks };
 const none = { ...whole, View: null, Body: undefined, body: undefined, served: undefined };
 
 beforeEach(() => {
@@ -141,6 +142,7 @@ describe("the reviews screen's universal load", () => {
 					...data,
 					part: 'sessions',
 					Parts,
+					choices: picks,
 					View: null,
 					Body: undefined,
 					body: undefined,
@@ -150,6 +152,22 @@ describe("the reviews screen's universal load", () => {
 			expect(importBody).not.toHaveBeenCalled();
 			expect(servedBody).not.toHaveBeenCalled();
 			expect(importParts).toHaveBeenCalledTimes(2);
+		});
+
+		it('asks for the part it opens: What changes is a chunk of its own', async () => {
+			const load = await loadModule({ browser: false });
+			const cycle = {
+				...data,
+				key: 'c-1',
+				selected: {
+					kind: 'cycle',
+					key: 'c-1',
+					parts: [{ id: 'detail' }, { id: 'goals' }, { id: 'next' }]
+				}
+			};
+			await run(load, cycle, '?part=goals');
+			await run(load, cycle, '?part=next');
+			expect(importParts.mock.calls).toEqual([['goals'], ['next']]);
 		});
 
 		it('a block’s part loads the parts’ code too, and neither the view nor the body', async () => {
@@ -163,6 +181,7 @@ describe("the reviews screen's universal load", () => {
 				...cycle,
 				part: 'goals',
 				Parts,
+				choices: picks,
 				View: null,
 				Body: undefined,
 				body: undefined,
@@ -172,12 +191,12 @@ describe("the reviews screen's universal load", () => {
 			expect(servedBody).not.toHaveBeenCalled();
 		});
 
-		it('is the 404 page when the review has no such part (a block has no next page yet), and the list has none', async () => {
+		it('is the 404 page when the review has no such part (a block with nothing to decide has no next page), and the list has none', async () => {
 			const load = await loadModule({ browser: false });
 			const notFound = { status: 404 };
 			await expect(run(load, data, '?part=goals')).rejects.toMatchObject(notFound);
 			await expect(run(load, data, '?part=')).rejects.toMatchObject(notFound);
-			// A block's `next` page is v2/17g's: not among its parts yet.
+			// A block's `next` page is a part only while its next block is to decide (cycle-data.ts).
 			const cycle = {
 				...data,
 				key: 'c-1',
@@ -196,6 +215,49 @@ describe("the reviews screen's universal load", () => {
 				failed: true,
 				key: null,
 				...none
+			});
+		});
+
+		it('reads what the owner picked from the URL: only what a block still to decide offers', async () => {
+			const load = await loadModule({ browser: false });
+			const deciding = {
+				...data,
+				key: 'c-1',
+				selected: {
+					kind: 'cycle',
+					key: 'c-1',
+					parts: [{ id: 'detail' }, { id: 'effectiveness' }, { id: 'next' }],
+					next: {
+						state: 'open',
+						rotated: ['bench', 'curl'],
+						plan: { deload: [{ value: 'planned' }, { value: 'first' }, { value: 'none' }] }
+					}
+				}
+			};
+			const query = '?part=effectiveness&keep=curl&keep=squat&keep=curl&keep=bench&deload=first';
+			// A duplicate is one, and an id the review does not rotate is dropped.
+			await expect(run(load, deciding, query)).resolves.toMatchObject({
+				choices: { keep: ['curl', 'bench'], deload: 'first' }
+			});
+			// The easier week can go to the other end or be skipped: a place this block lacks, or the
+			// words 'planned', is no pick.
+			for (const deload of ['last', 'planned', 'soon'])
+				await expect(run(load, deciding, `?deload=${deload}`)).resolves.toMatchObject({
+					choices: picks
+				});
+			await expect(run(load, deciding, '?deload=none')).resolves.toMatchObject({
+				choices: { keep: [], deload: 'none' }
+			});
+			// A review with nothing to decide, and a weekly review, take none.
+			const decided = {
+				...deciding,
+				selected: { ...deciding.selected, next: { ...deciding.selected.next, state: 'applied' } }
+			};
+			await expect(run(load, decided, '?keep=bench&deload=none')).resolves.toMatchObject({
+				choices: picks
+			});
+			await expect(run(load, data, '?keep=bench&deload=none')).resolves.toMatchObject({
+				choices: picks
 			});
 		});
 

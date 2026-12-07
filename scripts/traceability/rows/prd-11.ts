@@ -32,7 +32,12 @@ const SECTIONS_SCREEN = `${REVIEW_DIR}/Parts.svelte`;
 const WEEKLY_DOMAIN = 'src/lib/domain/programming/review/weekly.ts';
 const CYCLE_SCREEN = `${REVIEW_DIR}/CycleReview.svelte`;
 const CYCLE_DOMAIN = 'src/lib/domain/programming/review/cycle.ts';
-const NEXT_CYCLE_CARD = `${REVIEW_DIR}/NextCycleCard.svelte`;
+/** The next block's screens: its Start (NextBlock), the page of what changes and the exercises' taps (Parts). */
+const NEXT_CYCLE_SCREENS = [
+	`${REVIEW_DIR}/NextBlock.svelte`,
+	`${REVIEW_DIR}/WhatChanges.svelte`,
+	SECTIONS_SCREEN
+] as const;
 const NEXT_BLOCK = 'src/lib/domain/programming/next-block/generate.ts';
 
 export const CONTEXT: readonly Context[] = [];
@@ -342,7 +347,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.20',
 		quote: 'deload need',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, NEXT_CYCLE_CARD, CYCLE_DOMAIN],
+		meets: [CYCLE_SCREEN, ...NEXT_CYCLE_SCREENS, CYCLE_DOMAIN],
 		proof: [
 			{
 				kind: 'integration',
@@ -353,20 +358,30 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: 'src/lib/domain/programming/review/cycle.test.ts',
 				title: 'needs a deload when fatigue is high and lifts regressed'
+			},
+			// An advanced lifter's next block ends on an easier week, whatever the date (the season's
+			// cadence, rules/deload.ts CADENCE: a deload after three loading weeks), so the preview has
+			// one to place: What changes says where it is, its sheet moves or skips it, and Start says the
+			// pick and plans it so. (The need the review judges, from fatigue and regressed lifts, is
+			// proven below the screen, in the two proofs above.)
+			{
+				kind: 'e2e',
+				file: NEXT_CYCLE,
+				title:
+					'skipped: the sheet’s Skip it is in the URL, says Skipped, and the block is planned without it'
+			},
+			{
+				kind: 'e2e',
+				file: NEXT_CYCLE,
+				title: 'moved: Move it to week 1 is planned as the block’s first week'
 			}
-		],
-		gap: {
-			why: 'The deload verdict (fatigue:deload in Adherence and deload) and the next block’s deload choice (next-cycle-deload) appear in no Playwright test; the evaluation is proven only below the screen.',
-			closes:
-				'A cycle-review.serial.e2e.ts or next-cycle.serial.e2e.ts case on a fatigued block-end fixture: the review says a deload is needed and the next block’s preview opens with it.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '11.21',
 		quote: 'generate the next cycle',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK, 'src/lib/server/services/reviews/next-cycle.ts'],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK, 'src/lib/server/services/reviews/next-cycle.ts'],
 		proof: [
 			{ kind: 'e2e', file: NEXT_CYCLE, title: NEXT_CYCLE_START },
 			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP }
@@ -376,7 +391,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.22',
 		quote: '(exercises,',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK],
 		proof: [
 			{ kind: 'e2e', file: NEXT_CYCLE, title: 'a rotated exercise kept is planned' },
 			{
@@ -391,7 +406,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.23',
 		quote: 'weights,',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK, 'src/lib/domain/programming/next-block/input.ts'],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK, 'src/lib/domain/programming/next-block/input.ts'],
 		proof: [
 			// Act 6 (checkNextBlock): each main lift of the preview's Starting loads reads "your
 			// estimated 1RM of <x> kg", and <x> is its latest camp session's best e1RM to 0.1 kg; week
@@ -411,7 +426,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.24',
 		quote: 'sets/reps',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK],
 		proof: [
 			// Act 6: each main lift's stored top set starts at the reps its preview states.
 			{ kind: 'e2e', file: SEASON, title: STORY },
@@ -434,7 +449,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.25',
 		quote: ', intensity',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK],
 		proof: [
 			// Act 6 (checkNextBlock): each main lift's preview reads "It starts at <p> % for sets of
 			// <n>", and week 7 stores its top set at that share of the 1RM, to 6 places, whether the
@@ -478,7 +493,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.27',
 		quote: 'weekly schedule',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK],
 		proof: [
 			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP },
 			{ kind: 'e2e', file: NEXT_CYCLE, title: NEXT_CYCLE_START }
@@ -488,7 +503,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.28',
 		quote: 'progression strategy',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, NEXT_BLOCK],
 		proof: [
 			{
 				kind: 'unit',
@@ -508,7 +523,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.29',
 		quote: 'explain significant changes',
 		surface: 'screen',
-		meets: [NEXT_CYCLE_CARD, `${REVIEW_DIR}/next-cycle-data.ts`, NEXT_BLOCK],
+		meets: [...NEXT_CYCLE_SCREENS, `${REVIEW_DIR}/next-cycle-data.ts`, NEXT_BLOCK],
 		proof: [
 			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP },
 			{ kind: 'e2e', file: NEXT_CYCLE, title: NEXT_CYCLE_START },

@@ -43,10 +43,7 @@ describe('the links into Reviews', () => {
 			'a weekly review’s way back to the list',
 			'../../../routes/(app)/progress/reviews/[[key]]/WeeklyReview.svelte'
 		],
-		[
-			'the next block’s card',
-			'../../../routes/(app)/progress/reviews/[[key]]/NextCycleCard.svelte'
-		],
+		['the next block’s Not now', '../../../routes/(app)/progress/reviews/[[key]]/NextBlock.svelte'],
 		['a proposal’s card in the coach', '../coach/ProposalCard.svelte'],
 		['a proposal’s own page', '../../../routes/(app)/coach/proposals/[[id]]/Detail.svelte'],
 		['a coach answer’s source rows', '../coach/SourcesSheet.svelte'],

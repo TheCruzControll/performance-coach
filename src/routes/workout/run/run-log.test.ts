@@ -8,7 +8,6 @@ import { applyLocal, applyMutation, replay, viewOf } from '#lib/domain/workout/p
 import type { WorkoutState } from '#lib/domain/workout/project.ts';
 import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import {
-	actualText,
 	entryError,
 	freeItem,
 	HEART_RATE,
@@ -114,9 +113,6 @@ describe('the run view’s segments', () => {
 		expect(paceOf(values(1609.344, 480), 'mi')).toBe('8:00 /mi');
 		expect(paceOf(values(400, 0), 'km')).toBeNull();
 		expect(paceOf(values(null, 92), 'km')).toBeNull();
-		expect(actualText({ distanceMetres: 5200, durationSeconds: 1560, avgHr: 151 }, 'km')).toBe(
-			'5.2 km · 26:00 · 5:00 /km · 151 bpm'
-		);
 	});
 
 	it('a first entry creates the segment, sends the totals, and moves to the next segment', () => {

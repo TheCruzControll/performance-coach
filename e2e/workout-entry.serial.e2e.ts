@@ -200,7 +200,7 @@ test('the session screen’s Start starts it at its kind’s page, then reads Re
 
 	await start.click();
 	await expect(page).toHaveURL(/\/workout\/run$/);
-	await expect(page.getByTestId('run-main')).toBeVisible();
+	await expect(page.getByTestId('run-entry')).toBeVisible();
 	expect(await activeLineage(page)).toBe(lineageOf(RUN));
 
 	await gotoHydrated(page, path);

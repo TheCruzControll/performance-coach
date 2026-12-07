@@ -1,10 +1,10 @@
 <!--
   History (v2/20f, section 4.1; Paper, 8 · Coach "History"): the conversations, the proposals the
   coach made and what the owner decided about them, as one list (HistoryList), with three rows
-  about the coach at its end. From 1024 px it is Profile's measure: the list at the left and, in
-  place of a picked proposal's page (v2/20g), an empty pane at the right. The pane is always
-  rendered, so the list is never the container's only and last child, which Profile's measure keys
-  on. A row being opened makes the screen busy (aria-busy), with one quiet line saying what opens.
+  about the coach at its end. From 1024 px it is Profile's measure: the list at the left and an
+  empty pane at the right, where a proposal's page (proposals/[[id]], v2/20g) draws the same list
+  with the proposal it picked beside it. The pane is always rendered, so the list is never the
+  container's only and last child, which Profile's measure keys on. A row being opened makes the screen busy (aria-busy), with one quiet line saying what opens.
   A load that failed is the shared failed statement, with Try again (section 4.10), in place of
   the list.
 -->
