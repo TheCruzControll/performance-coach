@@ -7,7 +7,8 @@
   from buttons, each code-split as the workout loads it, and say under them what they handed back.
   A timed set's Start holds it on its screen and Stop ends the hold (v2/10f); Holding shows the
   hold's clock alone, 28 seconds into a 0:45 hold and counting on. The sync sheet (v2/12c) opens
-  from buttons over an in-memory outbox, one kind each, code-split as the workout loads it.
+  from buttons over an in-memory outbox, one kind each, code-split as the workout loads it; one
+  of them (v2/12d) opens its Fix it too, the set editor over the sheet.
 -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
@@ -220,6 +221,18 @@
 		specimenStatus = next.status();
 		stopSpecimen = next.store.onChange(() => (specimenStatus = next.status()));
 		syncing = true;
+		if (kind === 'fix') void pressFix();
+	}
+
+	/** The fix specimen opens its Fix it, once the sheet has read the outbox and drawn its rows. */
+	async function pressFix() {
+		for (let tries = 0; tries < 100; tries++) {
+			await new Promise((done) => setTimeout(done, 50));
+			const row = document.querySelector<HTMLElement>(
+				'[data-testid="sync-sheet"] [data-testid="fix-change"]'
+			);
+			if (row) return row.click();
+		}
 	}
 
 	/** A set's values in the words its Next row would say: `105 kg × 5`, `0:40`. */
@@ -497,6 +510,11 @@
 				variant="secondary"
 				onclick={(event) => openSync(event, 'attention')}
 				data-testid="open-sync-attention">A change didn’t save</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openSync(event, 'fix')}
+				data-testid="open-sync-fix">Fixing a set</Button
 			>
 			<Button
 				variant="secondary"

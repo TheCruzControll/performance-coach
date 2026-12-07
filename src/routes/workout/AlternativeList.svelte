@@ -48,7 +48,7 @@
 </script>
 
 {#if error}
-	<p class="error" role="alert" data-testid="alternatives-error">Not synced · {error}</p>
+	<p class="error" role="alert" data-testid="alternatives-error">Not sent. {error}</p>
 {/if}
 
 {#if alternatives.length > 0}

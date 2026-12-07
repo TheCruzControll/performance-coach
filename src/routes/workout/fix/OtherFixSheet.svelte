@@ -59,18 +59,19 @@
 	description="Its type, time, effort, metrics and notes"
 	data-testid="other-fix"
 >
-	<p class="fix" data-testid="fix-reason">Not synced · {problem}</p>
+	<p class="fix" role="alert" data-testid="fix-reason">Not sent. {problem}</p>
 	<SessionFields {values} errors={shown} {template} onchange={edit} />
 
 	{#snippet footer()}
-		<Button block icon="check" onclick={save} data-testid="save-fix">Save</Button>
+		<Button size="lg" block onclick={save} data-testid="save-fix">Save and send</Button>
 	{/snippet}
 </BottomSheet>
 
 <style>
+	/* The refusal's one red line (v2/12d). */
 	.fix {
-		margin-bottom: var(--space-4);
-		color: light-dark(color-mix(in srgb, var(--color-warning) 82%, #000), var(--color-warning));
-		font-weight: var(--weight-medium);
+		margin: calc(var(--space-2) - var(--space-4)) 0 var(--space-7);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 </style>

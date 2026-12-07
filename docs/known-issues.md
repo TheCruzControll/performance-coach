@@ -100,11 +100,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The sync sheet's fix editor and the sign-out still leave two gaps (found in `v2/12c`'s review,
   both older than it).** The `Still not valid.` alert lands in the sheet while the Fix editor's
   dialog is still modal through its closing motion (up to 420 ms), so a screen reader may not
-  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilds that red line
-  and is where it belongs. A 401 while the sheet is open destroys it through the key block in
-  `SyncStatus.svelte`, and the dialog closes without returning focus, so it stays on the page's
-  body until the next key; the word is a button now (`Sign in to sync`) and could take it. Closed
-  by: `v2/12d` for the first, a focus move after `open = false` for the second.
+  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilt the editors'
+  own red line (`Not sent. …`), which is not this one: this is the sheet's, and stays. A 401 while
+  the sheet is open destroys it through the key block in `SyncStatus.svelte`, and the dialog
+  closes without returning focus, so it stays on the page's body until the next key; the word is a
+  button now (`Sign in to sync`) and could take it. Closed by: drawing the line once the editor
+  has closed, for the first; a focus move after `open = false`, for the second.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -401,12 +402,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The set edit sheet keeps 56 px controls (v2 is 60) until v2/11.** Button and IconButton `lg`
-  are 60 px everywhere else, and the set screen's numbers sheet has them since v2/10d (its test is
-  "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in `e2e/workout-log.e2e.ts`). The
-  set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pins its controls at 56 px and its
-  steppers' text at its pre-v2 size (the label at 13 px, the value at 56 px), so it fits a phone
-  without scrolling. Closes when v2/11 restyles the editor (C3) and removes the pin.
+- **The set edit sheet keeps 56 px controls (v2 is 60) in its edit mode until v2/11.** Button and
+  IconButton `lg` are 60 px everywhere else, and the set screen's numbers sheet has them since
+  v2/10d (its test is "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in
+  `e2e/workout-log.e2e.ts`). Editing a logged set (`src/routes/workout/SetEditSheet.svelte`) pins
+  its controls at 56 px and its steppers' text at its pre-v2 size (the label at 13 px, the value at
+  56 px), so it fits a phone without scrolling. Fixing a set has 60 px since v2/12d. Closes when
+  v2/11 restyles the editor (C3) and removes the pin.
 - **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
   app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
   readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.

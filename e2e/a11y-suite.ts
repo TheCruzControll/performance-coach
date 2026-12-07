@@ -426,6 +426,7 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 				// The sync sheet (v2/12c): each kind, and the question about Discard in place.
 				['the sync sheet', 'open-sync-attention', null],
 				['the sync sheet asking to discard', 'open-sync-attention', 'discard-change'],
+				['fixing a set over the sync sheet', 'open-sync-fix', null],
 				['the sync sheet, kept', 'open-sync-kept', null],
 				['the sync sheet, signed out', 'open-sync-signed-out', null],
 				['the sync sheet, a passkey', 'open-sync-passkey', null]

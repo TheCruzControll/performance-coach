@@ -451,7 +451,26 @@ test.describe('the workout sync status', () => {
 		await expect(issue(page).getByTestId('fix-change')).toHaveText('Fix it');
 		await issue(page).getByTestId('fix-change').click();
 		const editor = page.getByTestId('set-editor');
-		await expect(editor.getByTestId('fix-reason')).toHaveText('Not synced · Weight: Up to 1000 kg');
+		await expect(editor).toHaveAccessibleName('Fix set 1');
+		// One red line says why, then only what can fix it: the load and the amount, 60 px steppers.
+		await expect(editor.getByTestId('fix-reason')).toHaveText('Not sent. Weight: Up to 1000 kg.');
+		await expect(editor.getByTestId('fix-reason')).toHaveCSS(
+			'color',
+			await tokenColor(page, '--color-danger')
+		);
+		await expect(editor.getByTestId('edit-load')).toHaveCount(1);
+		await expect(editor.getByTestId('edit-amount')).toHaveCount(1);
+		for (const id of ['edit-missed', 'edit-warmup', 'rpe-chips']) {
+			await expect(editor.getByTestId(id)).toHaveCount(0);
+		}
+		await expect(editor.getByRole('radio')).toHaveCount(0);
+		for (const name of [/^Decrease /, /^Increase /]) {
+			const box = await boxOf(editor.getByTestId('edit-load').getByRole('button', { name }));
+			expect(Math.abs(box.width - 60)).toBeLessThanOrEqual(1);
+			expect(Math.abs(box.height - 60)).toBeLessThanOrEqual(1);
+		}
+		await expect(editor.getByTestId('save-set')).toHaveText('Save and send');
+		await expect(editor.getByTestId('delete-set')).toHaveCount(0);
 		const load = editor.getByTestId('edit-load').getByRole('spinbutton');
 		await load.click();
 		await load.fill('100');
@@ -463,6 +482,53 @@ test.describe('the workout sync status', () => {
 		await expect(pill(page)).toHaveText('Saved');
 		expect(await rowsOf([bad.id])).toEqual([{ id: bad.id, weight: 100 }]);
 		await expect(page.getByText('That fix wasn’t saved.')).toHaveCount(0);
+		// The editor has closed over the sheet, which took the last change away: focus is in the
+		// sheet, not left in the closed editor or on the page behind it.
+		await expect(editor).toBeHidden();
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const at = document.activeElement;
+					return !!at && at.closest('[data-testid="sync-sheet"]') !== null;
+				})
+			)
+			.toBe(true);
+	});
+
+	test('a refused effort edit shows its effort to fix: the chips show, and the picked effort lands once', async ({
+		page
+	}) => {
+		const workoutId = await syncedWorkout(page);
+		const set = logOf(workoutId, 1);
+		await injectMutation(page, set);
+		await synced(page);
+		const bad = createMutation('set.edit', {
+			workoutId,
+			entityId: set.entityId,
+			at: new Date().toISOString(),
+			payload: { ...DONE, rpe: 11 }
+		});
+		await injectMutation(page, bad);
+
+		await expect(pill(page)).toHaveText('1 needs attention');
+		await pill(page).click();
+		await issue(page).getByTestId('fix-change').click();
+		const editor = page.getByTestId('set-editor');
+		await expect(editor).toHaveAccessibleName('Fix set 1');
+		await expect(editor.getByTestId('fix-reason')).toContainText(/^Not sent\. RPE: /);
+		await expect(editor.getByTestId('rpe-chips')).toBeVisible();
+		await expect(editor.getByTestId('edit-missed')).toHaveCount(0);
+		await expect(editor.getByTestId('edit-warmup')).toHaveCount(0);
+		await editor.getByRole('radio', { name: '8', exact: true }).check();
+		await editor.getByTestId('save-set').click();
+
+		await synced(page);
+		await expect(pill(page)).toHaveText('Saved');
+		const rows = await query<{ rpe: number | null }>(
+			'select rpe::float8 as rpe from set_records where client_mutation_id = $1',
+			[set.id]
+		);
+		expect(rows).toEqual([{ rpe: 8 }]);
 	});
 
 	test('a refused set stays in the top line while All exercises shows, which covers the set (v2/11d)', async ({

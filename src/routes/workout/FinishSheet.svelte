@@ -94,7 +94,7 @@
 			Finishing now leaves {left === 1 ? 'it' : 'them'} not done, in the summary and in History.
 		</p>
 	{:else}
-		{#if problem}<p class="fix" data-testid="fix-reason">Not synced · {problem}</p>{/if}
+		{#if problem}<p class="fix" role="alert" data-testid="fix-reason">Not sent. {problem}</p>{/if}
 		{#if view}
 			<Summary
 				{view}
@@ -117,10 +117,10 @@
 					>Finish anyway</Button
 				>
 			</div>
+		{:else if m}
+			<Button size="lg" block onclick={save} data-testid="save-fix">Save and send</Button>
 		{:else}
-			<Button block icon="check" onclick={save} data-testid={m ? 'save-fix' : 'finish-done'}
-				>{m ? 'Save' : 'Done'}</Button
-			>
+			<Button block icon="check" onclick={save} data-testid="finish-done">Done</Button>
 		{/if}
 	{/snippet}
 </BottomSheet>
@@ -138,9 +138,10 @@
 		gap: var(--space-2);
 	}
 
+	/* The refusal's one red line (v2/12d). */
 	.fix {
-		margin-bottom: var(--space-4);
-		color: light-dark(color-mix(in srgb, var(--color-warning) 82%, #000), var(--color-warning));
-		font-weight: var(--weight-medium);
+		margin: calc(var(--space-2) - var(--space-4)) 0 var(--space-7);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 </style>
