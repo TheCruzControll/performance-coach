@@ -642,6 +642,8 @@ function.
 | `src/routes/(app)/progress/`                  | The home, read by `+layout.server.ts` once per period and again when `home-read.ts` asks, and its seven views, Strength to Body weight, read by `+page.server.ts` (`load.ts`, `screens/*.ts`, `ProgressScreen`, `ProgressList`, `FigureRows`, `WeightRows`), the period (`PeriodLine`, `PeriodSheet`), an exercise's own detail, the reviews |
 | `src/routes/(app)/progress/[view]/[detail]/`  | A view's own pages (`detail.ts`: each view's details, their addresses, the summary `/progress` is sent; `detail-page.ts`: their titles and way back): v2/15a has How it's worked out (`HowPage`), v2/15b a chart as numbers (`NumbersPage`), v2/15c Look closer (`CloserPage`), v2/15e All lifts (`LiftsPage`); an unknown one is a 404      |
 
+Body weight's log sheet (`progress/WeightSheet.svelte`, with its words in `weight-sheet-words.ts`) is route-local and code-split: Progress fetches it on intent (`LazySheet`) and never ships it in its own JavaScript.
+
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
 `domain/exercises`. It is server-only at runtime except `CLIENT_SAFE` (`periods.ts`,

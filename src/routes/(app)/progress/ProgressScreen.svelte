@@ -24,8 +24,8 @@
 
   Body weight (v2/18) draws its own rows: `body` stands in for a view's rows and Look closer. The
   weight screen is always footed (a phone's window holds the screen's height, so what stands at
-  the foot is at its foot): its foot is empty, the room Paper draws, until the one button comes
-  with v2/18d (a `foot` snippet drawn after How, within the page's 62 KB). Body weight has no How
+  the foot is at its foot): its foot is the one button the page gives (a `foot` snippet drawn after
+  How, v2/18d), and empty, the room Paper draws, where the page gives none. Body weight has no How
   page (detail.ts DETAILS gives it none, so /progress/weight/how is a 404): its How stays on the
   screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
   say (a method item, a line, a figure or a table twin): nothing yet explains nothing. What the
@@ -54,9 +54,11 @@
 		list?: Snippet;
 		/** A view's own rows, drawn in place of its rows and Look closer (Body weight). */
 		body?: Snippet;
+		/** What stands at the foot of a view that has one, after How: Body weight's one button. */
+		foot?: Snippet;
 	}
 
-	let { screen, period, list, body }: Props = $props();
+	let { screen, period, list, body, foot }: Props = $props();
 
 	/** The view's How is a page of its own (detail.ts); Body weight's is not, and stays here. */
 	const hasPage = $derived(detailId(screen.view, 'how') !== null);
@@ -243,10 +245,9 @@
 
 		{@render how()}
 
-		<!-- The weight screen keeps its foot's room (40 above and below) until its one button is there
-		     (v2/18d), so nothing yet stands where Paper draws it. -->
+		<!-- The weight screen keeps its foot's room (40 above and below), button or not. -->
 		{#if screen.weight}
-			<div class="foot" data-testid="progress-foot"></div>
+			<div class="foot" data-testid="progress-foot">{@render foot?.()}</div>
 		{/if}
 	</div>
 {/if}
@@ -450,10 +451,14 @@
 			padding-top: 0;
 		}
 
-		/* 40 under How's summary (Paper 13); the button's own width comes with the button (v2/18d). */
+		/* 40 under How's summary (Paper 13), and the button 260 wide (v2/18d). */
 		:global([data-layout='split']) .foot {
 			margin-top: 0;
 			padding-bottom: var(--space-11);
+		}
+
+		:global([data-layout='split']) .foot > :global(.btn) {
+			width: 16.25rem; /* 260, Paper: no token */
 		}
 
 		:global(.progress:not([data-layout='split'])) [data-state='new'] .statement {

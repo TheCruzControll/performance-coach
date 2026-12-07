@@ -84,7 +84,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   answers, or each default confirmed when `v2/17` merges its last sub-row.
 - **v2/17h's default the owner has not confirmed: a finished block's review is the whole screen once
   per device (spec Q12).** The `pc-review-seen` cookie holds the block's lineage for 60 days (written by `setDeviceCookie`, `auth/http.ts`), set by
-  Later and by opening the review (the reviews load sets it whenever it shows a block's review), so
+  Later and by opening the review (the reviews load sets it when it shows the newest block's review), so
   another browser, or one that blocks the cookie, sees the screen again until the review is opened
   there; a per-owner 'read' would need a column. A weekly review gets no full screen. Later returns to
   the home over the period it was shown on, which the spec's plain `/progress` does not. Closed by:
@@ -1139,7 +1139,8 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
   1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room was left for the later
   sub-rows; it reached 61.7 KB, and `perf/progress-headroom` took it to 60.3 KB (CI's budgets, −1.4 KB,
-  1.7 KB of room) for `v2/17h` and `v2/18d`. Focus after Try again and after a period switch whose read fails are as on
+  1.7 KB of room) for `v2/17h` and `v2/18d`: `v2/17h` took 0.8 KB (61.1 KB) and `v2/18d` 0.7 KB (61.8 KB, a local build of its fix round), so 0.2 KB is left
+  for `v2/18e` and `v2/18f`. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
   defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
   under How; its rows are every slot of the lead chart's twin (the week in progress and the weeks
@@ -1301,7 +1302,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `main` before PR 758 too. Closes when a key step leaves the field editing.
 - **A hover preload of a link into Progress can write a due review and hide Today's line (v2/17h).**
   Progress's home load writes the reviews that are due (`ensureDueReviews`), and SvelteKit runs a
-  page's load when it preloads a link on hover or touch. A link to `/progress` (the tab bar's, or a
+  page's load when it preloads a link on hover or touch. A link to `/progress` (a
   Today card's) hovered while a week or block review is due writes that review before the owner
   opens Progress, so Today's 'This week, Review ready' line is gone on the next visit to Today
   (it shows only while the review is unwritten). Nothing is lost: the review exists, and Progress's
@@ -1381,6 +1382,15 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **What CI's e2e run must still prove on logging a weight (`v2/18d`).** Written and not run here (no
+  Playwright on this machine), in `e2e/progress-weight.serial.e2e.ts`: Log, the replaced day, Which
+  day?, An earlier day, offline, the failed chunk and its Try again, the first weigh-in, and the
+  dialog at a desk, each with axe in both themes. The fix round's own run, on one local Node build
+  (the whole file, Chromium, 27 passed), added the × and Back and Forward and a future date. The
+  budget (`/(app)/progress` 61.8 KB of 62 on that build; CI's first head read 61.5 KB and a precache
+  of 294 files and 1,080.7 KB of 300 and 1,100, +1.7 KB on main's 1,079.0 KB) is CI's budgets job's
+  figure. The spec's `Starts from yesterday’s 80.0 kg` for an earlier day reads `today’s` in the
+  spec's own order of tests (today already holds a weigh-in by then): the test says `today’s`.
 - **`/workout` is 0.5 KB over the budget plan's +0.3 KB for v2/11e.** The row measured 59.4 KB
   against the merge base's 58.6 KB (CI run 47784458500); its fix round, 59.3 KB on a local Node
   build (limit 62, docs/performance.md). The strength view hosts the picker's and the form's
@@ -1388,7 +1398,7 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   the owner accepting it.
 - **What CI's e2e run must still prove on Body weight's How (`perf/progress-headroom`).** The
   room for `v2/17h` and `v2/18d` is measured: `/(app)/progress` at 60.3 KB of 62, so 1.7 KB of room
-  (CI run 47769440978), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on
+  (CI run 47769440978; `v2/17h` took 0.8 KB and `v2/18d` 0.7 KB, so 0.2 KB is left for `v2/18e` and `v2/18f`), the precache 290 files and 1,045.0 KB (docs/performance.md, "Room on
   Progress's home"). Not proven
   until the e2e run on the pull request, in `e2e/progress-weight.serial.e2e.ts` ("How's code") and
   `e2e/design-charts.e2e.ts`: that the browser keeps the server's How as sent (an opened table
