@@ -925,11 +925,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Waiting for you lists up to 20 proposals, with no Show older (`v2/20f`, D7).** A 21st waits until
   one is decided. Closes when the owner has more than 20 waiting at once, or asks for a Show older
   there.
-- **A row in History no longer says which review proposed it (`v2/20f`).** The inbox's rows named a
-  review's proposal ('Weekly review', 'Cycle review'); Paper's History rows are a title and a day or
-  a state. The proposal's own page and card still say where it came from, and the list beside it at a
-  desk keeps its label until `v2/20g` replaces that list. Closes with `v2/20g`, or when the owner
-  asks for the label on History's rows.
 - **The Coach notices keep an `empty` kind only for `/design` (`v2/20f`, departure 2).** History
   says 'No conversations yet' in its own line, so the app no longer draws the greeting-below notice
   ('Ask about your training below…'), yet `coach-notices.ts` and `/design`'s `notice-empty` specimen
@@ -940,16 +935,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `get_coach_proposals` does, and a decided-time order would change both. The two differ only
   when an older proposal is decided after a newer one. Closes when the owner asks for it (a
   `closed_at` keyset, the `owner_closed_idx` index exists).
-- **A proposal's page at a desk still has its old list beside it (`v2/20f`).** `/coach/proposals`
-  with no id goes to History and the filter nav is gone, but a proposal's page from 1024 px keeps
-  `InboxList` (Waiting for you, Decided, 'Show more') until `v2/20g` puts History's list there.
-- **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
-  'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
-  list's header is hidden. Closes when `v2/20` draws the list beside it.
-- **The proposal's page loads and fails in its old shapes (`v2/19e`).** While its code loads the
-  page shows the inbox's skeleton lines (`Pending`), and a failed load the old 'Couldn’t load this
-  proposal' card with Try again, not Paper's 'Opening' line and statement. Closes with `v2/20`,
-  which draws them for History, a chat and a proposal.
+- **A proposal's page reads History's list on a phone, where it is not shown (`v2/20g`).** The load
+  cannot tell a phone from a desk, so every proposal's page reads History's first page too (five
+  more reads, after the proposal's) and draws it hidden below 1024 px. Closes when the page can
+  ask for the list only at a desk (a lazy read of `/coach/history`'s data), if the extra reads
+  show in a budget.
+- **History's group labels stay `h2` beside a proposal (`v2/20g`).** The list's title is an `h2`
+  there (the proposal's is the one `h1`), and 'Waiting for you', 'Conversations', 'Past proposals'
+  and 'About your coach' are `h2` too, siblings of it, not under it. Closes if the owner wants the
+  labels one level down.
+- **A review's proposal is no longer labelled in History's rows (`v2/20g`).** The rows say a title
+  and a day or a state; the proposal's own page and card still say 'From your weekly review' or
+  'cycle review'. The desk's old list showed the label until this row. Closes when the owner asks
+  for the label on a row.
 - **The home's rows are decided from the chosen period's weeks, not from the period or before it.**
   Design 4.3 shows a row when its view has something "in the period or before it". The home's
   Running, Muay Thai, Training load, Recovery and Body weight rows (`screens/home.ts`) are decided

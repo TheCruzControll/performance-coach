@@ -1,12 +1,10 @@
 /**
- * The Proposals inbox's load (src/routes/(app)/coach/proposals/[[id]]/inbox.server.ts) on real
+ * A proposal's page load (src/routes/(app)/coach/proposals/[[id]]/inbox.server.ts) on real
  * Postgres, through the proposals service:
- * - the proposals waiting for the owner come first, then the decided ones, each newest first,
- *   in words in the owner's zone
- * - pages of 20 run on from the waiting list into the decided one; a malformed cursor is the
- *   first page
- * - ?show= narrows it to either list; none at all differs from none in a filter
- * - /coach/proposals/<id> is that proposal's detail, with the owner's reason for a rejection
+ * - /coach/proposals/<id> is that proposal's detail, with the owner's reason for a rejection and
+ *   its dates in words in the owner's zone
+ * - the list is History's (v2/20f), so /coach/proposals goes there and the load reads no list
+ * - the list beside a proposal leads back to the conversation that opened it (`?from=chat`)
  * - a malformed or unknown id, or someone else's proposal, is the 404 page
  * - a read that fails is the screen's load-failed state, recorded
  *
@@ -21,7 +19,7 @@ import { saveBasics } from '../../../src/lib/server/services/profile/index';
 import { createProposal, rejectProposal } from '../../../src/lib/server/services/coach/proposals';
 import type { CoachDeps } from '../../../src/lib/server/services/coach/shared';
 import {
-	INBOX_PAGE,
+	historySearch,
 	leaveForHistory,
 	loadInbox,
 	type InboxData
@@ -75,16 +73,14 @@ async function owner(db: Executor) {
 	return { ownerId, deps, propose };
 }
 
-const load = (db: Executor, ownerId: string, id?: string, query = '') =>
-	loadInbox(ownerId, { id, search: new URLSearchParams(query), origin: origin() }, { db });
+const load = (db: Executor, ownerId: string, id: string) =>
+	loadInbox(ownerId, { id, origin: origin() }, { db });
 
 async function ready(promise: Promise<InboxData>) {
 	const data = await promise;
 	if (data.state !== 'ready') throw new Error('expected the inbox, got its load failure');
 	return data;
 }
-
-const titles = (data: { rows: { title: string }[] }) => data.rows.map((row) => row.title);
 
 async function status(promise: Promise<unknown>): Promise<number> {
 	const error = await promise.then(
@@ -109,117 +105,32 @@ describe('the list of proposals, which is History’s', () => {
 	});
 });
 
-describe('the Proposals inbox load', () => {
-	it('lists the waiting proposals first, then the decided ones, each newest first, in words', async () => {
-		await withRollback(async (db) => {
-			const { ownerId, deps, propose } = await owner(db);
-			const [first, second, third] = await propose('Like bench', 3);
-			// The oldest and the newest are decided; the middle one still waits.
-			await rejectProposal(ownerId, first!, { reason: 'Not now' }, deps);
-			await rejectProposal(ownerId, third!, {}, deps);
+describe('the list beside a proposal', () => {
+	const detail = (threadId: string | null) =>
+		({
+			state: 'ready',
+			detail: { card: {}, kind: 'workout_update', dates: [], note: null, threadId }
+		}) as unknown as InboxData;
 
-			const data = await ready(load(db, ownerId));
-			expect(data).toMatchObject({ filter: 'all', next: null, detail: null, none: false });
-			expect(data.rows).toEqual([
-				{
-					id: second,
-					title: 'Like bench 2',
-					status: 'proposed',
-					state: 'Waiting for you',
-					meta: 'Exercise preference · Mon 9 Nov',
-					origin: null
-				},
-				expect.objectContaining({ id: third, status: 'rejected', state: 'Declined' }),
-				expect.objectContaining({ id: first, status: 'rejected', state: 'Declined' })
-			]);
-		});
+	it('leads back to the conversation that opened the proposal, and otherwise to the greeting', () => {
+		const thread = crypto.randomUUID();
+		expect(historySearch('chat', detail(thread)).get('from')).toBe(thread);
+		// Not opened from a conversation, a review's proposal with none, or a read that failed.
+		expect(historySearch(null, detail(thread)).get('from')).toBeNull();
+		expect(historySearch('chat', detail(null)).get('from')).toBeNull();
+		expect(historySearch('chat', { state: 'failed' }).get('from')).toBeNull();
 	});
+});
 
-	it('pages 20 at a time from the waiting list on into the decided one', async () => {
-		await withRollback(async (db) => {
-			const { ownerId, deps, propose } = await owner(db);
-			const decided = await propose('Decided', 3);
-			for (const id of decided) await rejectProposal(ownerId, id, {}, deps);
-			await propose('Waiting', INBOX_PAGE + 3);
-
-			const page1 = await ready(load(db, ownerId));
-			expect(titles(page1)).toEqual(
-				Array.from({ length: INBOX_PAGE }, (_, i) => `Waiting ${INBOX_PAGE + 3 - i}`)
-			);
-			expect(page1.next).toMatch(/^w\./);
-
-			const page2 = await ready(load(db, ownerId, undefined, `more=${page1.next}`));
-			expect(titles(page2)).toEqual([
-				'Waiting 3',
-				'Waiting 2',
-				'Waiting 1',
-				'Decided 3',
-				'Decided 2',
-				'Decided 1'
-			]);
-			expect(page2.next).toBeNull();
-
-			// A malformed cursor, or one for a list the filter hides, is the first page.
-			for (const more of ['nonsense', 'w.not-a-uuid', 'x.']) {
-				expect(titles(await ready(load(db, ownerId, undefined, `more=${more}`)))).toEqual(
-					titles(page1)
-				);
-			}
-			const decidedOnly = await ready(
-				load(db, ownerId, undefined, `show=decided&more=${page1.next}`)
-			);
-			expect(titles(decidedOnly)).toEqual(['Decided 3', 'Decided 2', 'Decided 1']);
-		});
-	});
-
-	it('starts the decided list on the next page when the waiting one fills a page exactly', async () => {
-		await withRollback(async (db) => {
-			const { ownerId, deps, propose } = await owner(db);
-			const decided = await propose('Decided', 2);
-			for (const id of decided) await rejectProposal(ownerId, id, {}, deps);
-			await propose('Waiting', INBOX_PAGE);
-
-			const page1 = await ready(load(db, ownerId));
-			expect(page1.rows).toHaveLength(INBOX_PAGE);
-			expect(page1.rows.every((row) => row.status === 'proposed')).toBe(true);
-			expect(page1.next).toBe('d.');
-			const page2 = await ready(load(db, ownerId, undefined, `more=${page1.next}`));
-			expect(titles(page2)).toEqual(['Decided 2', 'Decided 1']);
-			expect(page2.next).toBeNull();
-		});
-	});
-
-	it('narrows to the waiting or the decided list, and tells none at all from none in a filter', async () => {
-		await withRollback(async (db) => {
-			const { ownerId, deps, propose } = await owner(db);
-			expect(await ready(load(db, ownerId))).toMatchObject({ rows: [], none: true, next: null });
-
-			const [decided] = await propose('Decided', 1);
-			await rejectProposal(ownerId, decided!, {}, deps);
-			const waiting = await ready(load(db, ownerId, undefined, 'show=waiting'));
-			expect(waiting).toMatchObject({ filter: 'waiting', rows: [], none: false });
-
-			await propose('Waiting', 1);
-			expect(titles(await ready(load(db, ownerId, undefined, 'show=waiting')))).toEqual([
-				'Waiting 1'
-			]);
-			expect(titles(await ready(load(db, ownerId, undefined, 'show=decided')))).toEqual([
-				'Decided 1'
-			]);
-			const unknown = await ready(load(db, ownerId, undefined, 'show=everything'));
-			expect(unknown.filter).toBe('all');
-			expect(titles(unknown)).toEqual(['Waiting 1', 'Decided 1']);
-		});
-	});
-
-	it('opens a proposal’s detail beside the list, with the owner’s reason for a rejection', async () => {
+describe('A proposal’s page load', () => {
+	it('opens a proposal’s detail, with the owner’s reason for a rejection', async () => {
 		await withRollback(async (db) => {
 			const { ownerId, deps, propose } = await owner(db);
 			const [rejected, open] = await propose('Like bench', 2);
 			await rejectProposal(ownerId, rejected!, { reason: 'My shoulder disagrees' }, deps);
 
-			const data = await ready(load(db, ownerId, rejected));
-			expect(titles(data)).toEqual(['Like bench 2', 'Like bench 1']);
+			const data = await ready(load(db, ownerId, rejected!));
+			expect(data).not.toHaveProperty('rows');
 			expect(data.detail).toMatchObject({
 				kind: 'Exercise preference',
 				dates: ['Proposed Mon 9 Nov', 'Decided Mon 9 Nov'],
@@ -227,7 +138,7 @@ describe('the Proposals inbox load', () => {
 				threadId: null,
 				card: { id: rejected, status: 'rejected', title: 'Like bench 1' }
 			});
-			expect((await ready(load(db, ownerId, open))).detail).toMatchObject({
+			expect((await ready(load(db, ownerId, open!))).detail).toMatchObject({
 				dates: ['Proposed Mon 9 Nov'],
 				note: null,
 				card: { id: open, status: 'proposed' }
@@ -241,7 +152,7 @@ describe('the Proposals inbox load', () => {
 			const [mine] = await propose('Mine', 1);
 			expect(await status(load(db, ownerId, 'not-a-uuid'))).toBe(404);
 			expect(await status(load(db, ownerId, crypto.randomUUID()))).toBe(404);
-			expect(await status(load(db, crypto.randomUUID(), mine))).toBe(404);
+			expect(await status(load(db, crypto.randomUUID(), mine!))).toBe(404);
 		});
 	});
 
@@ -249,14 +160,14 @@ describe('the Proposals inbox load', () => {
 		const broken = unreachableDb();
 		try {
 			await withRollback(async (tx) => {
-				for (const id of [undefined, crypto.randomUUID()]) {
+				for (let n = 0; n < 2; n++) {
 					const request = origin();
 					const data = await loadInbox(
 						crypto.randomUUID(),
-						{ id, search: new URLSearchParams('show=decided'), origin: request },
+						{ id: crypto.randomUUID(), origin: request },
 						{ db: broken.db, errorsDb: tx }
 					);
-					expect(data).toEqual({ state: 'failed', filter: 'decided' });
+					expect(data).toEqual({ state: 'failed' });
 					const recorded = await findErrorsByRequestId(request.requestId, { db: tx });
 					expect(recorded).toHaveLength(1);
 					expect(recorded[0]).toMatchObject({

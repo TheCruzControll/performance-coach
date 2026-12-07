@@ -739,8 +739,13 @@ later-pass screen).
   with one red line when it fails. A conversation just archived from its page is one line first
   under Conversations, '{name}, archived' with Undo (page state, no toast). A load that fails is
   one statement as the page's heading, 'Your conversations didn’t load', and Try again. From 1024
-  px it is Profile's measure: the list at the left beside an empty pane (a proposal's page takes
-  the pane in v2/20g).
+  px it is Profile's measure: the list at the left beside an empty pane, which a proposal's page
+  (`/coach/proposals/<id>`, v2/20g) takes: the same list (its title an `h2`, the picked row
+  `aria-current`) beside the proposal, whose title is the page's one `h1`. The list, the hairline
+  and the proposal's content sit where Profile's own page puts them (the tests read `/profile`;
+  Paper's 288, 744 and 800 are the readable column's, see `v2/20b` in `known-issues.md`); the top
+  line is 48 down and the titles 110. Below 1024 px a proposal is a page of its own and the list is not
+  shown.
 - **Archived** (`/coach/history/archived`, v2/20e): readable, a page and not a sheet. A back link
   to History, the title (40/44) and a lead ('Kept to read. Open one to bring it back.'), then one
   60 px row a conversation, newest archived first: its name and the day it was archived at the
@@ -1258,7 +1263,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 ## The coach (M5)
 
 A conversation in the readable column (Responsive layout → Screens), with the composer as screen
-chrome; the Proposals inbox is a split screen from 1024 px. Every state has its own words, and
+chrome; a proposal's page is Profile's measure from 1024 px, History's list beside it. Every state has its own words, and
 words carry it, never colour alone. All of them are on `/design` → Coach and in the screenshot set
 (`e2e/coach-screens.ts`: 52 states, each at 393 × 659 and 1440 × 900).
 
@@ -1283,10 +1288,10 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `KnowsSheet`                      | `src/lib/ui/coach`. One thing the coach knows (v2/20b), in the default sheet, fetched on the first touch or press of a row of `/profile/coach`: the thing as its title, where it came from and what else is known as its description, a link row to its source and, for what the coach picked up, Forget this (v2/20c) with a line saying what it does. Usage is a page since v2/20a.               |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right (`?from=` the conversation). On a stored, open conversation the name is a button in the heading with a quiet chevron that opens Manage (v2/20d); plain text on `/coach`, while another opens, on a failed load and (v2/20e) archived: `‹ Archived`.                  |
-| `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. A proposal's page (the list is History's since v2/20f). Beside the opened proposal from 1024 px, Waiting for you then Decided (until v2/20g). On a phone it is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38), the line that says where it stands, then `ProposalCard`'s `page` body.   |
+| `Detail`                          | `proposals/[[id]]`. A proposal's page, History's `HistoryList` beside it from 1024 px (Profile's measure). A phone: one back link, its title (32/38), where it stands, `ProposalCard`'s `page` body (v2/19e). 'Opening {title}' while its code loads; 'This proposal didn’t load' if it fails.                                                                                                      |
 
 Designed states, by name: Thinking (the step line, `StepLine`), loading (a History row's
-'Opening…' and the inbox's `Pending`; a conversation's 'Opening …' line, and a card's 'Opening the
+'Opening…', and a proposal's pane's 'Opening {title}'; a conversation's 'Opening …' line, and a card's 'Opening the
 proposal “…”'), how an
 answer ended (`CoachNotice`: a red line, a reply or a quiet line, said once), chunk-failed
 ('Couldn’t load this part of the coach': a toast, raised once any sheet over it has closed, or a

@@ -38,6 +38,29 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
+  seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
+  (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal
+  behind a hairline, at the x of Profile's own page (the tests read `/profile`, not numbers), the proposal's
+  title the page's one `h1`. A proposal the conversation opened (`?from=chat`) has the list's `‹ Coach`
+  lead back to that conversation. The page's load reads History's first page after the proposal (`history`), so a phone
+  reads it too and hides it. `InboxList`, `Pending`, the filters, `PageHeader` and the inbox's list
+  paging (`INBOX_PAGE`, `?more=`, `?show=`) are gone; `inbox.server.ts` keeps the detail. While the
+  proposal's code loads the pane says 'Opening {title}' (one quiet line, no skeleton); a failed
+  import, or a failed read of the proposal, is 'This proposal didn’t load' with Try again, and a
+  failed list is 'Your conversations didn’t load' in its column. A row of the list opens another
+  proposal without moving the list or its focus (`data-sveltekit-reset="false"`). Follow-ups from
+  `v2/20d` to `v2/20f` closed: a late archive answered on History navigates in place with
+  `reset: false` and only when no row is opening and no line is there already (else the toast), and
+  a Bring it back answered while the owner is on the way to Archived loads that page again once it
+  is open. Precache: `precacheKb` and `precacheFiles` are unchanged; the row adds no file and, by
+  CI measured 291 files and 1,048.8 KB decoded of 1,100 KB. The proposal route's initial script is
+  **57.9 KB** against main's 54.8 KB (+3.1 KB, under the 62 KB limit; the spec expected about flat)
+  and `/coach/history` is 57.0 KB against 56.4: `HistoryList` is about 4.9 KB gzip compiled, with
+  `OlderPages` and the Manage client, against about 2 KB for `InboxList` and `Pending`, not the 1.5
+  KB the spec counted (docs/performance.md). Loading the list lazily would give that back at the cost
+  of a server-rendered list at a desk, so it is not done. The e2e run, axe and the budgets after the
+  review's fixes are CI's to prove.
 - **Today's skipped day holds on a Monday too.** `today-plan`'s 'then the day reads Skipped'
   failed on Mondays: the `today` fixture's week 1, the baseline block, held only today's two
   sessions then, so skipping both finished the block's last week, the block was to review early,
@@ -62,7 +85,7 @@ and updates milestones.md.
   'Your conversations didn’t load' with Try again. From 1024 px it is Profile's measure with an
   empty pane (`v2/20g` puts the picked proposal there). `/coach/proposals` goes to History (the
   filter nav is gone); a proposal's page keeps its address and, at a desk, its old list until
-  `v2/20g`. `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
+  `v2/20g` (which put History's list there). `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
   specimen); Manage's Archive raises a toast only for an answer that lands off its page and History. `coach-screens.ts` loses `inbox-empty` and
   `inbox-filter-empty` (52 states). The integration tests, the e2e run, axe and the budgets are CI's
   to prove.

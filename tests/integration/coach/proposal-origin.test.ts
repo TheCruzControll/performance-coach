@@ -2,7 +2,7 @@
  * Where M5's proposal view says a review's proposal came from, and the review every M6 path leads
  * back to (services/coach/proposals.ts getProposalView; the M6 plan's proposal-origin-label), on
  * real Postgres from the review-ahead and block-end fixtures:
- * - a weekly review's proposal names its review and its week, in the view and in the inbox's list
+ * - a weekly review's proposal names its review and its week, in the view and on its page's card
  * - the cycle review's own next_cycle is chosen in the review (chooseStart), never accepted here
  * - a coach next_cycle names the live cycle review it waits for, was folded into, or was closed by
  *   once the block was planned; one with no review for its block names none. So do its card in
@@ -105,34 +105,39 @@ describe("a review's proposal", () => {
 		});
 	});
 
-	it("is labelled with its review in the inbox's row and card, the coach's with none", async () => {
+	it("is labelled with its review on its page's card, the coach's with none", async () => {
 		await withRollback(async (db) => {
 			const s = await blockEnd(db);
 			const review = await s.review();
 			const coach = await s.coachNextCycle();
-			const request = {
-				id: review.proposalId!,
-				search: new URLSearchParams(),
-				origin: {
-					...{ requestId: crypto.randomUUID(), method: 'GET', path: '/coach/proposals' },
-					...{ routeId: '/(app)/coach/proposals/[[id]]', appVersion: '0.1.0+test' }
-				}
-			};
-			const data = await loadInbox(s.owner, request, { db });
-			if (data.state !== 'ready') throw new Error('expected the inbox');
-			const origins = Object.fromEntries(data.rows.map((r) => [r.id, r.origin]));
-			expect(origins).toEqual({ [review.proposalId!]: 'Cycle review', [coach.id]: null });
+			const open = (id: string) =>
+				loadInbox(
+					s.owner,
+					{
+						id,
+						origin: {
+							...{ requestId: crypto.randomUUID(), method: 'GET', path: `/coach/proposals/${id}` },
+							...{ routeId: '/(app)/coach/proposals/[[id]]', appVersion: '0.1.0+test' }
+						}
+					},
+					{ db }
+				);
+			const data = await open(review.proposalId!);
+			if (data.state !== 'ready') throw new Error('expected the proposal');
 			const href = cycleReviewHref(review.id);
-			// Waiting for the owner in the list, but chosen in the review, not accepted here.
-			expect(data.rows.find((r) => r.id === review.proposalId)?.state).toBe('Waiting for you');
+			// Waiting for the owner, but chosen in the review, not accepted here.
 			expect(data.detail).toMatchObject({
 				threadId: null,
 				card: {
+					status: 'proposed',
 					origin: { words: 'From your cycle review', href },
 					reviewHref: href,
 					chooseStart: true
 				}
 			});
+			const own = await open(coach.id);
+			if (own.state !== 'ready') throw new Error('expected the proposal');
+			expect(own.detail.card.origin?.words ?? '').not.toMatch(/review/i);
 		});
 	});
 

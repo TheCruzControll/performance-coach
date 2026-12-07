@@ -1638,6 +1638,28 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
 
+## A proposal's page beside History (v2/20g) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head `38f7616d` (run 47715971045), against main's run
+47714092949:
+
+| Measure                                       |    Main |                  Head |     Limit or spec target |
+| --------------------------------------------- | ------: | --------------------: | -----------------------: |
+| Initial JS of `/(app)/coach/proposals/[[id]]` | 54.8 KB |               57.9 KB | 62 KB (spec: about flat) |
+| Route CSS of the same                         |       – |                8.1 KB |                  14.5 KB |
+| Initial JS of `/coach/history`                | 56.4 KB |               57.0 KB |                    62 KB |
+| Precache                                      |       – | 291 files, 1,048.8 KB |      300 files, 1,100 KB |
+
+- **Why +3.1 KB, not flat.** The page now imports `HistoryList` eagerly, because the list is
+  server-rendered beside the proposal at a desk. Compiled, `HistoryList` is about 4.9 KB gzip, and
+  it carries `OlderPages` and the Manage client; the inbox's list and `Pending` it replaces are about
+  2 KB, with `PageHeader`, `EmptyState` and `Surface` mostly shared with other routes. The spec's
+  estimate of +1.5 KB counted the list alone.
+- **Left as it is.** Loading the list lazily would bring the route back near its 54.8 KB, but the
+  desk's list would then arrive after hydration (no server-rendered list, a shift in the column),
+  for 4.1 KB under a 62 KB limit it does not threaten. Closes if a later row needs the headroom.
+- **Precache.** No file added, `precacheKb` and `precacheFiles` unchanged.
+
 ## The sync sheet is one sheet (v2/12c)
 
 CI's `pnpm budgets` on the pull request's second head (run 47718428076), against main's run 47714092949. CI measures the final head again, so these are the figures of that head, not of the
