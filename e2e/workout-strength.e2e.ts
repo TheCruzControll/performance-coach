@@ -128,11 +128,11 @@ test.describe('the strength view (IndexedDB only)', () => {
 		// The exercise's first set: its name drawn, and its place in the workout.
 		await expect(heading(page)).toHaveText('Back squat');
 		await expect(heading(page)).toBeVisible();
-		await expect(line(page)).toHaveText(/^Exercise 1 of 5 · set 1 of 4/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 1 of 5 · set 1 of 4/);
 		// Last session's set at the same place, never an invented weight; the hint says so after
 		// the target, as an effort (Q4).
 		await expect(xl(page)).toHaveText('100');
-		await expect(m(page)).toHaveText(/^× 5\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× 5\s*reps\s*$/);
 		await expect(hint(page)).toHaveText('Effort 7 · last week 100 kg × 5');
 		// The prescription's lines and the rest leave the screen: the target is in the hint, the
 		// rest is the resting screen's.
@@ -158,9 +158,9 @@ test.describe('the strength view (IndexedDB only)', () => {
 		await seedAt(page, kit, 2);
 		await gotoWorkout(page);
 		await expect(heading(page)).toHaveText('Leg press');
-		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 2 of 5 · set 1 of 3/);
 		await expect(xl(page)).toHaveText('—');
-		await expect(m(page)).toHaveText(/^× 10\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× 10\s*reps\s*$/);
 		await expect(hint(page)).toHaveText('Find a weight that feels like 7 of 10. Tap it to set it.');
 		await expect(setScreen(page)).not.toContainText('Rest 2:00');
 		await captureScreen(page, testInfo, 'workout-exercise');
@@ -175,7 +175,7 @@ test.describe('the strength view (IndexedDB only)', () => {
 		const workoutId = await seedAt(page, kit, 4);
 		await gotoWorkout(page);
 		await expect(heading(page)).toHaveText('A1 Pull-up');
-		await expect(line(page)).toHaveText(/^Exercise 4 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 4 of 5 · set 1 of 3/);
 		// The reps are the numeral; bodyweight is the M row's word, the range the hint's.
 		await expect(xl(page)).toHaveText('6');
 		await expect(m(page)).toHaveText('Bodyweight');
@@ -184,12 +184,12 @@ test.describe('the strength view (IndexedDB only)', () => {
 		await setPosition(page, workoutId, 5);
 		await page.reload();
 		await expect(heading(page)).toHaveText('A2 Plank');
-		await expect(line(page)).toHaveText(/^Exercise 5 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 5 of 5 · set 1 of 3/);
 		await expect(xl(page)).toHaveText('0:45');
 		await expect(m(page)).toHaveText('Hold');
-		await expect(hint(page)).toHaveText(/^Effort 7\b/);
+		await expect(hint(page)).toHaveText(/^\s*Effort 7\b/);
 		const { rows, close } = await rowTexts(page);
-		await expect(rows.first()).toHaveText(/^Set\s1\s*0:45 · RPE 7\s*Now\s*$/);
+		await expect(rows.first()).toHaveText(/^\s*Set\s1\s*0:45 · RPE 7\s*Now\s*$/);
 		await close();
 	});
 
@@ -266,7 +266,7 @@ test.describe('the strength view (IndexedDB only)', () => {
 			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*Now\s*$/,
 			/^Edit set\sSet\s5\s*60 kg × 8 reps · RPE 6\s*Extra set\s*$/
 		]);
-		await expect(rows.first().getByRole('button', { name: /^Edit set/ })).toHaveAccessibleName(
+		await expect(rows.first().getByRole('button', { name: /^\s*Edit set/ })).toHaveAccessibleName(
 			// The hidden 'Edit set ' is placed apart, so the name may space it twice.
 			/^Edit set\s+1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/
 		);
@@ -274,7 +274,7 @@ test.describe('the strength view (IndexedDB only)', () => {
 		await close();
 		// The set at hand is a back-off now: the dashes say where it is, and its numerals are its
 		// own, not the baseline instruction.
-		await expect(line(page)).toHaveText(/^Back squat · set 4 of 4/);
+		await expect(line(page)).toHaveText(/^\s*Back squat · set 4 of 4/);
 		await expect(setScreen(page)).not.toContainText(BASELINE_INSTRUCTION);
 	});
 

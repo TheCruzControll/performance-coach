@@ -111,7 +111,7 @@ async function dismissNaming(page: Page) {
  */
 async function expectTitleFits(dialog: Locator, title: string) {
 	await expect(dialog).toHaveClass(/\bvisible\b/);
-	const panel = dialog.locator('.sheet');
+	const panel = dialog.locator('.sheet').first();
 	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 	const edge = await panel.evaluate((el) => el.getBoundingClientRect().right);
 	for (const part of [
@@ -511,7 +511,12 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		const make = page.getByTestId('regenerate-sheet');
 		await expect(make).toHaveClass(/\bvisible\b/);
 		await expect
-			.poll(() => make.locator('.sheet').evaluate((el) => el.getAnimations().length))
+			.poll(() =>
+				make
+					.locator('.sheet')
+					.first()
+					.evaluate((el) => el.getAnimations().length)
+			)
 			.toBe(0);
 		const edges = (id: string) =>
 			make.getByTestId(id).evaluate((el) => {

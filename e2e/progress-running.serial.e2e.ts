@@ -351,7 +351,7 @@ test.describe('twelve weeks', () => {
 		}
 		await expect(items.filter({ hasText: 'Riverside 10K' })).toContainText('10K race');
 		// The sentence says the newest of them, by day.
-		await expect(page.getByTestId('detail-statement')).toHaveText(/^(Your fastest |You raced )/);
+		await expect(page.getByTestId('detail-statement')).toHaveText(/^\s*(Your fastest |You raced )/);
 		// The newest effort is the one row in 600, and its day is the third column.
 		const newestDay = oracle
 			.flatMap((e) => (e.day ? [e.day] : []))

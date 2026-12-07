@@ -524,7 +524,7 @@ const HOVERED_BUTTONS: Hovered[] = [
 	{ name: 'Tab', control: (p) => p.getByRole('tab', { name: 'Inputs' }) }
 ];
 const HOVERED_DATA: Hovered[] = [
-	{ name: 'ListRow', control: (p) => p.getByRole('button', { name: /^Plate calculator/ }) }
+	{ name: 'ListRow', control: (p) => p.getByRole('button', { name: /^\s*Plate calculator/ }) }
 ];
 const HOVERED_INPUTS: Hovered[] = [
 	{

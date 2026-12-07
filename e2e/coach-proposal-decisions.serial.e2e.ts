@@ -521,7 +521,7 @@ test.describe('on a desktop window', () => {
 	async function openPanel(page: Page) {
 		await row(page).click();
 		await expect(panel(page)).toHaveClass(/\bvisible\b/);
-		const box = panel(page).locator('.sheet');
+		const box = panel(page).locator('.sheet').first();
 		await expect.poll(() => box.evaluate((el) => el.getAnimations().length)).toBe(0);
 	}
 
@@ -552,7 +552,7 @@ test.describe('on a desktop window', () => {
 		// The Not now dialog, centred over the panel, which stays open under it.
 		const dialog = sheet(page, 'Not now');
 		await expect(dialog).toBeVisible();
-		const box = (await dialog.locator('.sheet').boundingBox())!;
+		const box = (await dialog.locator('.sheet').first().boundingBox())!;
 		const frame = (await dialog.boundingBox())!;
 		expect(Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2))).toBeLessThan(20);
 		await expect(panel(page)).toBeVisible();

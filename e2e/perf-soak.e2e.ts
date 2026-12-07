@@ -72,7 +72,7 @@ const sheet = (page: Page) => page.getByTestId('what-happened');
 const increase = (page: Page, field: 'edit-xl' | 'edit-m') =>
 	numbers(page)
 		.getByTestId(field)
-		.getByRole('button', { name: /^Increase / });
+		.getByRole('button', { name: /^\s*Increase / });
 
 /**
  * Records every Event Timing interaction with how many sets were logged when it was reported

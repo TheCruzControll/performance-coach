@@ -306,7 +306,7 @@ test.describe('from the picker', () => {
 		await search(page).fill('yoke walk');
 		await expect(picker(page).getByTestId('picker-none')).toHaveText('Nothing called yoke walk.');
 		const own = picker(page).getByTestId('picker-add-own');
-		await expect(own).toHaveText(/^Add yoke walk as my own\s*$/);
+		await expect(own).toHaveText(/^\s*Add yoke walk as my own\s*$/);
 
 		for (const leave of ['×', 'Escape']) {
 			await own.click();

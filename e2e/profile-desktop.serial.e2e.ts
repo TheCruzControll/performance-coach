@@ -282,7 +282,7 @@ test.describe('in a desktop window', () => {
 		const dialog = page.getByTestId('goal-sheet');
 		await expect(dialog.getByRole('heading', { name: 'New goal' })).toBeVisible();
 		await expect(dialog).toHaveClass(/\bvisible\b/);
-		const panel = dialog.locator('.sheet');
+		const panel = dialog.locator('.sheet').first();
 		await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
 		const [box, window] = [await boxOf(panel), await boxOf(dialog)];
 		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(2);

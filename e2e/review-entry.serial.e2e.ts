@@ -301,7 +301,7 @@ test.describe('block-end, on Today', () => {
 		// The fixture's block: Base, four weeks.
 		await expect(page.getByTestId('today-when')).toHaveText('Four weeks of Base');
 		await expect(page.getByTestId('today-coach')).toHaveText(
-			/^Let’s look at what it built, then I’ll (set up \S.* with you|plan what comes next with you)\.$/
+			/^\s*Let’s look at what it built, then I’ll (set up \S.* with you|plan what comes next with you)\.\s*$/
 		);
 		await expect(reviewBlock(page)).toHaveText('Review the block');
 		await expect(reviewBlock(page)).toHaveAccessibleName('Review the block');

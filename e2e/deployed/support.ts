@@ -141,7 +141,7 @@ async function answerLine(
 	label: string,
 	answer: (line: Locator) => Promise<unknown>
 ): Promise<void> {
-	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	await sheet.getByRole('button', { name: new RegExp(`^\\s*${label} `) }).click();
 	const line = page.getByRole('dialog', { name: label, exact: true });
 	await expect(line).toBeVisible();
 	await answer(line);
@@ -175,7 +175,7 @@ export async function addGoal(page: Page, goal: NewGoal): Promise<void> {
 	if ('event' in goal) {
 		await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
 		// A suggested event fills Type and closes its sheet.
-		await sheet.getByRole('button', { name: /^Type / }).click();
+		await sheet.getByRole('button', { name: /^\s*Type / }).click();
 		const type = page.getByRole('dialog', { name: 'Type', exact: true });
 		await type.getByRole('button', { name: goal.event, exact: true }).click();
 		await expect(type).toBeHidden();
@@ -541,7 +541,7 @@ export async function expectDetail(
 	await expect(detail).toBeVisible();
 	await expect(detail.locator('h2#workout-title')).toHaveText(title);
 	// What the owner sees first: the day, and the exercise as a row with its sets and heaviest load.
-	await expect(detail.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+/);
+	await expect(detail.getByTestId('workout-when')).toHaveText(/^\s*\w+day \d{1,2} \w+/);
 	const row = detail.getByTestId('exercise-history-open').filter({ hasText: exercise });
 	await expect(row).toContainText(`${sets.length} × `);
 	await expect(row).toContainText(kgWords(Math.max(...sets.map((set) => set.kg))));

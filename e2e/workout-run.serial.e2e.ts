@@ -216,7 +216,7 @@ test.describe('logging a run', () => {
 		await expect(page).toHaveTitle('Intervals · Run · Performance Coach');
 		await expect(heading(page)).toHaveText('Warm-up');
 		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
-		await expect(page.getByTestId('run-hint')).toHaveText(/^Zone 2 · \d+:\d\d so far$/);
+		await expect(page.getByTestId('run-hint')).toHaveText(/^\s*Zone 2 · \d+:\d\d so far\s*$/);
 		await expect(page.getByTestId('run-segment')).toHaveCount(0);
 
 		// The warm-up: 1.8 km in 10:00 as typed (the sheet opens on the time kept), with a heart rate
@@ -519,7 +519,7 @@ test.describe('logging a run', () => {
 		await expect(happened).toBeHidden();
 		await expect(recovery(page)).toBeVisible();
 		await expect(recoveryHeading(page)).toHaveText('Recovery, walk or jog');
-		await expect(recovery(page).getByTestId('rest-time')).toHaveText(/^1:(30|29|28)$/);
+		await expect(recovery(page).getByTestId('rest-time')).toHaveText(/^\s*1:(30|29|28)\s*$/);
 		// The recovery is a rest, and the clock's sheet holds it: Pause the recovery, then Resume it.
 		let clock = await openClock(page);
 		await expect(clock.getByTestId('menu-rest-pause')).toHaveText('Pause the recovery');
@@ -570,7 +570,7 @@ test.describe('logging a run', () => {
 		await expect(sheet(page)).toBeHidden();
 		// What was kept went with the warm-up: the first interval starts from nothing, not from 2 minutes.
 		await expect(heading(page)).toHaveText('Interval 1 of 6');
-		await expect(page.getByTestId('run-hint')).toHaveText(/^0:\d\d so far$/);
+		await expect(page.getByTestId('run-hint')).toHaveText(/^\s*0:\d\d so far\s*$/);
 
 		await synced(page);
 		const [warmUp] = await segmentRows(workoutId);

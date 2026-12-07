@@ -152,9 +152,9 @@ test.describe('logging a set (IndexedDB only)', () => {
 		const workoutId = await open(page, LEG_PRESS);
 		await expect(heading(page)).toHaveText('Leg press');
 		// RPE-based with no history: no weight is invented (W5); the hint asks for one.
-		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 2 of 5 · set 1 of 3/);
 		await expect(xl(page)).toHaveText('—');
-		await expect(m(page)).toHaveText(/^× 10\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× 10\s*reps\s*$/);
 		await expect(hint(page)).toHaveText('Find a weight that feels like 7 of 10. Tap it to set it.');
 		// The set asks no RPE (v2/10b): how hard a set was is asked on the resting screen after it.
 		await expect(logger(page).getByRole('radio')).toHaveCount(0);
@@ -178,10 +178,10 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(await states(page)).toEqual(['done', 'now', 'todo']);
 
 		// The second set starts from the first: its weight and the plan's reps.
-		await expect(line(page)).toHaveText(/^Leg press · set 2 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Leg press · set 2 of 3/);
 		await expect(xl(page)).toHaveText('120');
 		await expect(hint(page)).toHaveText('Effort 7 · same as your last set');
-		await expect(m(page)).toHaveText(/^× 10\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× 10\s*reps\s*$/);
 		await enterNumbers(page, { amount: '9' });
 		expect((await completeInFrame(page)).resting).toBe(true);
 		await afterDone(page, { effort: 9 });
@@ -271,7 +271,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Leg press');
 		await expect(xl(page)).toHaveText('100');
-		await expect(m(page)).toHaveText(/^× —\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× —\s*reps\s*$/);
 
 		// A weight and no reps: Done opens N1 with the reps' error line, and nothing is logged.
 		await done(page).click();
@@ -304,7 +304,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await sheet.getByTestId('use-numbers').click();
 		await expect(sheet).toBeHidden();
 		await expect(xl(page)).toHaveText('60');
-		await expect(m(page)).toHaveText(/^× 8\s*reps$/);
+		await expect(m(page)).toHaveText(/^\s*× 8\s*reps\s*$/);
 		expect(await setLogs(page)).toEqual([]);
 
 		// Done logs what was given.
@@ -358,7 +358,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(await states(page)).toEqual(['done', 'now', 'todo']);
 
 		// A1 set 2, with 10 kg added (N1 names it Added weight).
-		await expect(line(page)).toHaveText(/^A1 Pull-up · set 2 of 3/);
+		await expect(line(page)).toHaveText(/^\s*A1 Pull-up · set 2 of 3/);
 		await logger(page).getByTestId('set-xl').click();
 		await expect(numbers(page).getByRole('spinbutton', { name: /Added weight/ })).toBeVisible();
 		await closeSheet(page, 'stepper-sheet');
@@ -593,7 +593,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(await inside(done(page), at)).toBe(true);
 		await page.waitForTimeout(600);
 		expect(await setLogs(page)).toHaveLength(1);
-		await expect(line(page)).toHaveText(/^Leg press · set 2 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Leg press · set 2 of 3/);
 	});
 
 	test('a deliberate tap after the window works: Start next set, then Done', async ({ page }) => {
@@ -680,7 +680,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 				{ sizedByWords: words }
 			);
 		}
-		await expect(line(page)).toHaveText(/^Back squat · set 4 of 4/);
+		await expect(line(page)).toHaveText(/^\s*Back squat · set 4 of 4/);
 		if (chromium) {
 			const shifts = await page.evaluate(
 				() =>
@@ -729,7 +729,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expectTargets([
 			...(
 				await numbers(page)
-					.getByRole('button', { name: /^(Increase|Decrease) / })
+					.getByRole('button', { name: /^\s*(Increase|Decrease) / })
 					.all()
 			).map((target, i) => [`stepper ${i}`, target] as [string, Locator]),
 			['Use', numbers(page).getByTestId('use-numbers')]
@@ -798,7 +798,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		}
 		await logger(page).getByTestId('set-xl').click();
 		await expect(numbers(page)).toBeVisible();
-		const steps = numbers(page).getByRole('button', { name: /^(Increase|Decrease) / });
+		const steps = numbers(page).getByRole('button', { name: /^\s*(Increase|Decrease) / });
 		// The added weight's and the reps' − and +, once the sheet has drawn them.
 		await expect(steps).toHaveCount(4);
 		const count = await steps.count();

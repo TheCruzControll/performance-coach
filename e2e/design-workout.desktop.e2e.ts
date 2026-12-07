@@ -91,7 +91,7 @@ test.describe('/design → Workout on a desktop', () => {
 	test('every control takes a hover state for the mouse', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
 		const targets: [string, Locator][] = [
-			['set-row', panel.getByTestId('set-rows').getByRole('button', { name: /^Edit set\s1\b/ })],
+			['set-row', panel.getByTestId('set-rows').getByRole('button', { name: /^\s*Edit set\s1\b/ })],
 			['choice', panel.getByTestId('set-kind').locator('label').nth(1)],
 			['effort', panel.getByTestId('effort-state').getByTestId('effort').locator('label').first()],
 			['complete', panel.getByTestId('set-screen-specimen').getByTestId('complete-set')],

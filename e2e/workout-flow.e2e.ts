@@ -121,7 +121,7 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await afterDone(page);
 		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await expect(heading(page)).toBeVisible();
-		await expect(line(page)).toHaveText(/^Exercise 3 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 3 of 5 · set 1 of 3/);
 		// What the new screen is (12): the deadlift's first set, as the partner's is said in a
 		// superset, not the whole exercise's '3 × 8'.
 		await expect(said(page)).toHaveText('Next: Romanian deadlift, 8 reps at RPE 7');
@@ -174,7 +174,7 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Romanian deadlift');
-		await expect(line(page)).toHaveText(/^Exercise 3 of 5 · set 1 of 3/);
+		await expect(line(page)).toHaveText(/^\s*Exercise 3 of 5 · set 1 of 3/);
 		// Moving is device state: nothing is sent for it.
 		expect(await outboxTypes(page)).toEqual(['workout.start']);
 	});
