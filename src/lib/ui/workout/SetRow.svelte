@@ -9,13 +9,11 @@
   A logged or skipped set given `onedit` is a button that opens its editor, named 'Edit set 2 …',
   with a chevron; its first hover or touch (a touch enters it first) calls `onintent`, so the
   editor's code is on its way before the tap lands. From a desktop pointer it tints on hover; the
-  keyboard gets the amber ring. Given `onplates` (a set of an exercise loaded with a bar or
-  plates), a plate button beside it opens the plate calculator at the set's weight; its first
-  touch calls `onplatesintent`. Rows are 60 px, a hairline under each but the last.
+  keyboard gets the amber ring. Rows are 60 px, a hairline under each but the last. The plate
+  calculator is the exercise sheet's row now (v2/11f), no longer a button beside each set.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import type { SetRowWords } from './set-words.ts';
 
 	interface Props {
@@ -24,13 +22,9 @@
 		onedit?: (event: MouseEvent) => void;
 		/** The first sign the owner may tap: load the editor. */
 		onintent?: () => void;
-		/** Opens the plate calculator for this set; a row without it has no plate button. */
-		onplates?: (event: MouseEvent) => void;
-		/** The plate button's first touch: load the calculator. */
-		onplatesintent?: () => void;
 	}
 
-	let { row, onedit, onintent, onplates, onplatesintent }: Props = $props();
+	let { row, onedit, onintent }: Props = $props();
 </script>
 
 <li
@@ -55,15 +49,7 @@
 		{#if onedit}<span class="chevron" aria-hidden="true"
 				><Icon name="chevron-right" size={14} /></span
 			>{/if}
-	</svelte:element><!-- No space between: the row's text ends with its state word. -->{#if onplates}
-		<IconButton
-			icon="plate"
-			label="Plates for set {row.setIndex}"
-			onclick={onplates}
-			onpointerdown={onplatesintent}
-			data-testid="set-plates"
-		/>
-	{/if}
+	</svelte:element>
 </li>
 
 <style>

@@ -92,7 +92,6 @@ test.describe('/design → Workout on a desktop', () => {
 		const panel = await openWorkoutPanel(page);
 		const targets: [string, Locator][] = [
 			['set-row', panel.getByTestId('set-rows').getByRole('button', { name: /^Edit set\s1\b/ })],
-			['plates', panel.getByRole('button', { name: 'Plates for set 4' })],
 			['choice', panel.getByTestId('set-kind').locator('label').nth(1)],
 			['effort', panel.getByTestId('effort-state').getByTestId('effort').locator('label').first()],
 			['complete', panel.getByTestId('set-screen-specimen').getByTestId('complete-set')],

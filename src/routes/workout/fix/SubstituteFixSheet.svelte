@@ -33,10 +33,13 @@
 	}
 </script>
 
+<!-- An empty list gets its heading here (C7's: the list draws only the sentence and its reasons). -->
 <BottomSheet
 	bind:open
-	title={ALTERNATIVES_COPY.suggest_alternative.title}
-	description="Pick another exercise for this slot."
+	title={alternatives.length > 0
+		? ALTERNATIVES_COPY.suggest_alternative.title
+		: ALTERNATIVES_COPY.empty.title}
+	description={alternatives.length > 0 ? 'Pick another exercise for this slot.' : undefined}
 	data-testid="substitute-fix"
 >
 	<AlternativeList

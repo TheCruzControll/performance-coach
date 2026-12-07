@@ -60,10 +60,10 @@ const severity = (page: Page, label: string) =>
 
 const goTo = goToExercise;
 
-/** Opens the exercise's quick actions from the set's label line, then This hurts. */
+/** Opens What happened? from the set screen's "Something went differently", then Something hurts. */
 async function hurts(page: Page) {
-	await setScreen(page).getByTestId('exercise-line').click();
-	await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();
+	await setScreen(page).getByTestId('set-more').click();
+	await page.getByTestId('what-happened').getByTestId('happened-pain').click();
 	await expect(pain(page)).toBeVisible();
 	await expect(pain(page).getByTestId('pain-stop')).toBeVisible();
 }

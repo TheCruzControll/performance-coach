@@ -18,15 +18,13 @@ export interface ChoiceWords {
 	detail: string;
 }
 
-export const QUICK_ACTION_COPY: Record<QuickAction, ChoiceWords> = {
+export const QUICK_ACTION_COPY: Record<Exclude<QuickAction, 'pain' | 'skip'>, ChoiceWords> = {
 	machine_unavailable: { label: 'Machine unavailable', detail: 'Swap it for this session only' },
 	suggest_alternative: {
 		label: 'Suggest an alternative',
 		detail: 'Exercises that train the same thing'
 	},
-	dislike: { label: "I don't like this exercise", detail: 'Swap it, and stop it being prescribed' },
-	pain: { label: 'This hurts', detail: 'Stop, or switch to something gentler' },
-	skip: { label: 'Skip exercise', detail: 'Its remaining sets are marked as skipped' }
+	dislike: { label: "I don't like this exercise", detail: 'Swap it, and stop it being prescribed' }
 };
 
 /**
@@ -54,39 +52,49 @@ export const SESSION_ACTION_COPY = {
 	}
 };
 
-/** The alternatives list, by the action that opened it, and its state when nothing fits. */
+/**
+ * The swap step's words, by the action that opened it (v2/11f, C6, C7): the sentence under the
+ * title, and for a dislike the title too (a swap's is `Swap {name}`, which names the exercise,
+ * so the sheet builds it). `suggest_alternative` is Fix's; no row of the exercise sheet opens it.
+ * `empty` is C7, Nothing fits: its title, and its sentence (the filter honours the owner's
+ * preferences as well as their equipment and injuries).
+ */
 export const ALTERNATIVES_COPY = {
-	machine_unavailable: {
-		title: 'Swap for this session',
-		note: 'Just for today: your plan stays the same.'
-	},
+	machine_unavailable: { note: 'Just for today. Your plan stays the same.' },
 	suggest_alternative: { title: 'Alternatives', note: 'Each one keeps the purpose of this slot.' },
 	dislike: { title: 'Pick a replacement', note: 'You confirm before anything changes.' },
 	empty: {
 		title: 'Nothing fits right now',
-		note: 'No alternative suits your equipment, injuries and preferences.',
-		skip: 'Skip exercise'
+		note: 'No alternative suits your equipment, injuries and preferences.'
 	}
 };
 
-/** What an alternative needs, so the owner sees it before choosing. */
-export function needsLine(equipment: readonly Equipment[]): string {
+/** Equipment whose label keeps its capital inside a sentence: a name ('SkiErg', 'Thai pads'). */
+const NAMED: readonly Equipment[] = ['ski_erg', 'pads'];
+
+/**
+ * What an alternative needs, so the owner sees it before choosing. `inSentence` lower-cases the
+ * labels for a line that joins others ('Same movement · needs barbell & plates'), which keeps the
+ * names ('SkiErg', 'Thai pads').
+ */
+export function needsLine(equipment: readonly Equipment[], inSentence = false): string {
 	if (equipment.length === 0) return 'No equipment needed';
-	return `Needs ${equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ')}`;
+	const words = equipment.map((e) =>
+		inSentence && !NAMED.includes(e) ? EQUIPMENT_LABEL[e].toLowerCase() : EQUIPMENT_LABEL[e]
+	);
+	return `Needs ${words.join(', ')}`;
 }
 
-/** The explicit confirmation a dislike needs before anything is sent. */
-export function dislikeConfirmation(
-	names: { exercise: string; replacement: string },
-	changesProgram: boolean
-) {
-	const plan = changesProgram ? ', and your plan uses it from today' : '';
-	return {
-		title: `Don't prescribe ${names.exercise} again?`,
-		body: `Today you'll do ${names.replacement}${plan}. You can change this in Profile → Exercises.`,
-		confirm: "Don't prescribe it again",
-		cancel: 'Cancel'
-	};
+/**
+ * C8's sentence, after a pick in the dislike list (v2/11f): what changes today and in the plan.
+ * The names come in sentence case ('front squat'; this module cannot import the UI's
+ * `inSentence`). `changesProgram` is false for a slot that performs a substitute: the plan has
+ * nothing of this exercise to swap, so the sentence says only what today holds.
+ */
+export function dislikeConfirmation(from: string, to: string, changesProgram = true): string {
+	return changesProgram
+		? `Today you’ll do ${to}, and your plan uses it from today. You can undo this in Profile.`
+		: `Today you’ll do ${to} in place of ${from}. You can undo this in Profile.`;
 }
 
 /** What an exercise card says about its slot; nothing for one as planned. */

@@ -179,6 +179,26 @@ and updates milestones.md.
   quietly; the Up next button's `aria-haspopup` and the sheet's dead description are gone. The
   e2e's 'sled push' is 'yoke walk' (the catalogue holds Sled push). The e2e and unit runs are
   CI's to prove.
+- **Instrument v2 the exercise sheet is five sentences, and swapping is one list (`v2/11f`), the
+  sixth of eleven for `v2/11`.** The set screen's exercise line opens a dialog named after the
+  exercise (`ExerciseActionsSheet.svelte`, C5): Swap it for today, Plates for 100 kg, Ask the
+  coach about it and Don’t give me this again, plain `MenuRow`s with a chevron (the fifth, the
+  note, is `v2/11k`'s). Swap it for today is today's machine-unavailable action, so its swaps
+  record `equipment_unavailable` (Q11), and it replaces Suggest an alternative; 'Swap leg press'
+  says 'Just for today. Your plan stays the same.', each alternative a row over one line
+  (`alternativeLine`: why it fits, what it needs, 'last time 80 kg × 5 reps'), and 'Add my own'
+  hands the form to the strength view. With nothing that fits (C7) the title is 'Nothing fits
+  right now', with the sentence, the blocked reasons as quiet lines, Add my own exercise and
+  'Skip power clean'. Don’t give me this again lists 'Pick a replacement', then 'No more
+  Romanian deadlift?' (C8) says what changes and keeps one secondary button, Stop giving it to
+  me, and a link Cancel, with the focus on Cancel. The plate calculator left Sets so far's rows
+  (`SetRow`'s button, `SetsRow.plates`) for the sheet's row, at the set at hand's weight, or the
+  heaviest logged here with none at hand, 'Plates for this bar' with none (`platesLabel`).
+  This hurts and Skip exercise left the sheet: What happened? has both. `AlternativeList` is
+  rows in the Fix and the pain sheet too. The follow-ups of 11e's review are in: Try again moves
+  the focus only when it has fallen to the page, the verify-coach walk says 'yoke walk', the
+  add-exercise e2e checks that no dialog is open when the picker draws, and a bout of 0:47 is
+  typed in the custom-exercise e2e. The e2e, integration and budget runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a
