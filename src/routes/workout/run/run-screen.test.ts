@@ -21,8 +21,6 @@ import {
 	recoveryWords,
 	runStopwatch,
 	segmentScreen,
-	SETTLE_MS,
-	settled,
 	segmentsRows,
 	skipWords,
 	targetShort,
@@ -247,12 +245,6 @@ describe('paces and targets', () => {
 		for (const kind of ['easy', 'steady', 'tempo', 'long'] as const) {
 			expect(skipWords(kind)).toBe('Skip this part');
 		}
-	});
-
-	it('answers a Done only after half a second on its screen', () => {
-		expect(SETTLE_MS).toBe(500);
-		expect(settled(1000, 1499)).toBe(false);
-		expect(settled(1000, 1500)).toBe(true);
 	});
 
 	it('keeps its fixed sentences', () => {

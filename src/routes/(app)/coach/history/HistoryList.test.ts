@@ -8,7 +8,9 @@
  *   rows draws a chevron; the About rows do.
  * - A conversation just archived (page state) is one line with Undo, until it is back in the list.
  * - A row being opened is busy, with `Opening…` for its value and one quiet line saying what opens.
- * - Every group label is an h2 under the page's one h1.
+ * - Every group label is an h2 under the page's one h1; beside a proposal's page (`heading` 2) the
+ *   title is an h2 and the page's h1 is the proposal's, and the picked proposal's row, in either
+ *   list, is `aria-current="page"` (and keeps the list's place when it opens).
  */
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,7 +56,8 @@ const ready = (more: Partial<Ready> = {}): Ready => ({
 	...more
 });
 
-const html = (data: Ready) => render(HistoryList, { props: { data } }).body;
+const html = (data: Ready, more: { heading?: 1 | 2; picked?: string | null } = {}) =>
+	render(HistoryList, { props: { data, ...more } }).body;
 
 /** The text of an HTML fragment: no tags, no Svelte comments, whitespace collapsed. */
 const text = (fragment: string) =>
@@ -204,5 +207,49 @@ describe('History’s list', () => {
 		const about = section(html(ready()), 'history-about');
 		expect(text(about)).toContain('Usage Opening…');
 		expect(text(about)).not.toContain('$1.84');
+	});
+
+	it('is the page’s one h1, or an h2 beside a proposal’s page', () => {
+		const alone = html(ready());
+		expect(alone).toMatch(/<h1[^>]*id="history-title"[^>]*>History(?:<!---->)?<\/h1>/);
+		const beside = html(ready(), { heading: 2 });
+		expect(beside).toMatch(/<h2[^>]*id="history-title"[^>]*>History(?:<!---->)?<\/h2>/);
+		expect(beside).not.toContain('<h1');
+	});
+
+	it('marks the picked proposal’s row, in either group, and no other', () => {
+		const data = ready({
+			waiting: [item(1, 'Reverse lunges', day('2026-11-10T20:00:00Z'))],
+			threads: [item(2, 'How is my bench?', day('2026-11-10T20:05:00Z'))],
+			past: [item(3, 'Deload week', proposalStateWords('applied'))]
+		});
+		for (const [picked, rows] of [
+			[ID(1), 1],
+			[ID(3), 1],
+			[ID(2), 0],
+			[null, 0]
+		] as const) {
+			const body = html(data, { heading: 2, picked });
+			expect((body.match(/aria-current="page"/g) ?? []).length, String(picked)).toBe(rows);
+			if (rows) {
+				expect(body).toMatch(
+					new RegExp(
+						`href="/coach/proposals/${picked}"[^>]*aria-current="page"|aria-current="page"[^>]*href="/coach/proposals/${picked}"`
+					)
+				);
+			}
+		}
+		expect(html(data)).not.toContain('aria-current');
+	});
+
+	it('keeps the list in place when a proposal opens beside it, and only then', () => {
+		const data = ready({
+			waiting: [item(1, 'Reverse lunges', day('2026-11-10T20:00:00Z'))],
+			threads: [item(2, 'How is my bench?', day('2026-11-10T20:05:00Z'))]
+		});
+		const beside = html(data, { heading: 2, picked: ID(1) });
+		expect(section(beside, 'inbox-waiting')).toContain('data-sveltekit-reset="false"');
+		expect(section(beside, 'history-conversations')).not.toContain('data-sveltekit-reset');
+		expect(html(data)).not.toContain('data-sveltekit-reset');
 	});
 });

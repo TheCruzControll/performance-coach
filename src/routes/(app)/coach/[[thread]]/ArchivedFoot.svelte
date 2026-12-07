@@ -9,17 +9,18 @@
     it keeps focus.
   - A failure adds one red line (an alert) and changes nothing; the button reads 'Try again' and
     keeps focus, and sends it again.
-  - An answer that comes after the owner has left this conversation acts on nothing: the page has
-    moved on, and focus is not pulled back. Except that one who has gone to the Archived page has
-    it loaded again, so the row that was brought back goes (the list may have been read before the
-    write committed).
+  - An answer that comes after the owner has left this conversation, or while they are on their way
+    off it, acts on nothing: the page has moved on, and focus is not pulled back. Except that one
+    who has gone to the Archived page, or is going there (the answer landed mid-navigation), has
+    it loaded again once it is open, so the row that was brought back goes (the list may have been
+    read before the write committed).
   Thread draws one per archived conversation (keyed by its id), after the conversation, so it ships
   in the conversation's lazy chunk and a failure never follows the owner to another conversation.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import Button from '#lib/ui/components/Button.svelte';
 	import { manageThread } from './manage';
 
@@ -38,8 +39,17 @@
 	let sending = $state(false);
 	let failed = $state(false);
 
-	/** The owner is still on the page this was sent from. */
-	const here = () => page.params.thread === id;
+	/** The owner is still on the page this was sent from, and is not on their way anywhere else. */
+	const here = () => page.params.thread === id && !navigating.to;
+
+	/**
+	 * The Archived page, open or opening, loads again: it may have been read before the write
+	 * committed. A navigation that lands after the answer is waited for, or its list stays stale.
+	 */
+	async function reloadArchived() {
+		if (navigating.to?.route.id === ARCHIVED) await navigating.complete?.catch(() => {});
+		if (page.route.id === ARCHIVED) await invalidateAll();
+	}
 
 	async function bringBack() {
 		if (sending) return;
@@ -48,8 +58,7 @@
 		const done = await manageThread(id, { action: 'unarchive' });
 		if (!here()) {
 			sending = false;
-			// The Archived page may have been read before the write committed: load it again.
-			if (done && page.route.id === ARCHIVED) await invalidateAll();
+			if (done) await reloadArchived();
 			return;
 		}
 		if (!done) {
@@ -64,7 +73,11 @@
 		} finally {
 			sending = false;
 		}
-		if (!here()) return;
+		if (!here()) {
+			// The owner has gone to the Archived page meanwhile, which this reload did not reach.
+			await reloadArchived();
+			return;
+		}
 		document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea')?.focus();
 	}
 </script>

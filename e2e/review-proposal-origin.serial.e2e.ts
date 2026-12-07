@@ -3,8 +3,9 @@
  * src/routes/(app)/coach/proposals/[[id]]): where it came from, and every way M6 closes one.
  * - review-ahead (a weekly review and its proposal stored): History lists the proposal under
  *   Waiting for you, and its card says 'From your weekly review · Week of …', linking to the
- *   review; a coach proposal beside it names no review. At a desk the list beside the proposal
- *   still labels it 'Weekly review' (until v2/20g replaces that list with History's). After an edit makes the review stale and
+ *   review; a coach proposal beside it names no review. At a desk History's list sits beside the
+ *   proposal with the picked row `aria-current`, and the card, not the row, says where the proposal
+ *   came from. After an edit makes the review stale and
  *   Refresh writes its next revision, the old proposal reads 'Replaced by a refreshed review ·
  *   open', and open leads to the review.
  * - review-aged (stored on Monday, decided later): Accept in the inbox reads 'Some sessions have
@@ -17,7 +18,8 @@
  * - axe in both themes on each card; screenshots at 393 × 659 and 1440 × 900.
  * - Each is the proposal's own page (v2/19e): where it came from is a row, the line under its
  *   title says where it stands ('This no longer applies. …', ending with the review's link), and
- *   a review's next cycle reads 'Choose a start'.
+ *   a review's next cycle reads 'Choose a start', which leads to the review whose amber, Start, is
+ *   where the start is chosen (v2/17g).
  *
  * The coach's proposals are the review's, copied without their rules provenance (evidence.source)
  * under a title of their own: what the coach's propose tool stores for the same change.
@@ -231,6 +233,10 @@ test.describe('a cycle review’s next cycle', () => {
 
 		await choose.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/c-${reviewId}$`));
+		// The review is where the start is chosen: its amber says which, and starts it.
+		await expect(page.getByTestId('next-cycle-start-block')).toHaveText(
+			/^\s*Start .+ (on \w+|today)\s*$/
+		);
 	});
 
 	test('a coach next cycle accepted from its page reads ‘Folded into your cycle review · open’', async ({
@@ -267,11 +273,12 @@ test.describe('a cycle review’s next cycle', () => {
 	test.describe('on a desktop window', () => {
 		test.use(DESKTOP);
 
-		test('the list beside the review’s card, labelled, with nothing scrolling sideways', async ({
+		test('History’s list beside the review’s card, the picked row marked, with nothing scrolling sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, `${INBOX}/${planned}`);
-			await expect(page.getByTestId('inbox-origin').first()).toBeVisible();
+			await expect(row(page, planned)).toHaveAttribute('aria-current', 'page');
+			await expect(card(page)).toBeVisible();
 			await expect(reviewLink(page)).toBeVisible();
 			await reviewLink(page).hover();
 			await expectNoSideScroll(page);

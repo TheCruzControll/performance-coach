@@ -65,6 +65,7 @@ import { isUuid } from '../ids';
 import { getCanonicalWorkout } from './canonical';
 import { exerciseHandlers } from './apply/exercises';
 import { UnsupportedMutationError, type Handler, type Handlers } from './apply/handler';
+import { noteHandlers } from './apply/notes';
 import { otherHandlers } from './apply/other';
 import { painHandlers } from './apply/pain';
 import { runHandlers } from './apply/runs';
@@ -78,6 +79,7 @@ const HANDLERS: Handlers<MutationType> = {
 	...setHandlers,
 	...structureHandlers,
 	...exerciseHandlers,
+	...noteHandlers,
 	...painHandlers,
 	...runHandlers,
 	...otherHandlers

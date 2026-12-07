@@ -323,7 +323,9 @@ test.describe('starting a planned session', () => {
 		await expect(page.getByTestId('run-entry').getByRole('heading', { level: 2 })).toHaveText(
 			'Warm-up'
 		);
-		await expect(page.getByTestId('run-segment')).toHaveCount(14);
+		// One segment is the screen (v2/13d): the warm-up's 10:00, not fourteen rows.
+		await expect(page.getByTestId('run-xl')).toHaveText('10:00');
+		await expect(page.getByTestId('run-segment')).toHaveCount(0);
 		const { id } = (await activeWorkout(page))!;
 		expect(await landed(page, id)).toMatchObject({ lineage: run().lineage });
 	});
@@ -633,6 +635,11 @@ test.describe('ad hoc', () => {
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(page.getByTestId('workout-header')).toContainText('Run');
 		await expect(page.getByTestId('run-entry')).toBeVisible();
+		// No plan: one segment of your own, which asks for its distance.
+		await expect(page.getByTestId('run-entry').getByRole('heading', { level: 2 })).toHaveText(
+			'Easy'
+		);
+		await expect(page.getByTestId('run-hint')).toHaveText('Done asks for the distance.');
 		const { id, kit } = (await activeWorkout(page))!;
 		expect(kit).toMatchObject({
 			kind: 'run',

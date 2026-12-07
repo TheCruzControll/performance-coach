@@ -1,5 +1,5 @@
 /**
- * What the outbox carries (wire format v1; the offline workout sync ADR): 16 mutation types in one
+ * What the outbox carries (wire format v1; the offline workout sync ADR): 17 mutation types in one
  * envelope, the identity rule and entity keys; the dependencies the outbox and the server order
  * by are order.ts's. Device actions (LocalAction) go through the same dispatch but are never sent.
  *
@@ -129,6 +129,8 @@ export interface MutationPayloads {
 	'exercise.dislike': Omit<Substitution, 'reason'> & { note: string | null };
 	/** The owner's own exercise, under the device's id. */
 	'exercise.create': CustomExercise;
+	/** The owner's note on an exercise in this workout (v2/11 D6); null clears it. The latest wins. */
+	'exercise.note': SlotChange & { exerciseId: string; note: string | null };
 	'pain.report': PainReport;
 	/** Sets the run's fields it carries. */
 	'run.log': Partial<RunFields>;
@@ -179,6 +181,7 @@ export const MUTATION_RULES = {
 	'exercise.substitute': { kinds: STRENGTH, identity: 'create', entity: 'slot' },
 	'exercise.dislike': { kinds: STRENGTH, identity: 'create', entity: 'slot' },
 	'exercise.create': { kinds: STRENGTH, identity: 'create', entity: 'exercise' },
+	'exercise.note': { kinds: STRENGTH, identity: 'create', entity: 'slot' },
 	'pain.report': { kinds: ANY, identity: 'create', entity: 'slot' },
 	'run.log': { kinds: ['run'], identity: 'record', entity: 'run' },
 	'run.segment': { kinds: ['run'], identity: 'segment', entity: 'segment' },

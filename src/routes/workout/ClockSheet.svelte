@@ -1,11 +1,12 @@
 <!--
   @component
-  The clock's sheet (v2/11a, A9), what the strength workout's top-line clock opens, running or
-  paused (Stopwatch's `onopen`): the workout's title, a line saying the time on the clock and where
+  The clock's sheet (v2/11a, A9), what the strength workout's and the run's top-line clock opens,
+  running or paused (Stopwatch's `onopen`): the workout's title, a line saying the time on the clock and where
   the workout is saved ('12:40 on the clock · everything saved', ticking each second on the
   screen's one clock while it is open), and plain rows, no filled button:
   - All exercises and Add an exercise, which close the sheet as the strength view's screen opens
-    (ActiveWorkout.strength; Add an exercise fetches its picker on a first touch);
+    (ActiveWorkout.strength; Add an exercise fetches its picker on a first touch); a run has
+    neither (no `strength`);
   - Pause the clock, or Resume the clock and Reset the clock to 0:00 once it is paused: the acts a
     tap on the clock used to write (stopwatchTap, timers.ts: one this device never started starts
     at the workout's start first), written through the page's store, now or once it opens; a
@@ -46,8 +47,8 @@
 		status: OutboxStatus | null | undefined;
 		/** The rest that is running (ActiveWorkout.resting), null for none. */
 		rest: RestState | null;
-		/** The strength view's rows (ActiveWorkout.strength). */
-		strength: StrengthMenu;
+		/** The strength view's rows (ActiveWorkout.strength); null in a run, which has none. */
+		strength: StrengthMenu | null;
 	}
 
 	let { open = $bindable(), view, write, status, rest: held, strength }: Props = $props();
@@ -141,17 +142,19 @@
 
 <BottomSheet bind:open title={view.workout.title} description={line} data-testid="clock-sheet">
 	<div class="rows">
-		{#if strength.exercises}
-			<MenuRow next onclick={opens(strength.onexercises)} data-testid="menu-exercises"
-				>All exercises</MenuRow
+		{#if strength}
+			{#if strength.exercises}
+				<MenuRow next onclick={opens(strength.onexercises)} data-testid="menu-exercises"
+					>All exercises</MenuRow
+				>
+			{/if}
+			<MenuRow
+				next
+				onpointerdown={strength.onaddintent}
+				onclick={opens(strength.onadd)}
+				data-testid="menu-add-exercise">Add an exercise</MenuRow
 			>
 		{/if}
-		<MenuRow
-			next
-			onpointerdown={strength.onaddintent}
-			onclick={opens(strength.onadd)}
-			data-testid="menu-add-exercise">Add an exercise</MenuRow
-		>
 		<MenuRow
 			onclick={() => tap(paused ? 'stopwatch.resume' : 'stopwatch.pause')}
 			data-testid="clock-pause">{paused ? 'Resume the clock' : 'Pause the clock'}</MenuRow

@@ -185,3 +185,58 @@ export const PREVIEW = {
 	],
 	significantChanges: []
 } as unknown as CycleReviewView['previews'][number];
+
+const decision = (kind: string, summary: string, why: string, ruleKey = `rules.${kind}`) => ({
+	kind,
+	ruleKey,
+	summary,
+	why,
+	decidedBy: 'rules',
+	refs: ['blocks.0'],
+	evidence: {}
+});
+
+/**
+ * PREVIEW as a whole preview is: week 1 with sessions on its Monday and Wednesday, the last of its
+ * four weeks a deload, three significant changes (the swap, a lift's step, the deload), and two
+ * starting loads, one estimated.
+ */
+export const PLANNED = {
+	...PREVIEW,
+	block: {
+		...PREVIEW.block,
+		weeks: PREVIEW.block.weeks.map((w, i) => ({
+			...w,
+			kind: i === 3 ? 'deload' : 'build',
+			sessions:
+				i === 0
+					? [
+							{ date: '2026-11-23', title: 'Lower body', type: 'strength', estMinutes: 60 },
+							{ date: '2026-11-25', title: 'Easy run', type: 'easy_run', estMinutes: 40 }
+						]
+					: []
+		}))
+	},
+	decisions: [
+		...PREVIEW.decisions,
+		decision(
+			'load_basis',
+			'Back squat: your estimated 1RM of 140 kg',
+			'It starts at 75 % for sets of 5.',
+			'loads.estimated'
+		),
+		decision(
+			'load_basis',
+			'Deadlift: your measured 1RM of 180 kg',
+			'It starts at 70 % for sets of 5.',
+			'loads.measured'
+		),
+		decision('deload_scheduled', 'Deload in week 4', 'Week 4 is a deload.'),
+		decision('progression', 'Back squat: +2.5 kg', 'You progressed, so it steps up.')
+	],
+	significantChanges: [
+		{ kind: 'swap', subject: 'Curl', from: 'Curl', to: 'Cable curl', decision: 0 },
+		{ kind: 'progression', subject: 'Back squat', from: null, to: null, decision: 4 },
+		{ kind: 'deload', subject: 'Build', from: null, to: 4, decision: 3 }
+	]
+} as unknown as CycleReviewView['previews'][number];

@@ -64,6 +64,7 @@ const PAYLOADS: { [T in keyof MutationPayloads]: MutationPayloads[T] } = {
 		equipment: [],
 		defaultSeconds: null
 	} as unknown as MutationPayloads['exercise.create'],
+	'exercise.note': { ...slot, exerciseId: SQUAT, note: 'Left knee felt stiff' },
 	'pain.report': {
 		...slot,
 		exerciseId: SQUAT,
@@ -171,6 +172,7 @@ describe('changeRow', () => {
 		'exercise.substitute': { label: 'Back squat swapped for Pull-up', value: null },
 		'exercise.dislike': { label: 'Back squat swapped for Pull-up', value: 'Disliked' },
 		'exercise.create': { label: 'Sandbag shouldering', value: 'New exercise' },
+		'exercise.note': { label: 'Note on Back squat', value: null },
 		'pain.report': { label: 'Pain during Back squat', value: null },
 		'run.log': { label: 'Run details', value: null },
 		'run.segment': { label: 'Run segment 2', value: null },

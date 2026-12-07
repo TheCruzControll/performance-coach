@@ -128,29 +128,33 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await start.click();
 		await expect(page).toHaveURL(/\/workout\/run$/);
 
-		const entry = page.getByTestId('run-entry');
+		// One segment is the screen (v2/13d): its big number opens the sheet, Use logs 5 km in 27:30,
+		// and with nothing planned left, Done asks effort once and finishes.
+		await page.getByTestId('run-xl').click();
+		const sheet = page.getByTestId('run-entry-sheet');
 		for (const [which, value] of [
 			['distance', '5'],
 			['time', '27:30']
 		] as const) {
-			const field = entry.getByTestId(`segment-${which}`).getByRole('spinbutton');
+			const field = sheet.getByTestId(`segment-${which}`).getByRole('spinbutton');
 			await field.click();
 			await field.fill(value);
 			await field.press('Enter');
 		}
-		await entry.getByTestId('log-segment').click();
-		await expect(page.getByTestId('run-segment').filter({ hasText: 'Done' })).toHaveCount(1);
+		await expect(sheet.getByTestId('use-segment')).toHaveText('Use 5 km in 27:30');
+		await sheet.getByTestId('use-segment').click();
+		const done = page.getByTestId('finish-sheet');
+		await expect(done).toBeVisible();
+		await expect(done.getByTestId('finish-fact')).toHaveText([
+			/^\s*Distance\s*5 km\s*$/,
+			/^\s*Time\s*27:30\s*$/,
+			/^\s*Pace\s*5:30 per km\s*$/
+		]);
 		await expect
 			.poll(() => readOutbox(page), { timeout: 15_000, message: 'the outbox drains' })
 			.toEqual([]);
 		await shoot(page, testInfo, 'run-logged');
-
-		await page.getByTestId('workout-menu-button').click();
-		await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
-		const sheet = page.getByTestId('finish-sheet');
-		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
-		await shoot(page, testInfo, 'run-summary');
-		await sheet.getByTestId('finish-done').click();
+		await done.getByTestId('finish-done').click();
 		await page.waitForURL(/\/progress\/workouts\/[0-9a-f-]{36}$/);
 		await expect(page.getByTestId('workout-detail')).toBeVisible();
 		const [run] = await query<{ status: string }>(

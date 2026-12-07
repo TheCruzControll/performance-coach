@@ -19,8 +19,11 @@
     Undo stays busy until the list has loaded again, and clears the line from the history entry
     too, so a reload or Back does not bring it back; its late answer acts only on this page, and,
     if History was left and opened again meanwhile, loads that list again and clears the line.
-  The page draws the screen around it (the failed statement, the empty pane beside the list at a
-  desk).
+  - `heading` is the level of the list's title: 1 on History, where it is the page's heading; 2
+    beside a proposal's page (v2/20g), whose own title is the one. `picked` is the proposal open
+    beside it: its row is `aria-current="page"` (ListRow's tint), and the proposal rows keep the
+    scroll and the focus when they open, so the list stays where it is.
+  The page draws the screen around it (the failed statement, the pane beside the list at a desk).
 -->
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
@@ -36,9 +39,13 @@
 
 	interface Props {
 		data: Extract<HistoryData, { failed: false }>;
+		/** The level of the title: the page's `h1` on History, an `h2` beside a proposal. */
+		heading?: 1 | 2;
+		/** The proposal open beside the list, whose row is the one picked. */
+		picked?: string | null;
 	}
 
-	let { data }: Props = $props();
+	let { data, heading = 1, picked = null }: Props = $props();
 
 	const HOME = resolve('/(app)/coach/[[thread]]', {});
 	const HISTORY = resolve('/(app)/coach/history');
@@ -183,7 +190,9 @@
 
 {#snippet row(item: HistoryRow, href: string, testId: string, strong: boolean)}
 	{@const here = going === href}
-	<li>
+	{@const proposal = testId === 'inbox-row'}
+	<!-- A proposal opens beside the list (a desk) without moving it: its place and focus stay. -->
+	<li data-sveltekit-reset={proposal && heading === 2 ? 'false' : undefined}>
 		<ListRow
 			{strong}
 			title={item.title}
@@ -191,6 +200,7 @@
 			valueTone={here ? 'muted' : undefined}
 			{href}
 			trailing={plain}
+			aria-current={proposal && item.id === picked ? 'page' : undefined}
 			aria-busy={here || undefined}
 			data-testid={testId}
 		/>
@@ -204,7 +214,9 @@
 		</a>
 		<a class="new" href={HOME} data-testid="new-chat">New chat</a>
 	</header>
-	<h1 class="title" id="history-title" tabindex="-1">History</h1>
+	<svelte:element this={heading === 1 ? 'h1' : 'h2'} class="title" id="history-title" tabindex="-1"
+		>History</svelte:element
+	>
 
 	{#if data.waiting.length > 0}
 		<section class="group" aria-labelledby="waiting-label" data-testid="inbox-waiting">

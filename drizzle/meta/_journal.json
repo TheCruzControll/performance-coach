@@ -281,6 +281,20 @@
       "when": 1796572206636,
       "tag": "0039_coach_memory_forgotten",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796601334987,
+      "tag": "0040_workout_exercise_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796601338303,
+      "tag": "0041_workout_exercise_notes_guards",
+      "breakpoints": true
     }
   ]
 }

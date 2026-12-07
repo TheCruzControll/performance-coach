@@ -15,9 +15,13 @@
  * - Not now opens one sheet (v2/19f): Keep my plan rejects it with the owner's words as its
  *   reason; Ask for a new version opens the conversation the proposal came from with that sheet
  *   and the words typed, where the coach is asked.
- * - On a desktop window a proposal's page is a split screen: the list beside the proposal, which
- *   sits in the readable column (until v2/20g puts History's list there). Opening another is busy
- *   until it renders; a failed load offers Try again.
+ * - On a desktop window (v2/20g) History and a proposal's page are Profile's measure: the list, the
+ *   hairline and the content where Profile's own page puts them (the list 400 wide, the content 56 px
+ *   after the hairline), the list's title an h2 and the proposal's title the page's one h1, both levelled by the top line
+ *   (y = 48) and the title (y = 110). The picked row is `aria-current`. Opening another is busy
+ *   until it renders; while the proposal's code loads the pane says `Opening {title}`; a failed
+ *   import is `This proposal didn’t load` and a failed list `Your conversations didn’t load`, each
+ *   with Try again.
  *
  * The split-squat-week fixture plans Bulgarian split squats: 'I hate Bulgarian split squats, so
  * replace them' proposes swapping them, and 'Plan my next cycle' drafts the next block, each in a
@@ -26,9 +30,9 @@
  */
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { COACH_TZ, postTurn, query, resetCoach, seedCoach } from './coach-support';
-import { boxOf, DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 
 const REPLACE = 'I hate Bulgarian split squats, so replace them';
@@ -109,7 +113,11 @@ async function auditThemes(page: Page, label: string) {
 			if (t === 'dark') delete document.documentElement.dataset.theme;
 			else document.documentElement.dataset.theme = t;
 		}, theme);
-		await page.waitForTimeout(400); // transitions settle: contrast on final colours
+		// Transitions settle: contrast on final colours.
+		await page.evaluate(() =>
+			Promise.allSettled(document.getAnimations().map((animation) => animation.finished))
+		);
+		await page.waitForTimeout(100);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
@@ -283,6 +291,29 @@ test('the old list and its filter land on History, which holds every proposal', 
 	await expect(page.getByTestId('all-proposals')).toHaveAttribute('href', '/coach/history');
 });
 
+test('below 1024 px a proposal’s page is the proposal alone: History’s list is in the page, hidden, and its back link leads to History', async ({
+	page,
+	request
+}) => {
+	const { swap } = await twoProposals(request);
+	await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+	await expect(title(page)).toHaveText(swap.title);
+	// The list is drawn for a desk (the load cannot tell) and shown to nobody here.
+	await expect(page.locator('#history-title')).toHaveCount(1);
+	await expect(page.locator('#history-title')).toBeHidden();
+	await expect(page.getByTestId('inbox-waiting')).toBeHidden();
+	await expect(waiting(page).first()).toBeHidden();
+	await expect(page.getByTestId('new-chat')).toBeHidden();
+	await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveCount(1);
+	await expect(
+		page.getByRole('main').getByRole('heading', { level: 2, name: 'History' })
+	).toHaveCount(0);
+	// One back link, the page's own.
+	await expect(page.getByTestId('all-proposals')).toBeVisible();
+	await expect(page.getByTestId('coach-back')).toBeHidden();
+	await expectNoSideScroll(page);
+});
+
 test('Past proposals shows the newest five; Show older is busy, says so when it fails, and is its own retry', async ({
 	page,
 	request
@@ -426,7 +457,9 @@ test('the proposal’s code failing to load says so, and its Try again opens the
 
 	await waiting(page).first().click();
 	const failed = page.getByTestId('detail-failed');
-	await expect(failed).toContainText('Couldn’t load this proposal');
+	await expect(failed).toContainText('This proposal didn’t load');
+	await expect(failed).toHaveAttribute('role', 'alert');
+	await expect(failed.getByRole('heading', { level: 1 })).toHaveText('This proposal didn’t load');
 	await expect(detail(page)).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-inbox-detail-failed');
 	await auditThemes(page, 'detail failed');
@@ -440,29 +473,137 @@ test('the proposal’s code failing to load says so, and its Try again opens the
 	await expect(page).toHaveURL(new RegExp(`/coach/proposals/${cycle.id}$`));
 });
 
+/** `actual` is within `tolerance` of `expected`. */
+function near(actual: number, expected: number, what: string, tolerance = 1) {
+	expect(
+		Math.abs(actual - expected),
+		`${what} is ${actual}, expected ${expected} ± ${tolerance}`
+	).toBeLessThanOrEqual(tolerance);
+}
+
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('the list sits beside the proposal, which keeps the readable column, with hover and focus', async ({
+	/**
+	 * Where Profile's own page puts its list, its hairline and its content at this window (spec 5.1:
+	 * the same measure, so History and a proposal's page are held to it, not to numbers worked out
+	 * by hand). The list is Profile's `profile-list`; the open side is the last child of its split
+	 * (layout.css), whose left padding and border are the content's offset.
+	 */
+	interface ProfileMeasure {
+		listX: number;
+		listWidth: number;
+		paneX: number;
+		contentX: number;
+	}
+	async function profileMeasure(page: Page): Promise<ProfileMeasure> {
+		await gotoHydrated(page, '/profile');
+		const profileList = page.getByTestId('profile-list');
+		await expect(profileList).toBeVisible();
+		const list = await boxOf(profileList);
+		const side = page.locator('[data-measure="profile"] > :last-child');
+		const sideBox = await boxOf(side);
+		const inset = await side.evaluate(
+			(el) =>
+				parseFloat(getComputedStyle(el).paddingLeft) +
+				parseFloat(getComputedStyle(el).borderLeftWidth)
+		);
+		return { listX: list.x, listWidth: list.width, paneX: sideBox.x, contentX: sideBox.x + inset };
+	}
+
+	/**
+	 * Profile's measure at 1440 × 900 (spec 5.1), the same on History and on a proposal's page: the
+	 * list at Profile's x and width, the pane behind a hairline at Profile's, and the list's top
+	 * line 48 down and 22 tall, its title's text 40 under it, the first group label 28 under the title and
+	 * the first row under the label, 60 tall.
+	 */
+	async function expectProfileMeasure(page: Page, pane: Locator, measure: ProfileMeasure) {
+		const top = await boxOf(page.locator('main header.top'));
+		near(top.x, measure.listX, 'the list’s left edge');
+		near(top.width, measure.listWidth, 'the list’s width');
+		near(top.y, 48, 'the top line’s top', 2);
+		near(top.height, 22, 'the top line’s height');
+		const title = await boxOf(page.locator('#history-title'));
+		near(title.x, measure.listX, 'the title’s left edge');
+		// The 40 px is the title's own padding (HistoryList's .title), so its box starts at the top
+		// line's foot and its text 40 px lower: measure the text, not the padded box.
+		const lift = await page
+			.locator('#history-title')
+			.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+		near(lift, 40, 'the title’s padding above its text');
+		near(title.y + lift, top.y + top.height + 40, 'the title’s top', 2);
+		const label = await boxOf(page.locator('main h2.label').first());
+		near(label.y, title.y + title.height + 28, 'the first group label’s top', 2);
+		const first = await boxOf(page.locator('main ol.rows a').first());
+		near(first.x, measure.listX, 'a row’s left edge');
+		near(first.width, measure.listWidth, 'a row’s width');
+		near(first.y, label.y + label.height, 'the first row’s top');
+		near(first.height, 60, 'a row’s height');
+		const side = await boxOf(pane);
+		near(side.x, measure.paneX, 'the pane’s hairline');
+		await expect(pane).toHaveCSS('border-left-width', '1px');
+	}
+
+	test('a proposal’s page is Profile’s measure: History’s list, the picked row marked, the proposal’s title its one h1', async ({
+		page,
+		request
+	}, testInfo) => {
+		const { swap, cycle } = await twoProposals(request);
+		const measure = await profileMeasure(page);
+		await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+		const inbox = page.getByTestId('inbox');
+		await expect(inbox).toHaveAttribute('data-layout', 'split');
+		await expect(inbox).toHaveAttribute('data-measure', 'profile');
+		await expectNoSideScroll(page);
+
+		// One h1, the proposal's; the list's title is an h2 and its groups are the list's own.
+		const main = page.getByRole('main');
+		await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await expect(title(page)).toHaveText(swap.title);
+		await expect(main.getByRole('heading', { level: 2, name: 'History' })).toBeVisible();
+		await expect(
+			page.getByTestId('inbox-waiting').getByRole('heading', { level: 2, name: 'Waiting for you' })
+		).toBeVisible();
+		await expect(waiting(page)).toHaveCount(2);
+		await expect(waiting(page).nth(0)).toContainText(cycle.title);
+		// The picked row is the one beside it, and only that one.
+		await expect(waiting(page).nth(1)).toContainText(swap.title);
+		await expect(waiting(page).nth(1)).toHaveAttribute('aria-current', 'page');
+		await expect(page.locator('main [aria-current="page"]')).toHaveCount(1);
+		// The list keeps its `‹ Coach` and New chat; this page's own back links are not drawn.
+		await expect(page.getByTestId('coach-back')).toBeVisible();
+		await expect(page.getByTestId('new-chat')).toBeVisible();
+		await expect(page.getByTestId('all-proposals')).toBeHidden();
+
+		await expectProfileMeasure(page, page.getByTestId('inbox-pane'), measure);
+		const content = await boxOf(page.getByTestId('inbox-detail'));
+		near(content.x, measure.contentX, 'the proposal’s left edge');
+		near(content.width, 520, 'the proposal’s width');
+		near((await boxOf(title(page))).y, 110, 'the proposal’s title top', 2);
+		await captureScreen(page, testInfo, 'coach-inbox-desktop');
+		await auditThemes(page, 'a proposal beside History');
+	});
+
+	test('History is the same list with an empty pane, level with the proposal’s page', async ({
+		page,
+		request
+	}) => {
+		await twoProposals(request);
+		const measure = await profileMeasure(page);
+		await gotoHydrated(page, '/coach/history');
+		await expectNoSideScroll(page);
+		await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('History');
+		await expect(page.locator('main [aria-current="page"]')).toHaveCount(0);
+		await expectProfileMeasure(page, page.getByTestId('history-pane'), measure);
+		await auditThemes(page, 'History');
+	});
+
+	test('the list’s rows tint under a pointer and ring from the keyboard, and opening another proposal keeps the list where it is, the pane dimmed and busy until it renders', async ({
 		page,
 		request
 	}, testInfo) => {
 		const { swap, cycle } = await twoProposals(request);
 		await gotoHydrated(page, `/coach/proposals/${swap.id}`);
-		await expectMainCentred(page, await tokenPx(page, '--content-wide'));
-		await expectNoSideScroll(page);
-		await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'split');
-
-		const list = await boxOf(page.getByRole('region', { name: 'Proposals' }));
-		const pane = await boxOf(page.getByTestId('inbox-pane'));
-		expect(Math.abs(list.width - (await tokenPx(page, '--content-list')))).toBeLessThanOrEqual(1);
-		expect(Math.abs(pane.width - (await tokenPx(page, '--content-readable')))).toBeLessThanOrEqual(
-			1
-		);
-		expect(pane.x).toBeGreaterThan(list.x + list.width);
-		expect(Math.abs(pane.y - list.y)).toBeLessThanOrEqual(1);
-		await expect(waiting(page).nth(1)).toHaveAttribute('aria-current', 'page');
-		await expect(page.getByTestId('all-proposals')).toBeHidden();
 
 		// The other proposal's data is held from before its row is hovered: the body preloads a
 		// link's data once the pointer rests on it for 20 ms (data-sveltekit-preload-data="hover",
@@ -476,10 +617,10 @@ test.describe('on a desktop window', () => {
 		});
 
 		const row = waiting(page).first();
-		const border = () => row.evaluate((el) => getComputedStyle(el).borderColor);
-		const resting = await border();
+		const tint = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const resting = await tint();
 		await row.hover();
-		await expect.poll(border).not.toBe(resting);
+		await expect.poll(tint).not.toBe(resting);
 		await page.mouse.move(720, 880);
 
 		for (let i = 0; i < 30 && !(await row.evaluate((a) => a === document.activeElement)); i++) {
@@ -488,13 +629,14 @@ test.describe('on a desktop window', () => {
 		await expect(row).toBeFocused();
 		expect(await row.evaluate((a) => a.matches(':focus-visible'))).toBe(true);
 		expect(await row.evaluate((a) => getComputedStyle(a).outlineStyle)).toBe('solid');
-		await captureScreen(page, testInfo, 'coach-inbox-desktop');
-		await auditThemes(page, 'desktop');
 
-		// Opening the other proposal: the one shown stays, dimmed and busy, until it renders.
+		// Opening the other proposal: the one shown stays, dimmed and busy, until it renders; the
+		// row is busy with its quiet line, and the list does not move.
+		const before = await boxOf(row);
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('inbox-pane')).toHaveAttribute('aria-busy', 'true');
 		await expect(row).toHaveAttribute('aria-busy', 'true');
+		await expect(page.getByTestId('coach-loading')).toHaveText(`Opening ${cycle.title}`);
 		await page.waitForFunction(() => document.fonts.status === 'loaded');
 		await page.screenshot({
 			path: `test-results/screens/${testInfo.project.name}/coach-inbox-opening-desktop.png`,
@@ -504,14 +646,137 @@ test.describe('on a desktop window', () => {
 		await expect(title(page)).toHaveText(cycle.title);
 		await expect(page.getByTestId('inbox-pane')).not.toHaveAttribute('aria-busy');
 		await expect(row).toHaveAttribute('aria-current', 'page');
+		await expect(row).not.toHaveAttribute('aria-busy');
 		await expect(row).toBeFocused();
+		const after = await boxOf(row);
+		near(after.y, before.y, 'the row’s top after opening it', 1);
+		expect(await page.evaluate(() => window.scrollY)).toBe(0);
 	});
 
-	// The plan's 'a 500 → Retry recovers', as the server answers it: a failed database read is
-	// recorded as a 500 (app_errors) but answered with the load's soft failure, never an HTTP 500
-	// (inbox.server.ts), so this sends that: a 200 whose page data is
-	// { canAsk, state: 'failed', filter } (devalue's flattened form).
-	test('a load that fails shows Couldn’t load your proposals, and Try again loads them', async ({
+	test('a proposal the conversation opened keeps a way back to it: the list’s Coach leads to that conversation', async ({
+		page,
+		request
+	}) => {
+		const { swap, cycle } = await twoProposals(request);
+		const fromChat = `/coach/proposals/${swap.id}?from=chat`;
+		// In the server's HTML as once it has started.
+		expect(await (await page.request.get(fromChat)).text()).toMatch(
+			new RegExp(`<a[^>]*href="/coach/${swap.threadId}"[^>]*data-testid="coach-back"`)
+		);
+		await gotoHydrated(page, fromChat);
+		await expect(page.getByTestId('coach-back')).toBeVisible();
+		await expect(page.getByTestId('coach-back')).toHaveText('Coach');
+		await expect(page.getByTestId('coach-back')).toHaveAttribute('href', `/coach/${swap.threadId}`);
+		await expect(page.getByTestId('back-to-coach')).toBeHidden();
+		await expect(detail(page).getByTestId('open-conversation')).toHaveCount(0);
+		// Another proposal picked from the list was not opened from a conversation: the greeting.
+		await waiting(page).first().click();
+		await expect(title(page)).toHaveText(cycle.title);
+		await expect(page.getByTestId('coach-back')).toHaveAttribute('href', '/coach');
+		// Opened without it, the list's Coach is the greeting.
+		await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+		await expect(page.getByTestId('coach-back')).toHaveAttribute('href', '/coach');
+		// The link is the way back: it opens the conversation.
+		await gotoHydrated(page, fromChat);
+		await page.getByTestId('coach-back').click();
+		await expect(page).toHaveURL(`/coach/${swap.threadId}`);
+	});
+
+	test('opening another proposal from a list that has been scrolled keeps its scroll and the focus on the row', async ({
+		page,
+		request
+	}) => {
+		const { swap, cycle } = await twoProposals(request);
+		await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+		// A window short enough that the page scrolls, with the row focused and the list scrolled.
+		await page.setViewportSize({ width: DESKTOP.viewport.width, height: 420 });
+		const row = waiting(page).first();
+		await row.focus();
+		await page.evaluate(() => window.scrollTo(0, 120));
+		const scrolled = await page.evaluate(() => window.scrollY);
+		expect(scrolled, 'the page is scrolled before the row is opened').toBeGreaterThan(0);
+		const before = await boxOf(row);
+		await page.keyboard.press('Enter');
+		await expect(title(page)).toHaveText(cycle.title);
+		await expect(row).toHaveAttribute('aria-current', 'page');
+		await expect(row).toBeFocused();
+		expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+		near((await boxOf(row)).y, before.y, 'the row’s top after opening it', 1);
+	});
+
+	test('while the proposal’s code loads the pane says Opening and its title, and the list stays beside it', async ({
+		page,
+		request
+	}) => {
+		const { cycle } = await twoProposals(request);
+		const measure = await profileMeasure(page);
+		await gotoHydrated(page, '/coach/history');
+		const chunk = `**/${detailChunk()}`;
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(chunk, async (route) => {
+			await held;
+			await route.continue();
+		});
+
+		await waiting(page).first().click();
+		const loading = page.getByTestId('detail-loading');
+		await expect(loading).toHaveText(`Opening ${cycle.title}`);
+		await expect(loading).toHaveAttribute('role', 'status');
+		// One quiet line, no skeleton, at the proposal's title: the pane's content x and top y.
+		await expect(page.getByTestId('inbox-pane').locator('.skeleton')).toHaveCount(0);
+		near((await boxOf(loading)).x, measure.contentX, 'the line’s left edge');
+		near((await boxOf(loading)).y, 110, 'the line’s top', 2);
+		await expect(
+			page.getByRole('main').getByRole('heading', { level: 2, name: 'History' })
+		).toBeVisible();
+		await expectNoSideScroll(page);
+		release();
+		await expect(title(page)).toHaveText(cycle.title);
+		await expect(loading).toHaveCount(0);
+		await page.unroute(chunk);
+	});
+
+	test('a proposal’s code that fails to load is the statement This proposal didn’t load in the pane, the one h1, and Try again opens it', async ({
+		page,
+		request
+	}, testInfo) => {
+		const { cycle } = await twoProposals(request);
+		const measure = await profileMeasure(page);
+		await gotoHydrated(page, '/coach/history');
+		const chunk = `**/${detailChunk()}`;
+		await page.route(chunk, (route) => route.abort());
+
+		await waiting(page).first().click();
+		const failed = page.getByTestId('detail-failed');
+		await expect(failed).toBeVisible();
+		await expect(failed).toHaveAttribute('role', 'alert');
+		const main = page.getByRole('main');
+		await expect(main.getByRole('heading', { level: 1 })).toHaveText('This proposal didn’t load');
+		await expect(main.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await expect(failed).toContainText('Check your connection, then try again. Nothing was lost.');
+		near(
+			(await boxOf(failed.getByRole('heading'))).x,
+			measure.contentX,
+			'the statement’s left edge'
+		);
+		near((await boxOf(failed.getByRole('heading'))).y, 110, 'the statement’s top', 2);
+		// The list is still beside it, with the row of the proposal that failed picked.
+		await expect(waiting(page).first()).toHaveAttribute('aria-current', 'page');
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'coach-inbox-detail-failed-desktop');
+		await auditThemes(page, 'detail failed, desktop');
+
+		await page.unroute(chunk);
+		await failed.getByRole('button', { name: 'Try again' }).click();
+		await expect(title(page)).toHaveText(cycle.title);
+		await expect(page.getByTestId('detail-failed')).toHaveCount(0);
+	});
+
+	// A failed database read is recorded as a 500 (app_errors) but answered with the load's soft
+	// failure, never an HTTP 500 (history.server.ts), so this sends that: a 200 whose page data
+	// holds `history: { failed: true, back }` (devalue's flattened form).
+	test('a list that fails to load says so in its column, beside the open proposal, and Try again loads it', async ({
 		page,
 		request
 	}, testInfo) => {
@@ -521,22 +786,36 @@ test.describe('on a desktop window', () => {
 			`**/coach/proposals/${cycle.id}/__data.json*`,
 			async (route) => {
 				const response = await route.fetch();
-				const body = (await response.json()) as { nodes: { data: unknown }[] };
-				body.nodes.at(-1)!.data = [{ canAsk: 1, state: 2, filter: 3 }, true, 'failed', 'all'];
+				const body = (await response.json()) as { nodes: { data: unknown[] }[] };
+				const data = body.nodes.at(-1)!.data;
+				const root = data[0] as Record<string, number>;
+				data.push(true, '/coach');
+				data[root.history!] = { failed: data.length - 2, back: data.length - 1 };
 				await route.fulfill({ response, json: body });
 			},
 			{ times: 1 }
 		);
 		await waiting(page).first().click();
-		const failed = page.getByTestId('inbox-failed');
-		await expect(failed).toContainText('Couldn’t load your proposals');
+		const failed = page.getByTestId('load-failed');
+		await expect(failed).toBeVisible();
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(failed.getByRole('heading', { level: 2 })).toHaveText(
+			'Your conversations didn’t load'
+		);
+		// The proposal is the one h1 and is shown beside the statement.
+		await expect(title(page)).toHaveText(cycle.title);
+		await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveCount(1);
+		const list = await boxOf(failed);
+		const pane = await boxOf(page.getByTestId('inbox-pane'));
+		expect(pane.x).toBeGreaterThan(list.x + list.width);
 		await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-inbox-failed-desktop');
-		await auditThemes(page, 'failed');
+		await auditThemes(page, 'failed list');
 
 		await failed.getByRole('button', { name: 'Try again' }).click();
-		await expect(title(page)).toHaveText(cycle.title);
+		await expect(waiting(page)).toHaveCount(2);
 		await expect(failed).toHaveCount(0);
+		await expect(page.locator('#history-title')).toBeFocused();
 	});
 });

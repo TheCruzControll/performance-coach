@@ -11,7 +11,7 @@
 
 <script lang="ts">
 	import Shell from '../Shell.svelte';
-	import WorkoutHeader from '../WorkoutHeader.svelte';
+	import TopLine from '../TopLine.svelte';
 	import type RunViewComponent from './RunView.svelte';
 
 	// The route's reducer table: loaded while the Shell restores, with the projection.
@@ -24,7 +24,8 @@
 	<title>Run · Performance Coach</title>
 </svelte:head>
 
-<Shell header={WorkoutHeader} {table} {ready}>
+<!-- Focus mode (v2/13d): the top line, and the segment as the whole screen. -->
+<Shell focus={TopLine} {table} {ready}>
 	{#snippet children(snapshot, load, active)}
 		{#if RunView}
 			<RunView {snapshot} {load} {active} />

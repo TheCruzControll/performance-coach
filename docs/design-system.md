@@ -356,7 +356,7 @@ brighten the text and the underline to `--color-text`, on a fine pointer only.
 - **Spacing** (4 px grid): `--space-0-5` 2 · `1` 4 · `1-5` 6 · `2` 8 · `2-5` 10 · `3` 12 · `3-5` 14 ·
   `4` 16 · `4-5` 18 · `5` 20 · `6` 24 · `7` 28 · `8` 32 · `9` 36 · `10` 40 · `11` 44 · `12` 48 ·
   `14` 56 · `16` 64 · `20` 80 px. Page gutter `--gutter` 28 px (`--space-7`), the strength workout's
-  too since v2/10d. The run and class pages keep 20 px until `v2/13`.
+  too since v2/10d, and the run's since v2/13d. The class page keeps 20 px until `v2/13f`.
 - **Radii:** 2 handle and segments · 14 fields and the desktop composer · 16 buttons and toasts ·
   18 the workout's Done · 20 bubbles and legacy cards (`Surface`/`Card`, until their screen rows) ·
   28 sheets and the phone composer · full avatar, dots and the composer's round control.
@@ -437,7 +437,7 @@ that specs verify the rest with.
 - Tokens (`tokens.css`):
   - `--content-max` 34 rem: the phone column.
   - `--content-readable` 40 rem: the readable column from 640 px; 38.5 rem from 1024 px (560 px
-    of text inside the 28 px gutters). The run and class pages keep 40 rem until `v2/13`
+    of text inside the 28 px gutters). The class page keeps 40 rem until `v2/13f`
     (`workout/Shell.svelte`).
   - `--content-wide` 72 rem: a wide screen's content.
   - `--content-list` 20 rem: the list beside its editor on a split screen.
@@ -703,9 +703,11 @@ later-pass screen).
   title, a subline naming the review to read, one list of rows, a note) is 400 px, then 56 px, then
   the review's column behind a hairline (the pane, empty with no key). A weekly review stands in it
   from its title at 48 px: its statement (480 wide), the coach's words, the facts at 520 and the
-  foot's link at the start (v2/17c); a block review stands in it the same way (v2/17f: its
-  statement, the coach's words, Sessions and the lift that moved most, the next block as rows once
-  decided, the block in detail and the foot's link). A part of a review (`?part=`, v2/17d, v2/17f)
+  foot's link at the start (v2/17c); a block review stands in it the same way (v2/17f, v2/17g: its
+  statement, the coach's words, Sessions and the lift with the most sessions, the row to what
+  changes while the next block is to decide, or the next block as rows once decided, the block in
+  detail, and the foot: Start, 260 wide, 40 under the last row, with Not now centred under it, else
+  the link). A part of a review (`?part=`, v2/17d, v2/17f, v2/17g)
   stands in the same pane, its back link at 48 px, with the list beside it. Its
   children are the list and the pane and nothing else. The list is the cycle reviews
   then the weeks, newest first: a written review a row ending in its sessions ('5 of 6'), the one
@@ -739,8 +741,13 @@ later-pass screen).
   with one red line when it fails. A conversation just archived from its page is one line first
   under Conversations, '{name}, archived' with Undo (page state, no toast). A load that fails is
   one statement as the page's heading, 'Your conversations didn’t load', and Try again. From 1024
-  px it is Profile's measure: the list at the left beside an empty pane (a proposal's page takes
-  the pane in v2/20g).
+  px it is Profile's measure: the list at the left beside an empty pane, which a proposal's page
+  (`/coach/proposals/<id>`, v2/20g) takes: the same list (its title an `h2`, the picked row
+  `aria-current`) beside the proposal, whose title is the page's one `h1`. The list, the hairline
+  and the proposal's content sit where Profile's own page puts them (the tests read `/profile`;
+  Paper's 288, 744 and 800 are the readable column's, see `v2/20b` in `known-issues.md`); the top
+  line is 48 down and the titles 110. Below 1024 px a proposal is a page of its own and the list is not
+  shown.
 - **Archived** (`/coach/history/archived`, v2/20e): readable, a page and not a sheet. A back link
   to History, the title (40/44) and a lead ('Kept to read. Open one to bring it back.'), then one
   60 px row a conversation, newest archived first: its name and the day it was archived at the
@@ -1095,9 +1102,9 @@ After a recovery, 'You’re back in' takes the list's place once (Responsive lay
 ## The workout screen (v2)
 
 The screen used mid-set, sweaty and one-handed (PRD §7–§8). Every rule here holds on the strength
-workout (`/workout`) and is audited on `/design` → Workout, one state at a time. The run and class
-pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px gutter until
-`v2/13`.
+workout (`/workout`) and the run (`/workout/run`, focus mode since v2/13d), and is audited on
+`/design` → Workout, one state at a time. The class page (`/workout/session`) keeps its header,
+columns and 20 px gutter until `v2/13f`.
 
 - **Focus mode** (v2/10d). The workout lives outside the shell: no tab bar, no rail and no header.
   The top line (`TopLine`) has the × at the left, the workout menu's trigger until `v2/11`'s
@@ -1194,11 +1201,16 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   The set this device kept is painted in the same column before the app starts. The
   numbers and the set's other sheets are 480 px dialogs centred in the window; All exercises
   (v2/11d) is the 390 px column read from the top, its heading 40 under the top line. The rules are
-  `/workout`'s page CSS and `TopLine`'s, not the Shell's, which is inlined into the run and class
-  pages too (they move when the run, v2/13d, and the class, v2/13f, take focus mode).
-- **Run and class pages.** The header spans the page; under it the side column
-  (`--content-list`) holds a run's segments beside the main column at the readable width
-  (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
+  the Shell's and `TopLine`'s since v2/13d, shared by the strength and run pages (a class's page,
+  in header mode, is not in `data-focus`, which every rule is qualified by).
+- **The run (v2/13d).** The same 390 px column at every width, one segment to a screen: the
+  segment (label and dashes, the XL and the M numerals, a hint, Done 72 px, one link), the resting
+  screen for a recovery with a time, Segments and Add a segment, What actually happened as a 480 px
+  dialog, then Done and Finished. Geometry on the phone (393 × 659): Done 505–577, the XL
+  255–359; at a desk (1440 × 900) the segment's Done is at 559.5–631.5 and the recovery's Start
+  at 616.5–676.5, the column centred down the room under the top line.
+- **The class page.** The header spans the page; under it the main column at the readable width
+  (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13f`.
 - **History.** The list beside the picked workout's detail, 'Pick a session and it shows here.' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
@@ -1233,7 +1245,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `PlateSheet`                     | The plate calculator from a set row, titled 'Plates per side' with the set named under it, at that set's weight and unit, with this device's bar and plates; focus returns to the row's plate button.                                                                                                       |
 | `SetEditSheet`                   | A logged set's fields, missed reps, RPE and warm-up; Save sends every value, Delete asks first; reused as the Fix editor for set changes, and by History's Fix with no Delete (`deletable`), a busy Save (`saving`) and a red line (`saveError`). A restyle keeps all three.                                |
 | `WorkoutMenu`                    | More (Finish workout, Settings, Discard) or, in focus mode, the top line's × (v2/11b): 'Leave lower body & pull?' with Come back to it later (a link), Finish here (Finish here? when sets are open, then Done) and Discard it (says what it does, red Discard it, Keep going). A class adds Swap and Ask.  |
-| `ClockSheet`                     | The clock's sheet (v2/11a), from the top line's clock: the title, '12:40 on the clock · everything saved', All exercises, Add an exercise, Pause or Resume and Reset the clock, the rest's Pause and Start again held (a run: 'the recovery', no Reset; v2/13b), Rest and sounds.                           |
+| `ClockSheet`                     | The clock's sheet (v2/11a), from the top line's clock: the title, '12:40 on the clock · everything saved', All exercises, Add an exercise, Pause or Resume and Reset the clock, the rest's Pause and Start again held (a run: 'the recovery', no Reset, no list rows; v2/13b, v2/13d), Rest and sounds.     |
 | `FinishSheet`                    | The run and class pages' finish, and Fix's (v2/10g): open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes, and the page shows the completed state, offline too.                                                                                  |
 | `FinishScreen`                   | Done and Finished in the column (v2/10g, v2/13b), by kind. Done: the title and minutes, a sentence, three facts, Finish, Add a note; a run's facts are Distance, Time, Interval pace, and it asks How hard was the run? Finished: where it is saved, Back to Today; a class: its Effort, metrics.           |
 | `StartConflictSheet`             | Another workout in progress: Resume it, or Discard it (what that does said first) and start the new one.                                                                                                                                                                                                    |
@@ -1244,8 +1256,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `StartFlow`                      | Getting your session ready (a skeleton, aria-busy), then Before you start for a planned strength session (`BeforeStart`) or the workout at once for the rest, the conflict sheet, signed out, or unreachable with no kit and a session of the owner's own instead; at the readable width.                   |
 | `BeforeStart`                    | Before you start (v2/10h): Back and Change, the title and its line, one static `ListRow` per exercise (its name, sets and load, the last two in fixed columns) and Start, busy while it writes. Its own top line and foot, so it hides the Shell's; the readable column at a desk, Start 260 px wide.       |
 | `EmptyWorkout`, `SignedOutState` | No workout here: 'What did you do', then Strength, A run, or Muay Thai or something else, which asks 'What kind' (a `pushState` step); its × goes back, or to Today; no header. After a 401: the changes waiting and Sign in.                                                                               |
-| `SegmentRow`                     | `src/routes/workout/run`. A run's segment: number, what it is, its target or what was run with the pace, its state in words; a 44 px button, the arrows move between rows.                                                                                                                                  |
-| `RunView`, `SegmentFields`       | The run: the current segment's distance, time and heart rate (nudged or typed, the pace worked out as they change), Log segment, the segments, the totals, RPE and notes. Options (the run's quick actions) beside Log segment.                                                                             |
+| `RunView`                        | `src/routes/workout/run` (v2/13d). The run, one segment to a screen: `SegmentScreen`, `RecoveryScreen` (a timed recovery), `SegmentsScreen`, `RunEntrySheet`, `AddSegmentSheet`, What happened?; Done and Finished are `FinishScreen`'s.                                                                    |
+| `SegmentFields`                  | The Fix editor's segment fields (distance, time and heart rate, the pace worked out as they change); the run page no longer uses them.                                                                                                                                                                      |
 | `OtherView`                      | `src/routes/workout/session`. The plan's line or 'Today · your own session', a 52 px duration stepper, then What kind, Effort (`EffortScale`, 1 to 10), Notes, More to keep (`KeepRows`), Session options: rows opening sheets.                                                                             |
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
 | `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
@@ -1258,7 +1270,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 ## The coach (M5)
 
 A conversation in the readable column (Responsive layout → Screens), with the composer as screen
-chrome; the Proposals inbox is a split screen from 1024 px. Every state has its own words, and
+chrome; a proposal's page is Profile's measure from 1024 px, History's list beside it. Every state has its own words, and
 words carry it, never colour alone. All of them are on `/design` → Coach and in the screenshot set
 (`e2e/coach-screens.ts`: 52 states, each at 393 × 659 and 1440 × 900).
 
@@ -1283,10 +1295,10 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `KnowsSheet`                      | `src/lib/ui/coach`. One thing the coach knows (v2/20b), in the default sheet, fetched on the first touch or press of a row of `/profile/coach`: the thing as its title, where it came from and what else is known as its description, a link row to its source and, for what the coach picked up, Forget this (v2/20c) with a line saying what it does. Usage is a page since v2/20a.               |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right (`?from=` the conversation). On a stored, open conversation the name is a button in the heading with a quiet chevron that opens Manage (v2/20d); plain text on `/coach`, while another opens, on a failed load and (v2/20e) archived: `‹ Archived`.                  |
-| `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. A proposal's page (the list is History's since v2/20f). Beside the opened proposal from 1024 px, Waiting for you then Decided (until v2/20g). On a phone it is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38), the line that says where it stands, then `ProposalCard`'s `page` body.   |
+| `Detail`                          | `proposals/[[id]]`. A proposal's page, History's `HistoryList` beside it from 1024 px (Profile's measure). A phone: one back link, its title (32/38), where it stands, `ProposalCard`'s `page` body (v2/19e). 'Opening {title}' while its code loads; 'This proposal didn’t load' if it fails.                                                                                                      |
 
 Designed states, by name: Thinking (the step line, `StepLine`), loading (a History row's
-'Opening…' and the inbox's `Pending`; a conversation's 'Opening …' line, and a card's 'Opening the
+'Opening…', and a proposal's pane's 'Opening {title}'; a conversation's 'Opening …' line, and a card's 'Opening the
 proposal “…”'), how an
 answer ended (`CoachNotice`: a red line, a reply or a quiet line, said once), chunk-failed
 ('Couldn’t load this part of the coach': a toast, raised once any sheet over it has closed, or a
@@ -1316,7 +1328,7 @@ kit and the analytics components are on `/design` → Charts.
 1440 × 900): `progress-{overview,strength,running,muay-thai,load,consistency,recovery,exercise}-{phone,desktop}` and
 `progress-period-sheet-phone` (`e2e/progress*.serial.e2e.ts`), `reviews-*`, `review-parts-*`,
 `review-next-week-*`, `review-write-up*`, `review-entry-*`, `review-proposal-*`, `cycle-review-*`
-(`cycle-review-detail-*`, `cycle-review-exercises-*`),
+(`cycle-review-detail-*`, `cycle-review-exercises-*`, `cycle-review-next-*`),
 `next-cycle-*`, `train-review-notice-*` and `bridge-week-*` (their `e2e/*.serial.e2e.ts` specs), and
 the kit's `design-charts-*` and `design-tiles-*` (`e2e/design-charts*.e2e.ts`: 320 px, 393 px,
 1440 px, both themes, hover, tap, scrub, forced colours, loading and failed). The screen gallery
@@ -1348,11 +1360,12 @@ the kit's `design-charts-*` and `design-tiles-*` (`e2e/design-charts*.e2e.ts`: 3
 | Exercise detail                | `progress/exercises/[id]`: the e1RM verdict in the header, then the best estimated 1RM with the profile's maxes as their own marks, the e1RM chart beside the 1–10 rep-max table, PRs, top sets, RPE against target and recent sessions linking to their workouts.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `ReviewList`                   | `src/routes/(app)/progress/reviews/[[key]]`, like the rest. The reviews as one list of `ListRow`s, newest first; the review to read is semibold with 'Ready'; a review not written is a row-shaped submit button ('Not written yet', 'Not reviewed') with four states: 'Writing…', 'Try again', 'Not ready' (`role="status"`) and 'Offline'; `role="list"`, no preload, and a written row keeps the focus at a desk.                                                                                                                                                                                                                                                                                                             |
 | `WeeklyReview`                 | `reviews/[[key]]` (v2/17c): a week read in a minute. The top line (the way back, the week’s title a phone focuses), the statement in 32/38 (`weeklyStatement`: "A full week, and two records"), the coach’s words, an out-of-date line, the facts as `ListRow static` rows (Sessions, which says its percentage to a screen reader, and Records) and the foot, which holds one thing: a decision, Refresh, Try again, or the link to talk it over (a row when the foot holds something else). Then 'Next week' and what came of it, a row to the week in detail (v2/17d: every section is a page, `Parts`), and next week’s decision (v2/17e, `NextWeek`). A review written before M6 says its summary alone.                    |
-| `CycleReview`                  | `reviews/[[key]]` (v2/17f): a block read in a minute, as `WeeklyReview` is. Its statement (`blockStatement`: “Base is done. Build is ready to start”), the coach’s words, an out-of-date line (no Refresh), the facts as `ListRow static` rows (Sessions, the lift that moved most, and once decided ‘Next block’ with its link or why not) and a row to the block in detail (`Parts`). The foot is Try again, else the link to talk it over; the old card stands in the facts' What changes place while the next block is to decide (`NextCycleCard`, loaded after hydration).                                                                                                                                                  |
-| `ReviewBody`, the card's slots | The decision a review leaves under its facts: `ReviewBody` the weekly review’s next week’s decision (`NextWeek`), in a chunk of its own the server sends as markup and the page hydrates in place; the block’s next block, still to decide, is `NextCycleCard` (until v2/17g) in a slot of the facts that `CycleReview` loads after hydration (its title and words until then).                                                                                                                                                                                                                                                                                                                                                  |
-| `Parts`                        | `reviews/[[key]]` (v2/17d, v2/17f): every page of a weekly or block review, opened by `?part=`, loaded only for one. The week or block in detail (a `ListRow` link for each section with its value), Sessions (static rows), Trends (a week’s), Goals (a block’s: how many are on course, a row each) and Exercises (the swaps first; no taps until v2/17g) and a section’s page (its statement, items with their figures, each chart’s table under “See the numbers”: no chart is drawn). A back link and an h2 the page focuses.                                                                                                                                                                                               |
+| `CycleReview`                  | `reviews/[[key]]` (v2/17f): a block read in a minute, as `WeeklyReview` is. Its statement (`blockStatement`: “Base is done. Build is ready to start”), the coach’s words, an out-of-date line (no Refresh), the facts as rows (Sessions, the lift with the most sessions, ‘What changes in Build’ while the next block is to decide, or ‘Next block’ with its link once decided) and the block in detail (`Parts`). The foot holds one thing: Start with Not now under it (`NextBlock`, loaded after hydration; the server’s form stands in until it arrives), else Try again, else the link to talk it over.                                                                                                                    |
+| `ReviewBody`, the card's slots | The decision a review leaves under its facts: `ReviewBody` the weekly review’s next week’s decision (`NextWeek`), in a chunk of its own the server sends as markup and the page hydrates in place; the block’s next block, still to decide, is a row of the facts and a foot `CycleReview` fills with `NextBlock` after hydration (the server’s form until then).                                                                                                                                                                                                                                                                                                                                                                |
+| `Parts`                        | `reviews/[[key]]` (v2/17d to v2/17g): every page of a review, opened by `?part=`, loaded only for one. The week or block in detail (a `ListRow` link for each section with its value), Sessions, Trends, Goals, Exercises (the swaps first; a swap is a link that keeps it anyway, the pick in the URL) and a section’s page (its statement, items with their figures, each chart’s table under “See the numbers”: no chart is drawn). A back link and an h2 the page focuses. What changes next block is `WhatChanges`, its own chunk.                                                                                                                                                                                          |
+| `WhatChanges`                  | `reviews/[[key]]?part=next` (v2/17g, D5), one of `Parts`’ pages in a chunk of its own (`importParts`): the block’s name, how long it is and when it starts, a late start’s cost, each significant change a row that opens its why (the chevron turning), the head’s targets as rows, the easier week (a row that opens its sheet, ‘Week 4’, ‘Week 1’ or ‘Skipped’; three rows under it without JavaScript, each 60 px high and named for what it does), the starting loads and week 1 under two disclosures. The shell it shares with `Parts` (the part, its way back, its head) is the page’s CSS, once.                                                                                                                        |
 | `NextWeek`, `NextWeekSheets`   | Next week’s changes (v2/17e): 'For next week' and a row each, its value its choice, from the part of the set that changes ('85 kg to 87.5 kg', 'Left as it is'); a row opens its sheet (why, three choices; picking closes it, saving nothing); a passed one is a static row; the foot is the amber 'Change next week' over the link 'Keep next week as planned' (Keep alone with every change left out), whose sheet has a lead, an optional reason and an amber button. A deload: headline, signals, `DiffRows` as a page, 'Accept the deload', 'Keep the plan'. What was decided is a row of the facts.                                                                                                                       |
-| `NextCycleCard`                | The next block: 'This week' or 'Next Monday', each with its own preview (phase, weeks, dates, a bridge's unplanned weeks, weeks lost before a race, week 1, what changes and why, starting loads labelled estimated); Adjust (keep an exercise, move or skip the deload); 'Start next block'.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `NextBlock`, `NextBlockSheets` | Starting the next block (v2/17g): the foot of a block review, one amber ‘Start Build on Monday’ posting the rules’ start with the owner’s picks (`keep`, `deload`, from the URL as hidden inputs), ‘Not now’ under it, and above the amber a tertiary line saying what it will post (‘Keeping Bench press · Easier week: Skipped’). With two starts on offer it opens ‘When should Build start?’, whose row starts that block; the easier week’s sheet is three links to What changes. Busy until the review reloads; a stale preview is a tertiary line and Try again, a failure a red one; offline disables it.                                                                                                                |
 | `Reading`, `ReadingLive`       | The coach’s words under the statement, with no box and no heading (a hidden "What your coach says"), in room held for six lines until written: plain paragraphs then the run’s `AnswerBlocks`, one sentence while they are written ("I’m going through all six sessions. It takes about a minute, and you can leave."), or one paragraph of why there are none ("The numbers are here"). Try again is the review’s foot, or the end of the paragraph when the foot holds something else.                                                                                                                                                                                                                                         |
 | Bridge weeks                   | A late start's unplanned weeks: Train's 'Free week' statement (with the day the next block starts, and the week's workouts as lines), History's notice, Today's 'Free week', and `BlockTimeline`'s hatched block with its weeks 'Unplanned'.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Train's review notice          | On a week a review changed, in the week's note behind the one line under the week: who decided it, each change with its why, and links to History and the review (`services/programs/week-changes.ts`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

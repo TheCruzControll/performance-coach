@@ -501,6 +501,8 @@ test.describe('review-ahead: every change still ahead', () => {
 			await expect(keepSheet(page)).toBeHidden();
 			release();
 			await expect(page.getByTestId('review-next-failure')).toContainText('Couldn’t save it');
+			// The line says to try again, so the control that does is there: Keep reads Try again.
+			await expect(keep(page)).toHaveText('Try again');
 			expect((await head(seeded)).status).toBe('proposed');
 		});
 
