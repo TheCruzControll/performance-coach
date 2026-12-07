@@ -38,6 +38,26 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 a planned run opens Before you start (`v2/13g`), the last of seven for `v2/13`.**
+  A planned run's link (`/workout?start=`) stops at the screen a strength session has had since
+  `v2/10h`: the title, a line under it (`About 38 min`, or `14 km · about 82 min` when every
+  segment but a recovery has a distance), then the plan in lines (a repeat group of work and
+  recovery is one, `6 × 400 m` over `3:45 to 4:00 per km, 1:30 recovery`; the warm-up
+  `10 min, Zone 2`; a run of one segment `14 km easy` over its pace) and Start, which writes the
+  one workout.start and opens `/workout/run`. One `BeforeStart` draws both; `beforeLines` and
+  `beforeSubline` are in `run-screen.ts`. A class and an ad-hoc start still start at once. The
+  owner's answer to Q1 (the extra tap) now covers runs as well. e2e written, CI's to run:
+  `workout-start.serial` (the run's Before you start: three lines, 84 px each, axe both themes,
+  nothing written until Start; the other run starts tap Start), and the walks that start a run by
+  its link (`journey-run-muay-thai.serial`, `journey-weekly-review.serial`, `workout-entry.serial`)
+  go through `startFromOverview`, which now waits for `/workout` or `/workout/run`. Unit:
+  `run-screen.test.ts` (the lines and the subline), `BeforeStart.test.ts`. Budget, measured on
+  local builds of the head and of its base: precache 290 files, 1,088.1 KB decoded against 1,085.8
+  KB (+2.3 KB, no file), 11.9 KB under the limit; `/workout` and `/workout/run` JS and CSS did not
+  move (`docs/performance.md`). Folded in from `v2/11i` and `v2/13f`'s reviews: a decisions row for
+  the class's Pause in the × menu, the desk test's Finish y (522, from the hint's lines) in place
+  of a repeated centring check, the precache figures against CI's runs, and the abandon write's
+  known issue.
 - **Instrument v2 a class is a live screen, and Save ends it; the workout header goes (`v2/13f`),
   the sixth of seven for `v2/13`.** `/workout/session` is in focus mode as the strength workout and
   the run are: the top line, the 390 px column, the 28 px gutter. Its live screen is Paper's F7 (the
