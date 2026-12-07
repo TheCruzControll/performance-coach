@@ -68,6 +68,8 @@ export function describeMutation(m: Mutation, context: DescribeContext): string 
 			return `${exercise(m.payload.fromExerciseId)} disliked · swapped for ${exercise(m.payload.toExerciseId)}`;
 		case 'exercise.create':
 			return `New exercise · ${m.payload.name}`;
+		case 'exercise.note':
+			return `Note on ${exercise(m.payload.exerciseId)}`;
 		case 'pain.report':
 			return m.payload.exerciseId === null
 				? 'Pain during the session'
@@ -161,6 +163,8 @@ export function changeRow(
 			);
 		case 'exercise.create':
 			return row(m.payload.name, 'New exercise');
+		case 'exercise.note':
+			return row(`Note on ${name(m.payload.exerciseId)}`);
 		case 'pain.report':
 			return row(
 				m.payload.exerciseId === null

@@ -306,6 +306,7 @@ erDiagram
   run_records ||--o{ run_record_segments : segments
   workouts ||--o| other_session_records : other
   workouts ||--o{ workout_substitutions : swaps
+  workouts ||--o{ workout_exercise_notes : notes
   exercises ||--o{ set_records : "exercise_id (RESTRICT)"
   owners ||--o{ recovery_notes : notes
   owners ||--o{ training_audit : "edits of logged rows"
@@ -339,10 +340,10 @@ erDiagram
   never deleted.
 - **Training log** (`schema/training-log.ts`): `workouts` (kind strength, run or other) →
   `set_records`, `run_records` (1:1) → `run_record_segments`, `other_session_records` (1:1), and
-  `workout_substitutions`; beside them `recovery_notes` and `training_audit`. Device ids
-  (`client_id`, `client_mutation_id`) are unique. `weight_kg` and each pace are generated columns
-  through M1's exact factors; distances are stored in metres (5 mi is 8046.72 m). Workouts, sets
-  and substitutions are deleted softly (`deleted_at`).
+  `workout_substitutions` and `workout_exercise_notes`; beside them `recovery_notes` and
+  `training_audit`. Device ids (`client_id`, `client_mutation_id`) are unique. `weight_kg` and each pace are generated columns
+  through M1's exact factors; distances are stored in metres (5 mi is 8046.72 m). Workouts, sets,
+  substitutions and exercise notes are deleted softly (`deleted_at`).
 - **Coaching memory** (`schema/coaching.ts`): `exercise_preferences` links each like or dislike
   to the library (`exercise_id`, one per owner and exercise) with its `source`.
   `coach_proposals` have a closed lifecycle; M5 ties each to its conversation and guards it

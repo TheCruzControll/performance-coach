@@ -5,6 +5,7 @@
  * - a refused dislike offers 'Just swap it today': the same change, under its id, as today's
  *   swap only (JUST_SWAP_REASON), with no preference and no program change
  * - a refused Skip exercise can only be discarded, which keeps the exercise
+ * - a refused note can only be discarded, which drops the note
  */
 import type { MutationOf } from '#lib/domain/workout/index.ts';
 import { JUST_SWAP_REASON } from '#lib/domain/workout/substitution.ts';
@@ -17,7 +18,10 @@ export function justSwap(m: MutationOf<'exercise.dislike'>): MutationOf<'exercis
 	return { ...m, type: 'exercise.substitute', payload: { ...payload, reason: JUST_SWAP_REASON } };
 }
 
-export const fixes: FamilyFixes<'exercise.skip' | 'exercise.substitute' | 'exercise.dislike'> = {
+export const fixes: FamilyFixes<
+	'exercise.skip' | 'exercise.substitute' | 'exercise.dislike' | 'exercise.note'
+> = {
+	'exercise.note': { kind: 'discard-only', discard: 'Discard drops the note.' },
 	'exercise.skip': { kind: 'discard-only', discard: 'Discard keeps the exercise.' },
 	'exercise.substitute': {
 		kind: 'editor',

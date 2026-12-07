@@ -5,6 +5,7 @@
  *            → run_records → run_record_segments        running
  *            → other_session_records                    Muay Thai, mobility, S&C, custom
  *            → workout_substitutions                    in-workout swaps, on the session only
+ *            → workout_exercise_notes                   a note on an exercise in the workout
  *   recovery_notes                                      a day's sleep, soreness, energy, stress
  *   training_audit                                      every edit of the rows above
  *
@@ -439,6 +440,45 @@ export const workoutSubstitutions = pgTable(
 		index('workout_substitutions_workout_idx').on(t.workoutId),
 		check('workout_substitutions_exercise_position_ck', sql`${t.exercisePosition} >= 1`),
 		check('workout_substitutions_exercises_ck', sql`${t.fromExerciseId} <> ${t.toExerciseId}`)
+	]
+);
+
+/**
+ * The owner's note on an exercise in a workout (v2/11 D6), in its slot: one row per note, never
+ * edited (a replacement is a new row, a cleared note a row with a null note), and the slot's note
+ * is its latest row's by noted_at. It stays on the workout, and reaches History only.
+ */
+export const workoutExerciseNotes = pgTable(
+	'workout_exercise_notes',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		ownerId: ownerRef(),
+		clientMutationId: uuid('client_mutation_id').notNull(),
+		workoutId: uuid('workout_id')
+			.notNull()
+			.references(() => workouts.id),
+		/** The slot's planned exercise (its lineage); null for an added exercise or off plan. */
+		plannedExerciseLineageId: uuid('planned_exercise_lineage_id'),
+		/** Its slot: the exercise's 1-based place in the workout, as its sets' exercise_position. */
+		exercisePosition: integer('exercise_position').notNull(),
+		/** The exercise performed in the slot when it was noted. */
+		exerciseId: uuid('exercise_id')
+			.notNull()
+			.references(() => exercises.id, { onDelete: 'restrict' }),
+		/** Null clears the slot's note. */
+		note: text('note'),
+		/** When the owner wrote it, on the device: what orders a slot's notes. */
+		notedAt: timestamp('noted_at', { withTimezone: true }).notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		deletedAt: deletedAt()
+	},
+	(t) => [
+		uniqueIndex('workout_exercise_notes_client_mutation_id_uq').on(t.clientMutationId),
+		// A workout's notes, deleted ones included (the device keeps their tombstones).
+		index('workout_exercise_notes_workout_idx').on(t.workoutId),
+		check('workout_exercise_notes_exercise_position_ck', sql`${t.exercisePosition} >= 1`),
+		check('workout_exercise_notes_note_ck', sql`char_length(${t.note}) between 1 and 500`)
 	]
 );
 
