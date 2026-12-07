@@ -20,7 +20,7 @@
  *
  * Serial: the owner and the history are shared by every browser and worker.
  */
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { addDays, mondayOf, weekdayOf, type IsoDate } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { ANALYTICS_TZ, auditBothThemes, resetAnalytics, seedAnalytics } from './analytics-support';
@@ -108,6 +108,28 @@ const LAST_ROW: Part = { at: '[data-testid="weight-rows"] li:last-child', by: 'b
 const HOW: Part = { at: '[data-testid="how-worked-out"] > summary', by: 'box' };
 const SUBJECT: Part = { at: ':scope > .label', by: 'words' };
 
+/** Every built script, and a string only InlineHow's chunk holds (its method list's hashed class). */
+const IMMUTABLE_JS = '**/_app/immutable/**/*.js';
+const HOW_CHUNK_MARK = '<dl class="method svelte-';
+
+/**
+ * Holds the chunk that holds Body weight's How until `gate` resolves, then fails it (as a lost
+ * connection does) or, with `serve`, lets it through; counts the asks.
+ */
+async function failHowChunk(page: Page, gate?: Promise<void>, serve = false) {
+	const asked = { count: 0 };
+	await page.route(IMMUTABLE_JS, async (route: Route) => {
+		const response = await route.fetch().catch(() => null);
+		if (!response) return route.abort('internetdisconnected');
+		const body = await response.text();
+		if (!body.includes(HOW_CHUNK_MARK)) return route.fulfill({ response, body });
+		asked.count++;
+		await gate;
+		return serve ? route.fulfill({ response, body }) : route.abort('internetdisconnected');
+	});
+	return asked;
+}
+
 /** The chart's body has loaded (it is code-split): its line is drawn. */
 const chartDrawn = (page: Page) => expect(page.getByTestId('line-chart')).toBeVisible();
 
@@ -134,6 +156,51 @@ test.describe('a steady weight (A)', () => {
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
 		await expect(page).toHaveTitle('Body weight · Progress · Performance Coach');
 		await expect(page.getByTestId('progress-back')).toHaveText('Progress');
+	});
+
+	test.describe('How’s code', () => {
+		// page.route does not see requests from a page the service worker controls on WebKit.
+		test.use({ serviceWorkers: 'block' });
+
+		test('on a page from the server, How stays as sent: an open table twin stays open, and its code is not fetched', async ({
+			page
+		}) => {
+			const asked = await failHowChunk(page);
+			await gotoHydrated(page, VIEW);
+			await chartDrawn(page);
+			await openHow(page);
+			const twin = page.getByTestId('chart-weight').getByTestId('chart-table');
+			await twin.locator(':scope > summary').click();
+			await expect(twin.getByRole('table')).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			await expect(twin.getByRole('table')).toBeVisible();
+			await expect(page.getByTestId('figure-weight-trend')).toBeVisible();
+			expect(asked.count, 'asks for How’s code').toBe(0);
+		});
+
+		test('after a client navigation, How is busy until its code arrives; with the code gone, opening How reloads the page, which draws How in full', async ({
+			page
+		}) => {
+			let release!: () => void;
+			const asked = await failHowChunk(page, new Promise<void>((resolve) => (release = resolve)));
+			await gotoHydrated(page, '/progress');
+			await page.getByRole('link', { name: /^Body weight, 80\.0\skg$/ }).click();
+			await expect(page).toHaveURL(VIEW);
+			const how = page.getByTestId('how-worked-out');
+			const body = how.locator(':scope > .how-body');
+			await expect(body).toHaveAttribute('aria-busy', 'true');
+			await expect(body).toBeEmpty();
+			await expect.poll(() => asked.count).toBeGreaterThan(0);
+			// The code is gone (a deploy took it): the first miss is quiet, opening How is the second.
+			const reloaded = page.waitForEvent('load');
+			release();
+			await how.locator(':scope > summary').click();
+			await reloaded;
+			await expect(page.getByTestId('how-worked-out')).toBeVisible();
+			await openHow(page);
+			await expect(page.getByTestId('figure-weight-trend')).toHaveAttribute('data-value', '80');
+			await expect(page.getByTestId('chart-weight').locator('tbody tr')).toHaveCount(13);
+		});
 	});
 
 	test('a steady weight: one sentence, one line, the two newest weigh-ins', async ({ page }) => {
@@ -355,6 +422,56 @@ test.describe('in a desktop window', () => {
 		await page.setViewportSize(DESKTOP.viewport);
 		await auditBothThemes(page, 'Body weight, desktop');
 		await captureScreen(page, testInfo, 'progress-weight-desktop');
+	});
+
+	test.describe('How’s code', () => {
+		// page.route does not see requests from a page the service worker controls on WebKit.
+		test.use({ serviceWorkers: 'block' });
+
+		test('after a period change, How is busy and holds none of the last period’s rows until its code arrives, then shows the new period in full', async ({
+			page
+		}) => {
+			let release!: () => void;
+			const asked = await failHowChunk(
+				page,
+				new Promise<void>((resolve) => (release = resolve)),
+				true
+			);
+			await gotoHydrated(page, VIEW);
+			await chartDrawn(page);
+			await openHow(page);
+			const how = page.getByTestId('how-worked-out');
+			const body = how.locator(':scope > .how-body');
+			// The page from the server holds How as sent: twelve weeks, a row a week, and no fetch.
+			await expect(body.locator('tbody tr')).toHaveCount(13);
+			await expect(body).not.toHaveAttribute('aria-busy', 'true');
+			expect(asked.count, 'asks for How’s code').toBe(0);
+
+			await page.getByTestId('progress-period').click();
+			await page
+				.getByTestId('period-sheet')
+				.getByRole('link', { name: 'Last 4 weeks', exact: true })
+				.click();
+			await expect(page).toHaveURL(`${VIEW}&period=4w`);
+			// The chart is the new period's, and How is waiting for its code: none of the old rows or
+			// figures stay under it.
+			await expect(body).toHaveAttribute('aria-busy', 'true');
+			await expect(body).toBeEmpty();
+			await expect(body.locator('tr')).toHaveCount(0);
+			await expect.poll(() => asked.count).toBeGreaterThan(0);
+
+			release();
+			await expect(body).not.toHaveAttribute('aria-busy', 'true');
+			await openHow(page);
+			await expect(page.getByTestId('figure-weight-trend')).toBeVisible();
+			// What the server draws for that period is what the browser now draws.
+			const served = await page.context().newPage();
+			await gotoHydrated(served, `${VIEW}&period=4w`);
+			await openHow(served);
+			const expected = await served.getByTestId('chart-weight').locator('tbody tr').count();
+			expect(expected).toBeGreaterThan(0);
+			await expect(body.locator('tbody tr')).toHaveCount(expected);
+		});
 	});
 
 	test('with training and no weigh-in, the sentence stays at the top of the column: W5 stands at the foot on a phone only', async ({
