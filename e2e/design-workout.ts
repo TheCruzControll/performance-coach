@@ -28,7 +28,9 @@ export async function pick(panel: Locator, group: string, label: string): Promis
 /**
  * The set's sheets (v2/10c) by their opener on the panel, each with the dialog's name: N1 on a
  * barbell set and on a hold, N2, What happened?, Sets so far (with a set at hand, and with every
- * set done). All exercises is a screen (v2/11d), shown inline by its own button.
+ * set done). All exercises is a screen (v2/11d), shown inline by its own button. The sync sheet's
+ * four kinds (v2/12c) open from fixture outboxes: a change that did not save, what is kept on this
+ * device, signed out and a recovery session.
  */
 export const SET_SHEETS = {
 	'open-numbers': 'Set 2 of 4',
@@ -36,7 +38,11 @@ export const SET_SHEETS = {
 	'open-fewer': 'How many did you get?',
 	'open-happened': 'What happened?',
 	'open-sets': 'Romanian deadlift',
-	'open-sets-done': 'Romanian deadlift'
+	'open-sets-done': 'Romanian deadlift',
+	'open-sync-attention': 'A change didn’t save',
+	'open-sync-kept': 'Kept on this device',
+	'open-sync-signed-out': 'Sign in to sync',
+	'open-sync-passkey': 'Add a passkey to sync'
 } as const;
 
 /** A sheet has finished opening: nothing animates in its dialog. */

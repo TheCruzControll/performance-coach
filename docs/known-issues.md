@@ -116,9 +116,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
   and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
   says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
-  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
-  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  `Offline` when none waits. `Sign in to sync` is a button since `v2/12c`, which opens the sheet's
+  signed-out kind. Closed by: the owner's answers, or each default confirmed when `v2/12`'s last
+  sub-row merges.
+- **v2/12's sync-sheet questions are open, with the defaults built (`v2/12c`, spec Q2, Q3, Q4).**
+  A refused change offers Fix it and Discard it, a stuck one Try again and Discard it, and a held
+  end Try again alone (Q2; Paper's E3 draws all three for one change, but a refused change sent
+  again unchanged is refused again, ADR 0012). The signed-out sheet opens over the signed-out
+  page and shows no change or name (Q3; Paper's E7 draws it over the set, which docs/security.md
+  forbids after a 401). A rest is not listed under Kept on this device (Q4; E6 lists
+  `Rest after set 2 · 3:12`, but a rest is device state and is never sent). Closed by: the
   owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
+- **The sync sheet's fix editor and the sign-out still leave two gaps (found in `v2/12c`'s review,
+  both older than it).** The `Still not valid.` alert lands in the sheet while the Fix editor's
+  dialog is still modal through its closing motion (up to 420 ms), so a screen reader may not
+  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilds that red line
+  and is where it belongs. A 401 while the sheet is open destroys it through the key block in
+  `SyncStatus.svelte`, and the dialog closes without returning focus, so it stays on the page's
+  body until the next key; the word is a button now (`Sign in to sync`) and could take it. Closed
+  by: `v2/12d` for the first, a focus move after `open = false` for the second.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'

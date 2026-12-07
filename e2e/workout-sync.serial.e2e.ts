@@ -354,22 +354,46 @@ test.describe('the workout sync status', () => {
 
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
+		// One sheet: what failed and why is its sentence, then three plain rows (v2/12c).
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'Back squat, set 1 · 1,001 kg × 5. Weight: Up to 1000 kg.'
+		);
 		await expect(issue(page)).toHaveCount(1);
-		await expect(issue(page)).toContainText('Set 1 of Back squat · 1,001 kg × 5');
-		await expect(issue(page)).toContainText('Weight: Up to 1000 kg');
+		await expect(issue(page).getByTestId('fix-change')).toHaveText('Fix it');
+		await expect(issue(page).getByTestId('try-again')).toHaveCount(0);
+		await expect(issue(page).getByTestId('discard-change')).toHaveText('Discard it');
 		await captureScreen(page, testInfo, 'workout-sync-error');
 		await audit(page, 'the sheet');
 
+		// Discard asks once, in the same dialog, with the safe choice focused.
 		await issue(page).getByTestId('discard-change').click();
-		await expect(issue(page)).toContainText('Discard this change? Discard removes the set.');
+		await expect(sheet(page)).toHaveAccessibleName('Discard this change?');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'Discard removes the set. There’s no undo.'
+		);
+		await expect(issue(page).getByTestId('confirm-discard')).toHaveText('Discard it');
+		await expect(issue(page).getByTestId('keep-change')).toHaveText('Keep it');
+		await expect(issue(page).getByTestId('keep-change')).toBeFocused();
 		await audit(page, 'the confirmation');
+		// Keep goes back, with the focus on Discard it; asking again puts it back on Keep.
+		await issue(page).getByTestId('keep-change').click();
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
+		await expect(issue(page).getByTestId('discard-change')).toBeFocused();
+		await issue(page).getByTestId('discard-change').click();
+		await expect(issue(page).getByTestId('keep-change')).toBeFocused();
 		await issue(page).getByTestId('confirm-discard').click();
 
 		await expect(issue(page)).toHaveCount(0);
 		await synced(page);
+		await expect(sheet(page)).toHaveAccessibleName('Saved');
+		await expect(sheet(page)).toHaveAccessibleDescription('Everything on this device is saved.');
 		await expect(pill(page)).toHaveText('Saved');
+		// The word is no longer a button, so a closed sheet leaves the focus on the page's main.
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		await expect(page.locator('main#main')).toBeFocused();
 		// The set's row, in Sets so far (v2/10d), once the sync sheet is closed.
-		if (await page.getByTestId('sync-sheet').isVisible()) await closeSheet(page, 'sync-sheet');
 		await openSets(page);
 		await expect(setRows(page).first()).not.toContainText('1,001');
 		await closeSheet(page, 'sets-sheet');
@@ -378,6 +402,41 @@ test.describe('the workout sync status', () => {
 			.poll(() => query('select type from sync_mutations where mutation_id = $1', [bad.id]))
 			.toEqual([{ type: 'discarded' }]);
 		expect(await rowsOf([bad.id])).toEqual([]);
+	});
+
+	test('a double tap on Discard it only asks: the change and the one behind it stay, and the question shows', async ({
+		page
+	}) => {
+		const workoutId = await syncedWorkout(page);
+		const first = logOf(workoutId, 1, { weight: 1001 });
+		await injectMutation(page, first);
+		await expect(pill(page)).toHaveText('1 needs attention');
+		// An effort edit of set 1 waits behind it: the footnote under the rows, which leaves the
+		// layout while the question shows, moving the red row under the finger.
+		await injectMutation(
+			page,
+			createMutation('set.edit', {
+				workoutId,
+				entityId: first.entityId,
+				at: new Date().toISOString(),
+				payload: { ...DONE, weight: 1001, rpe: 8 }
+			})
+		);
+		await pill(page).click();
+		await expect(issue(page).getByTestId('sync-more')).toHaveText('1 waits for this one.');
+
+		await issue(page).getByTestId('discard-change').dblclick();
+		await expect(sheet(page)).toHaveAccessibleName('Discard 2 changes?');
+		await expect(issue(page).getByTestId('confirm-discard')).toBeVisible();
+		// Past the window, with time for a discard to have gone through the store.
+		await page.waitForTimeout(800);
+		expect((await readOutbox(page)).map((e) => e.envelope.type)).toEqual(['set.log', 'set.edit']);
+		await expect(sheet(page)).toHaveAccessibleName('Discard 2 changes?');
+
+		// A press after it does discard both.
+		await issue(page).getByTestId('confirm-discard').click();
+		await synced(page);
+		expect(await rowsOf([first.id])).toEqual([]);
 	});
 
 	test('a refused set, fixed in the set editor: re-queued under its id, one row with the fix', async ({
@@ -389,6 +448,7 @@ test.describe('the workout sync status', () => {
 
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
+		await expect(issue(page).getByTestId('fix-change')).toHaveText('Fix it');
 		await issue(page).getByTestId('fix-change').click();
 		const editor = page.getByTestId('set-editor');
 		await expect(editor.getByTestId('fix-reason')).toHaveText('Not synced · Weight: Up to 1000 kg');
@@ -396,11 +456,13 @@ test.describe('the workout sync status', () => {
 		await load.click();
 		await load.fill('100');
 		await load.press('Enter');
-		await editor.getByTestId('save-set').click();
+		// A double press on Save is one Save: the second waits for the first and says nothing.
+		await editor.getByTestId('save-set').dblclick();
 
 		await synced(page);
 		await expect(pill(page)).toHaveText('Saved');
 		expect(await rowsOf([bad.id])).toEqual([{ id: bad.id, weight: 100 }]);
+		await expect(page.getByText('That fix wasn’t saved.')).toHaveCount(0);
 	});
 
 	test('a refused set stays in the top line while All exercises shows, which covers the set (v2/11d)', async ({
@@ -431,8 +493,9 @@ test.describe('the workout sync status', () => {
 
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
-		await expect(issue(page)).toContainText(`Workout started · ${kit.title}`);
-		await expect(issue(page)).toContainText('Planned session: No such planned session');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			`${kit.title} started. Planned session: No such planned session.`
+		);
 		await issue(page)
 			.getByRole('button', { name: 'Keep it as a session not linked to the plan' })
 			.click();
@@ -469,7 +532,10 @@ test.describe('the workout sync status', () => {
 		await page.clock.fastForward('24:00:01');
 		await expect(pill(page)).toHaveText('1 needs attention');
 		await pill(page).click();
-		await expect(issue(page)).toContainText("Couldn't sync for a day: the server is busy");
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			"Back squat, set 1 · 100 kg × 5. Couldn't sync for a day: the server is busy."
+		);
 		await captureScreen(page, testInfo, 'workout-sync-stuck');
 		await audit(page, 'a stuck change');
 
@@ -480,16 +546,64 @@ test.describe('the workout sync status', () => {
 		// on after its failure is counted (else its 24 hours start from the jump, not the failure).
 		const answered = tries;
 		await expect.poll(() => tries).toBeGreaterThan(answered);
-		await expect(sheet(page).getByTestId('sync-pending')).toHaveText([
-			'Set 1 of Back squat · 100 kg × 5'
-		]);
+		// The sheet follows the outbox: the change waits again, listed with nothing to do.
+		await expect(sheet(page)).toHaveAccessibleName('Kept on this device');
+		await expect(sheet(page).getByTestId('sync-pending')).toHaveCount(1);
+		await expect(sheet(page).getByTestId('sync-pending')).toContainText('Back squat, set 1');
+		await expect(sheet(page).getByTestId('sync-pending')).toContainText('100 kg × 5');
 
 		await page.clock.fastForward('24:00:01');
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
 		await expect(issue(page).getByTestId('discard-change')).toBeVisible();
 		await issue(page).getByTestId('discard-change').click();
 		await issue(page).getByTestId('confirm-discard').click();
 		await synced(page);
 		expect(await rowsOf([stuck.id])).toEqual([]);
+	});
+
+	test('several changes need attention: one at a time, oldest first, and what waits says so', async ({
+		page
+	}) => {
+		const workoutId = await syncedWorkout(page);
+		const first = logOf(workoutId, 1, { weight: 1001 });
+		await injectMutation(page, first);
+		await expect(pill(page)).toHaveText('1 needs attention');
+		await injectMutation(page, logOf(workoutId, 2, { weight: 1002 }));
+		await expect(pill(page)).toHaveText('2 need attention');
+		// An effort edit of set 1 waits behind it: it depends on the refused change.
+		await injectMutation(
+			page,
+			createMutation('set.edit', {
+				workoutId,
+				entityId: first.entityId,
+				at: new Date().toISOString(),
+				payload: { ...DONE, weight: 1001, rpe: 8 }
+			})
+		);
+
+		await pill(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('2 changes didn’t save');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'Back squat, set 1 · 1,001 kg × 5. Weight: Up to 1000 kg.'
+		);
+		await expect(issue(page).getByTestId('sync-more')).toHaveText(
+			'1 more needs a look after this one. 1 waits until these are sorted.'
+		);
+		await issue(page).getByTestId('discard-change').click();
+		await expect(sheet(page)).toHaveAccessibleName('Discard 2 changes?');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'This one and 1 made after it that depends on it. Discard removes the set. There’s no undo.'
+		);
+		await expect(issue(page).getByTestId('confirm-discard')).toHaveText('Discard them');
+		await expect(issue(page).getByTestId('keep-change')).toHaveText('Keep them');
+		await issue(page).getByTestId('confirm-discard').click();
+
+		// The next one follows: set 2's own refusal, with nothing else on the device.
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'Back squat, set 2 · 1,002 kg × 5. Weight: Up to 1000 kg.'
+		);
+		await expect(issue(page).getByTestId('sync-more')).toHaveCount(0);
 	});
 
 	test('a first request that never answers is aborted at 15 s and retried; it and a set logged meanwhile land once', async ({
@@ -526,6 +640,22 @@ test.describe('the workout sync status', () => {
 		context
 	}, testInfo) => {
 		const workoutId = await syncedWorkout(page);
+		// The sheet loads on the word's first tap, and no service worker precaches it here (the built
+		// app does: scripts/lib/precache-scope.ts): open it once online, with a change on its way.
+		let hold = true;
+		const held: Route[] = [];
+		await page.route(`**${SYNC_URL}`, (route) => (hold ? void held.push(route) : route.continue()));
+		await injectMutation(page, logOf(workoutId, 3));
+		const word = page.locator('button[data-testid="sync-pill"]');
+		await word.click();
+		await expect(sheet(page)).toHaveAccessibleName('Kept on this device');
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		hold = false;
+		await Promise.all(held.map((route) => route.continue()));
+		await synced(page);
+		await expect(pill(page)).toHaveText('Saved');
+
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
 		await injectMutation(page, logOf(workoutId, 1));
@@ -533,7 +663,21 @@ test.describe('the workout sync status', () => {
 
 		await expect(pill(page)).toHaveText('Offline, 2 waiting');
 		await captureScreen(page, testInfo, 'workout-offline');
+		// The word opens a plain list of what is kept on this device, with nothing to do.
+		await pill(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('Kept on this device');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'2 changes are waiting. They send by themselves when you’re back online.'
+		);
+		const waiting = sheet(page).getByTestId('sync-pending');
+		await expect(waiting).toHaveCount(2);
+		for (const [i, name] of ['Back squat, set 1', 'Back squat, set 2'].entries()) {
+			await expect(waiting.nth(i)).toContainText(name);
+			await expect(waiting.nth(i)).toContainText('100 kg × 5');
+		}
 		await audit(page, 'offline');
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
 
 		await context.setOffline(false);
 		await synced(page);
@@ -628,6 +772,23 @@ test.describe('losing the session', () => {
 		await captureScreen(page, testInfo, 'workout-signed-out');
 		await audit(page, 'signed out');
 
+		// The word opens a sentence and one button, and no change or name (docs/security.md).
+		await pill(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('Sign in to sync');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'You’re signed out on this device. 2 changes are kept here and send when you sign in.'
+		);
+		await expect(sheet(page).getByTestId('sync-sign-in')).toHaveAttribute(
+			'href',
+			'/?next=%2Fworkout'
+		);
+		await expect(main).not.toContainText(kit.title);
+		await expect(sheet(page)).not.toContainText(kit.title);
+		await expect(sheet(page)).not.toContainText('Back squat');
+		await audit(page, 'the signed-out sheet');
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+
 		expect(await countOf(page, STORES.kits)).toBe(0);
 		expect(await countOf(page, STORES.library)).toBe(0);
 		expect(await countOf(page, STORES.workouts)).toBe(1);
@@ -702,7 +863,14 @@ test.describe('losing the session', () => {
 
 		await expect(pill(page)).toHaveText('Add a passkey to sync');
 		await pill(page).click();
-		await expect(sheet(page)).toContainText('Add a passkey');
+		await expect(sheet(page)).toHaveAccessibleName('Add a passkey to sync');
+		await expect(sheet(page)).toHaveAccessibleDescription(
+			'You signed in with a recovery code. Until you add a passkey, everything stays on this device.'
+		);
+		await expect(sheet(page).getByTestId('add-passkey')).toHaveAttribute(
+			'href',
+			'/recover/passkey'
+		);
 		await audit(page, 'a recovery session');
 		expect(await readOutbox(page)).toHaveLength(1);
 		expect(await readWorkout(page, workoutId)).toMatchObject({ kit: { title: kit.title } });
@@ -792,6 +960,12 @@ test.describe('on a desktop window', () => {
 			.poll(() => sheet(page).evaluate((dialog) => dialog.contains(document.activeElement)))
 			.toBe(true);
 		await captureScreen(page, testInfo, 'workout-sync-error-desktop');
+		// A 480 px dialog centred in the window, its top and bottom margins equal (v2/03c).
+		const dialog = await boxOf(sheet(page).locator('.sheet'));
+		expect(Math.abs(dialog.width - 480)).toBeLessThanOrEqual(1);
+		expect(Math.abs(dialog.x - ((await layoutWidth(page)) - 480) / 2)).toBeLessThanOrEqual(1);
+		const height = page.viewportSize()!.height;
+		expect(Math.abs(dialog.y - (height - dialog.y - dialog.height))).toBeLessThanOrEqual(1);
 		const fix = issue(page).getByTestId('fix-change');
 		await fix.focus();
 		expect(await fix.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
