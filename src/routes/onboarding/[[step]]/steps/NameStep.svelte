@@ -112,6 +112,17 @@
 		gap: var(--space-3);
 	}
 
+	/*
+	 * Change is the line's last words, flush with the field's right edge, and the line is 22 px
+	 * tall (Paper, "Name"): no padding, border or button height of its own. The button's ::after
+	 * still gives it a 44 px hit area.
+	 */
+	.units :global(.btn) {
+		--btn-height: 1.375rem;
+		--btn-pad: 0;
+		border-width: 0;
+	}
+
 	.units p {
 		margin: 0;
 		font: var(--type-secondary);

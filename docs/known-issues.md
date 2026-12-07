@@ -8,6 +8,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **Onboarding's Experience step has no drawn empty state (`v2/25c`).** With no goal there is no
+  discipline to rate, so the step shows only "Add something else" under its lede and Continue is
+  enabled; Paper draws the step with Strength, Running and Muay Thai only, and Goals disables
+  Continue until a goal is open. The screen gallery reaches it with no goals. Owner: draw the empty
+  Experience step, or hold Continue until one discipline is rated
+  (`src/lib/ui/profile/ExperienceEditor.svelte`).
+- **A classic scrollbar moves the desk column off Paper's edges (`v2/25c`).** `html` reserves the
+  page's scrollbar (`scrollbar-gutter: stable`, `base.css`), so in a browser with classic bars the
+  480 px columns sit 7 px left of Paper's, and onboarding's body reserves its own (`Step.svelte`), so
+  its field and rows end 16 px short of the segments. Overlay scrollbars (macOS, iOS) show neither.
+  Kept: a bar that appears must not narrow an editor or move the page. The goals rows' divider
+  curves up at both ends (`ListRow`'s radius with its border), which waits on `v2/25a`.
 - **A coach set or run cited on its own never links.** A workout is named by its client id in every
   source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and

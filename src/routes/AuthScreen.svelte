@@ -68,7 +68,7 @@
 </script>
 
 <div class="screen" data-testid={testId}>
-	<main id="main" tabindex="-1" class:has-top={Boolean(top)} class:has-list={Boolean(list)}>
+	<main id="main" tabindex="-1" class:has-list={Boolean(list)}>
 		{#if top}<div class="top">{@render top()}</div>{/if}
 		<div class="question">
 			<h1 class="title" class:display={size === 'display'} class:page={size === 'page'}>
@@ -147,6 +147,8 @@
 		font: var(--weight-semibold) var(--text-5xl) / 1.0714 var(--font-sans);
 		letter-spacing: var(--tracking-display-lg);
 		color: var(--color-text);
+		/* Paper breaks a title where its line ends, not into balanced halves (base.css balances). */
+		text-wrap: wrap;
 	}
 
 	.title.display {
@@ -235,12 +237,12 @@
 			padding-bottom: 0;
 		}
 
-		/* A column with a back link keeps 62 px under it, so it stays optically centred. */
-		main.has-top {
-			padding-bottom: 3.875rem;
-		}
-
-		/* The back link sits at the window's top left: 48 px in, 40 px down, outside the column. */
+		/*
+		 * The back link sits at the window's top left: 48 px in, 40 px down, outside the column. Its
+		 * words are Paper's 22 px line, their top at 40 px; its 44 px hit area is the ::after (Paper,
+		 * "Recovery code": the text is centred at 52 px, not 62). The column is centred in the window
+		 * as it stands, with nothing added under it: the title does not move between sign-in and here.
+		 */
 		.top {
 			position: absolute;
 			top: calc(var(--safe-top) + var(--space-10));
@@ -248,7 +250,15 @@
 		}
 
 		.top :global(.back-link) {
+			position: relative;
+			min-height: 1.375rem;
 			margin-top: 0;
+		}
+
+		.top :global(.back-link)::after {
+			content: '';
+			position: absolute;
+			inset: calc((1.375rem - var(--touch-target)) / 2) 0;
 		}
 
 		.question,
