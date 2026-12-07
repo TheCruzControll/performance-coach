@@ -99,10 +99,15 @@
 		void barKey;
 		return untrack(() => restBar(rest, Date.now()));
 	});
+	/**
+	 * The document's title, set again only when its words change: under Done (Finish from the menu)
+	 * the screen stays drawn, and a sync answer replaces the view `title` is read from.
+	 */
+	const documentTitle = $derived(`${title} · Run · Performance Coach`);
 </script>
 
 <svelte:head>
-	<title>{title} · Run · Performance Coach</title>
+	<title>{documentTitle}</title>
 </svelte:head>
 
 <section

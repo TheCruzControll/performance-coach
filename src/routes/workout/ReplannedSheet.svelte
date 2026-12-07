@@ -11,11 +11,13 @@
   Use the new plan that could not be done (the workout was touched, or the discard was not saved)
   keeps the sheet open with a red line saying the workout is as it was: Keep this one is there.
   It opens by itself, with no opener to give the focus back to, so once it has closed with the
-  focus nowhere (the body) the focus goes to the page's h1, and the page is where it was.
+  focus nowhere (the body, or still inside the closed dialog) the focus goes to the page's h1, and
+  the page is where it was.
 -->
 <script lang="ts">
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 
 	interface Props {
 		/** The offer stands: the plan changed and nothing is logged yet. */
@@ -40,19 +42,26 @@
 		else onkeep();
 	}
 
+	/** The focus is nowhere: on the page's body, or still inside the sheet that has just closed. */
+	function nowhere() {
+		const at = document.activeElement;
+		return !at || at === document.body || !!at.closest('dialog:not([open])');
+	}
+
 	/**
 	 * It has closed and the focus is on nothing (it opened by itself, so no control opened it): the
-	 * page's h1, the same place a screen reader starts.
+	 * page's h1, the same place a screen reader starts. BottomSheet calls this as the dialog closes,
+	 * with the focus still on Keep this one (or the sheet, after Escape) inside it: that is nowhere
+	 * too. Again on the next frames while WebKit refuses it (focus-return.ts).
 	 */
 	function closed() {
 		stayed = false;
-		const at = document.activeElement;
-		if (at && at !== document.body) return;
+		if (!nowhere()) return;
 		const heading = document.querySelector<HTMLElement>('main h1');
 		if (!heading) return;
 		heading.tabIndex = -1;
 		heading.style.outline = 'none';
-		heading.focus({ preventScroll: true });
+		returnFocus(heading, nowhere);
 	}
 
 	async function use() {
