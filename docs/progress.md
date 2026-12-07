@@ -38,6 +38,12 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Today's skipped day holds on a Monday too.** `today-plan`'s 'then the day reads Skipped'
+  failed on Mondays: the `today` fixture's week 1, the baseline block, held only today's two
+  sessions then, so skipping both finished the block's last week, the block was to review early,
+  and a block to review is Today's day (`block-end`). The fixture now keeps an easy run in week 1
+  besides today's on any weekday (Wednesday's on a Monday); `program-fixtures.test.ts` proves all
+  seven weekdays. The product is unchanged. The e2e run is CI's to prove.
 - **Instrument v2 History holds the conversations, the proposals and what to know about your coach
   (`v2/20f`), the sixth of seven for `v2/20`.** `/coach/history` is one list under `‹ Coach` and New
   chat: Waiting for you (the proposals waiting, each day proposed, semibold), Conversations (each its
