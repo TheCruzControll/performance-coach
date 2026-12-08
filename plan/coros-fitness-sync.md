@@ -12,10 +12,10 @@ are for the coach only. There is no new Progress screen, because the COROS app a
 
 What COROS offers (read from support.coros.com and github.com/coroslab/COROS-MCP, 2026-12):
 
-| Path                  | Who can use it                             | Push / webhook | Fitness metrics          |
-| --------------------- | ------------------------------------------ | -------------- | ------------------------ |
-| Partner API           | Companies with a user base, by application | Yes (~5 min)   | Daily data + FIT         |
-| **COROS MCP + OAuth** | Anyone, self-service, single user          | No, we poll    | Yes, all of them         |
+| Path                  | Who can use it                             | Push / webhook | Fitness metrics            |
+| --------------------- | ------------------------------------------ | -------------- | -------------------------- |
+| Partner API           | Companies with a user base, by application | Yes (~5 min)   | Daily data + FIT           |
+| **COROS MCP + OAuth** | Anyone, self-service, single user          | No, we poll    | Yes, all of them           |
 | Manual FIT export     | Anyone                                     | No             | Activities only, no VO2max |
 
 There is no webhook for us. The MCP server is the path:
@@ -31,15 +31,15 @@ covers what was actually run. Runna's plan itself stays out of reach.
 
 MCP tools we call:
 
-| Snapshot field                                    | Tool                                                  |
-| ------------------------------------------------- | ----------------------------------------------------- |
-| VO2max, running level, threshold pace, race predictions | `queryFitnessAssessmentOverview` (no params)     |
-| Training load and its assessment                  | `queryTrainingLoadAssessment` (`days`)                |
-| Recovery %, level, hours to full                  | `queryRecoveryStatus` (current only, no history)      |
-| Resting HR                                        | `queryRestingHeartRate` (`days`)                      |
-| Sleep HRV and its status                          | `querySleepHrv` (max 7 days)                          |
-| Sleep score and duration                          | `querySleepOverview`                                  |
-| Activities                                        | `querySportRecords`, then `getActivityDetail` and `queryActivityLapData` per activity |
+| Snapshot field                                          | Tool                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| VO2max, running level, threshold pace, race predictions | `queryFitnessAssessmentOverview` (no params)                                          |
+| Training load and its assessment                        | `queryTrainingLoadAssessment` (`days`)                                                |
+| Recovery %, level, hours to full                        | `queryRecoveryStatus` (current only, no history)                                      |
+| Resting HR                                              | `queryRestingHeartRate` (`days`)                                                      |
+| Sleep HRV and its status                                | `querySleepHrv` (max 7 days)                                                          |
+| Sleep score and duration                                | `querySleepOverview`                                                                  |
+| Activities                                              | `querySportRecords`, then `getActivityDetail` and `queryActivityLapData` per activity |
 
 **Main risk.** Most tools return formatted text, not JSON (lap data is JSON). Parsers are built
 against real output captured in the prototype, and each snapshot also keeps the raw text so it
@@ -57,7 +57,7 @@ can be reparsed later.
   (`"\"Fitness Assessment Overview\\n...\""`), with no `structuredContent`. Parse it in two
   steps: `JSON.parse(text)`, then the text parser.
 - **The account has almost no data yet, because the watch is new.** Fitness has only `Threshold
-  Pace: 4:45 /km`, with no VO2max, running level or race predictions. Training load says "No
+Pace: 4:45 /km`, with no VO2max, running level or race predictions. Training load says "No
   training load assessment data found." Recovery is `-1%` and `Unknown`. Sport records says
   "No sport records found from ... to ...". Resting HR, sleep, HRV and daily health have real
   values. The empty and unknown outputs are fixtures too.
