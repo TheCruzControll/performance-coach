@@ -1,0 +1,22 @@
+Sleep Overview
+========================
+Note: each record below is dated by its wake-up day.
+
+2026-12-06
+Sleep Score: 0
+Sleep detail for this day is not available yet.
+
+2026-12-07
+Sleep Score: 79
+Daily Sleep: 7h 5min (incl. naps)
+Main Sleep (asleep): 7h 5min
+Main Sleep Period (incl. awake): 7h 8min
+Sleep metrics scope: daily
+Deep Sleep Ratio: 25%
+Light Sleep Ratio: 62%
+REM Ratio: 9%
+Awake Ratio: 4%
+Awake Time: 18 min
+Awake Count (>5 min): 0
+Main Sleep Window: 2026-12-07 01:22 - 2026-12-07 08:30
+Naps Total: 0 min

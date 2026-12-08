@@ -100,7 +100,21 @@ export const envSchema = z
 		CRON_SECRET: lenientText,
 		BACKUP_ENCRYPTION_KEY: lenientText,
 		BLOB_READ_WRITE_TOKEN: lenientText,
-		BACKUP_DIR: lenientText
+		BACKUP_DIR: lenientText,
+
+		// COROS (plan/coros-fitness-sync.md)
+		/**
+		 * Where COROS data comes from. Unset means `live` in production and `mock` elsewhere;
+		 * `off` hides the COROS row and skips the cron (coros/config.ts decides).
+		 */
+		COROS_MODE: z.enum(['live', 'mock', 'off']).optional(),
+		/**
+		 * 32 bytes, base64 or base64url: seals the COROS tokens at rest. Read leniently: missing or
+		 * malformed switches live COROS off, never the server.
+		 */
+		COROS_TOKEN_KEY: lenientText,
+		/** The COROS MCP endpoint for the owner's region. Unset: the US server. */
+		COROS_MCP_URL: lenientText
 	})
 	.transform((env) => {
 		const appEnv: AppEnv =

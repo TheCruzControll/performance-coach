@@ -26,3 +26,4 @@ Status values: Proposed · Accepted · Superseded.
 | [0019](0019-replans-as-versions.md)      | Re-plans as versions: four directives, three mechanisms       | Accepted   |
 | [0020](0020-encrypted-backups.md)        | App-level encrypted backups: a daily cron to a private Blob   | Accepted   |
 | [0021](0021-lifecycles-as-data.md)       | Lifecycles as data: a typed transition table per status list  | Accepted   |
+| [0022](0022-coros-via-mcp.md)            | COROS through its MCP: a daily pull, runs into the log        | Accepted   |

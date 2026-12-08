@@ -1,0 +1,13 @@
+Daily Health Data — Last 7 days | Resting HR: 55 bpm | HRV Baseline: 47 ms
+Note: sleep entries are dated by their wake-up day.
+
+--- 20261206 ---
+Steps: 8120 | Calories: 6 kcal | Exercise: 0 min
+Stress: Avg 17
+
+--- 20261207 ---
+Steps: 4210 | Calories: 20 kcal | Exercise: 0 min
+Stress: Avg 12
+Sleep Summary:
+  Total: 7h 8min | Deep: 1h 46min | Light: 4h 24min | REM: 40 min | Awake: 18 min
+  Sleep HR: Avg 53 bpm | Min 44 bpm | Max 113 bpm

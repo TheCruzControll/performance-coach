@@ -59,8 +59,9 @@ Work comes from `plan/queue.md`. Three skills carry a slice from there to produc
 
 Limits that apply to every session here:
 
-- A merge to `main` deploys production and migrates its database. Merge only through
-  `feature-slice`'s gate. Never push to `main` directly and never force-push.
+- A merge to `main` deploys production and migrates its database. Merge only a pull request
+  whose CI is green, through `feature-slice` or by hand. Never push to `main` directly and never
+  force-push.
 - This machine has 8 GB of memory, so heavy checks run in CI on GitHub, not here. Locally, run
   narrow checks on the files in hand (`pnpm exec prettier --check`, `pnpm exec eslint`,
   `pnpm exec vitest run --project unit <file>`), push, and read the result from the pull request.

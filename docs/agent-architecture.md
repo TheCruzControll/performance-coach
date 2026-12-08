@@ -290,6 +290,7 @@ output schema are in [coach-tools.md](coach-tools.md).
 | [`explain_schedule_tradeoffs`](coach-tools.md#explain_schedule_tradeoffs)   | Programming | read    | no     |
 | [`get_body_weight`](coach-tools.md#get_body_weight)                         | Analytics   | read    | no     |
 | [`get_coach_proposals`](coach-tools.md#get_coach_proposals)                 | Programming | read    | no     |
+| [`get_coros_fitness`](coach-tools.md#get_coros_fitness)                     | Analytics   | read    | no     |
 | [`get_current_program`](coach-tools.md#get_current_program)                 | Programming | read    | no     |
 | [`get_current_training_week`](coach-tools.md#get_current_training_week)     | Programming | read    | no     |
 | [`get_current_workout`](coach-tools.md#get_current_workout)                 | Workout     | read    | no     |

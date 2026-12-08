@@ -117,7 +117,7 @@ describe('route access policy', () => {
 		const cron = Object.entries(ROUTE_ACCESS)
 			.filter(([, access]) => access === 'cron')
 			.map(([id]) => id);
-		expect(cron).toEqual(['/api/cron/backup']);
+		expect(cron).toEqual(['/api/cron/backup', '/api/cron/coros']);
 		expect(cron.every((id) => id.startsWith('/api/cron/'))).toBe(true);
 		// A new cron route is classified, never left to the owner fallback (a session would open it).
 		expect(ids.filter((id) => id.startsWith('/api/cron/'))).toEqual(cron);

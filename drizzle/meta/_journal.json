@@ -295,6 +295,13 @@
       "when": 1796601338303,
       "tag": "0041_workout_exercise_notes_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796670741892,
+      "tag": "0042_coros",
+      "breakpoints": true
     }
   ]
 }

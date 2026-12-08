@@ -29,7 +29,10 @@ export const EXCLUDED_TABLES: Readonly<Record<string, string>> = {
 	auth_rate_limits: 'Rate-limit counters that reset on their own',
 	email_sign_in_links: 'Single-use email sign-in links that expire within minutes',
 	backup_runs:
-		"Operational: the backups' own run log, which describes the database rather than being in it"
+		"Operational: the backups' own run log, which describes the database rather than being in it",
+	coros_oauth_pending: 'A COROS sign-in in flight, single-use, that expires within minutes',
+	coros_connections:
+		'Sealed COROS tokens: the refresh token rotates on every use, so a restored copy is stale; the owner reconnects COROS after a restore'
 };
 
 /**

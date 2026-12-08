@@ -196,7 +196,12 @@ const WORDING: Readonly<Record<ToolName, (f: Facts) => Triple>> = {
 		'Read your weight trend',
 		'Couldn’t read your weight trend'
 	],
-	log_body_weight: () => ['Logging your weight…', 'Logged your weight', 'Couldn’t log your weight']
+	log_body_weight: () => ['Logging your weight…', 'Logged your weight', 'Couldn’t log your weight'],
+	get_coros_fitness: () => [
+		'Reading your COROS fitness…',
+		'Read your COROS fitness',
+		'Couldn’t read your COROS fitness'
+	]
 };
 
 /**

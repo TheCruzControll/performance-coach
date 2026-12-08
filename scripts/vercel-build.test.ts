@@ -53,18 +53,23 @@ describe('Post-deploy smoke trigger', () => {
  * maxDuration stays at or under it, so the config deploys either way.
  */
 const HOBBY_MAX_DURATION_S = 60;
+/** Hobby's cron cap at its lowest (2); the app runs the backup and the COROS sync. */
+const HOBBY_MAX_CRONS = 2;
 
 /** `export const config: Config = { maxDuration: N };` in a route module. */
 const MAX_DURATION = /^export const config(?:: Config)? = \{ maxDuration: (\d+) \};$/m;
 
 /**
- * Every way vercel.json's crons break Hobby or the cron access class: exactly one entry, firing
+ * Every way vercel.json's crons break Hobby or the cron access class: at most HOBBY_MAX_CRONS, each firing
  * at most daily (a fixed minute and hour), on a route classified `cron`, whose module sets a
  * maxDuration of at most HOBBY_MAX_DURATION_S. `routeSource` reads a route's +server.ts.
  */
 function cronProblems(crons: VercelConfig['crons'], routeSource: (path: string) => string) {
 	const problems: string[] = [];
-	if (crons?.length !== 1) problems.push(`expected exactly one cron, found ${crons?.length ?? 0}`);
+	const count = crons?.length ?? 0;
+	if (count === 0 || count > HOBBY_MAX_CRONS) {
+		problems.push(`expected 1 to ${HOBBY_MAX_CRONS} crons, found ${count}`);
+	}
 	for (const { path: route, schedule } of crons ?? []) {
 		const [minute, hour, ...rest] = schedule.trim().split(/\s+/);
 		if (rest.length !== 3 || !/^\d{1,2}$/.test(minute ?? '') || !/^\d{1,2}$/.test(hour ?? '')) {
@@ -86,20 +91,24 @@ const routeSource = (route: string) =>
 	readFileSync(new URL(`src/routes${route}/+server.ts`, root), 'utf8');
 
 describe('Vercel Cron', () => {
-	it('runs the one backup cron at most daily, on a cron route that fits Hobby', () => {
-		expect(config.crons).toEqual([{ path: '/api/cron/backup', schedule: expect.any(String) }]);
+	it('runs the backup and COROS crons at most daily, on cron routes that fit Hobby', () => {
+		expect(config.crons).toEqual([
+			{ path: '/api/cron/backup', schedule: expect.any(String) },
+			{ path: '/api/cron/coros', schedule: expect.any(String) }
+		]);
 		expect(cronProblems(config.crons, routeSource)).toEqual([]);
 	});
 
-	it('fails a maxDuration over 60, a second cron, an hourly schedule or a session route', () => {
+	it('fails a maxDuration over 60, a third cron, an hourly schedule or a session route', () => {
 		const planted = (route: string) =>
 			routeSource(route).replace('maxDuration: 60', 'maxDuration: 120');
 		expect(cronProblems(config.crons, planted)).toEqual([
-			'/api/cron/backup: maxDuration 120 is over 60'
+			'/api/cron/backup: maxDuration 120 is over 60',
+			'/api/cron/coros: maxDuration 120 is over 60'
 		]);
 		const crons = config.crons!;
-		expect(cronProblems([...crons, ...crons], routeSource)).toEqual([
-			'expected exactly one cron, found 2'
+		expect(cronProblems([...crons, crons[0]!], routeSource)).toEqual([
+			'expected 1 to 2 crons, found 3'
 		]);
 		for (const schedule of ['41 * * * *', '*/30 10 * * *', '41 10,22 * * *', '41 10 * *']) {
 			expect(cronProblems([{ ...crons[0]!, schedule }], routeSource), schedule).toEqual([

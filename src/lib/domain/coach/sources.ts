@@ -27,6 +27,7 @@ export const SOURCE_TYPE_LABEL = {
 	pain_report: 'Pain report',
 	weight: 'Weigh-in',
 	weight_goal: 'Weight goal',
+	coros: 'COROS',
 	date: 'Date'
 };
 export type SourceType = keyof typeof SOURCE_TYPE_LABEL;
@@ -155,6 +156,8 @@ export function sourceAction(ref: SourceRef): SourceAction | null {
 		case 'weight':
 		case 'weight_goal':
 			return link('/progress?view=weight');
+		case 'coros':
+			return link('/profile/coros');
 		case 'exercise':
 			return { kind: 'exercise_history', exerciseId: ref.id };
 		default:

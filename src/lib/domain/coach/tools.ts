@@ -93,7 +93,9 @@ const CATALOGUE = {
 	/** The owner's weight: trend, rate, goal status and milestones, computed by code. */
 	get_body_weight: read('analytics'),
 	/** Writes only a weigh-in the owner stated in this turn, at once, with source 'coach'. */
-	log_body_weight: write('analytics')
+	log_body_weight: write('analytics'),
+	/** COROS's own fitness estimates, recovery and last night, as the daily sync stored them. */
+	get_coros_fitness: read('analytics')
 } satisfies Record<string, ToolCatalogueEntry>;
 
 /** A tool's name: one of the catalogue's keys. */

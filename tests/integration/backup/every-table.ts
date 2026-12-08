@@ -5,7 +5,12 @@
  */
 import { eq } from 'drizzle-orm';
 import { createMutation } from '../../../src/lib/domain/workout/index';
-import { createAppErrorsRepository, workouts, type Executor } from '../../../src/lib/server/db';
+import {
+	createAppErrorsRepository,
+	createCorosRepository,
+	workouts,
+	type Executor
+} from '../../../src/lib/server/db';
 import { MockProvider } from '../../../src/lib/server/agent/provider/mock';
 import { runTurn } from '../../../src/lib/server/agent/turn';
 import { forgetMemoryItem } from '../../../src/lib/server/services/coach/memory';
@@ -52,7 +57,7 @@ async function clientIdOf(db: Executor, id: string): Promise<string> {
 }
 
 export async function seedEveryTable(db: Executor, ctx: EveryTableContext): Promise<void> {
-	const { ownerId } = ctx;
+	const { ownerId, now } = ctx;
 	const deps = { db, now: ctx.now };
 	const strengthClientId = await clientIdOf(db, ctx.strengthWorkoutId);
 	const runClientId = await clientIdOf(db, ctx.runWorkoutId);
@@ -248,6 +253,45 @@ export async function seedEveryTable(db: Executor, ctx: EveryTableContext): Prom
 		{ db }
 	);
 	await createAppErrorsRepository(db).insert({ kind: 'client', message: 'Error: scratch seed' });
+
+	// COROS: a snapshot and an activity, as a sync stores them (the connection is not backed up).
+	const coros = createCorosRepository(db);
+	await coros.upsertSnapshot(
+		ownerId,
+		{
+			takenOn: '2026-11-11',
+			takenAt: now(),
+			vo2max: 51,
+			racePredictions: { '5k': 1300 },
+			trainingLoad: {
+				on: '2026-11-11',
+				shortTerm: 322,
+				longTerm: 288,
+				ratio: 1.12,
+				comment: 'Optimal'
+			},
+			restingHr: 55,
+			raw: { fitness: 'VO2max: 51' },
+			parseWarnings: ['fitness: aerobic power index: 812']
+		},
+		now()
+	);
+	await coros.upsertActivity(
+		ownerId,
+		{
+			labelId: 'scratch-label-1',
+			sportType: 100,
+			sport: 'run',
+			name: 'Tempo Run',
+			startedAt: now(),
+			distanceMetres: 8046.72,
+			durationSeconds: 2400,
+			laps: [{ lapIndex: 1, avgHr: 150 }],
+			raw: { detail: 'Distance: 8.05 km' },
+			importedAt: now()
+		},
+		now()
+	);
 
 	// One coach turn: a thread, its messages, a run, its model and tool calls, and a proposal.
 	const turnNow = () => new Date('2026-11-11T09:00:00Z');

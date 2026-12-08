@@ -20,3 +20,5 @@ export { createProfileRepository } from './repositories/profile';
 export type * from './repositories/profile';
 export { createWeightRepository } from './repositories/weight';
 export type * from './repositories/weight';
+export { createCorosRepository, PENDING_TTL_MS, SYNC_LEASE_MS } from './repositories/coros';
+export type * from './repositories/coros';
