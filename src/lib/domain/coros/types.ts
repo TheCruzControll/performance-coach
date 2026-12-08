@@ -67,3 +67,50 @@ export type ParsedSnapshot = {
 	/** Lines a parser did not recognise, so a format change shows up instead of passing as null. */
 	warnings: string[];
 };
+
+/** One activity as COROS's activity list reports it (querySportRecords). */
+export type CorosActivityRecord = {
+	labelId: string;
+	/** COROS's sport code (sports.ts). */
+	sportType: number;
+	/** COROS's words for the sport ("Outdoor Run"). */
+	sportName: string;
+	/**
+	 * COROS's "Location" line. A workout sent from Runna carries Runna's name here
+	 * ("2.5mi Easy Run"). COROS's free text: untrusted.
+	 */
+	name: string | null;
+	startedAt: Date;
+	endedAt: Date | null;
+	/** Time spent moving, pauses left out. */
+	durationSeconds: number | null;
+	distanceMetres: number | null;
+	avgPaceSecondsPerKm: number | null;
+	avgHr: number | null;
+	calories: number | null;
+};
+
+/** What an activity's detail adds (getActivityDetail). */
+export type CorosActivityDetail = {
+	durationSeconds: number | null;
+	/** Start to finish, pauses included. */
+	totalSeconds: number | null;
+	distanceMetres: number | null;
+	avgHr: number | null;
+	calories: number | null;
+	trainingLoad: number | null;
+	/** COROS's label for what the session trained ("Tempo"). Untrusted. */
+	focus: string | null;
+	/** COROS's perceived effort ("Moderate"). Untrusted. */
+	effort: string | null;
+};
+
+/** One lap, in the domain's units. */
+export type CorosLap = {
+	index: number;
+	distanceMetres: number | null;
+	seconds: number | null;
+	paceSecondsPerKm: number | null;
+	avgHr: number | null;
+	maxHr: number | null;
+};
