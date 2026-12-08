@@ -586,7 +586,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: VERCEL_BUILD,
-				title: 'runs the one backup cron at most daily, on a cron route that fits Hobby'
+				title: 'runs the backup and COROS crons at most daily, on cron routes that fit Hobby'
 			}
 		],
 		gap: {
