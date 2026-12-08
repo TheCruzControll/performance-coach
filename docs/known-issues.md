@@ -17,7 +17,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **COROS runs are not imported yet, and the coach cannot list COROS activities (ADR 0022).**
   The account had no recorded activity to capture, so the shape of `querySportRecords` and
   `getActivityDetail` is unknown. Closed by: a capture after the first recorded run, then S5
-  and `list_coros_activities` in `plan/coros-fitness-sync.md`.
+  and `get_coros_activities` in `plan/coros-fitness-sync.md`.
 - **Runna's plan is out of reach.** Runna has no public API. Only what COROS records, the runs
   themselves, reaches the app. Closed by: nothing on our side.
 

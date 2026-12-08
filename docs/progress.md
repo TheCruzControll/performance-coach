@@ -415,7 +415,7 @@ and updates milestones.md.
   now, and the coach's `get_coros_fitness`. Run locally on Postgres 18 (CI's version) under Node
   26: the COROS, migration, backup and coach integration suites pass; CI has not run anything.
   Waiting on: push access to the repository, and a recorded COROS run to capture
-  before runs are imported into the training log and `list_coros_activities` is built.
+  before runs are imported into the training log and `get_coros_activities` is built.
 
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads

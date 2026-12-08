@@ -4,7 +4,7 @@
  * estimate, stored as the sync read it; nothing here computes a new number.
  */
 import { addDays, type IsoDate } from '../../../domain/calendar';
-import { createCorosRepository, type CorosSnapshotRow } from '../../db';
+import { createCorosRepository, type CorosActivityListRow, type CorosSnapshotRow } from '../../db';
 import { resolveCorosDeps, type CorosDeps } from './connection';
 
 /** How far back the trend reaches. */
@@ -51,4 +51,19 @@ export async function getCorosFacts(
 		})),
 		lastSyncAt: connection?.lastSyncAt ?? null
 	};
+}
+
+/** The most days back the coach may list activities for. */
+export const ACTIVITY_DAYS_MAX = 90;
+
+/** The owner's COROS activities started in the `days` before `now`, newest first. */
+export async function listCorosActivities(
+	ownerId: string,
+	days: number,
+	deps: CorosDeps = {}
+): Promise<CorosActivityListRow[]> {
+	const { db, now } = resolveCorosDeps({ runtime: null, ...deps });
+	const to = now();
+	const from = new Date(to.getTime() - Math.min(days, ACTIVITY_DAYS_MAX) * 86_400_000);
+	return createCorosRepository(db).activitiesBetween(ownerId, from, to);
 }

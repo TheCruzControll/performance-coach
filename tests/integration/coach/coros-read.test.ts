@@ -1,7 +1,8 @@
 /**
  * The coach's COROS read on real Postgres (plan/coros-fitness-sync.md, S6): get_coros_fitness
  * answers from the stored snapshots, every value a fact with a coros source, nulls left null,
- * stale snapshots flagged, and the output valid against its schema.
+ * stale snapshots flagged, and the output valid against its schema. get_coros_activities lists
+ * the stored activities, citing the training-log workout of an imported run, with laps on request.
  */
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
@@ -10,15 +11,23 @@ import { COROS_TOOLS } from '../../../src/lib/server/agent/tools/coros';
 import type { CoachTool } from '../../../src/lib/server/agent/tools/define';
 import { executeToolCalls } from '../../../src/lib/server/agent/tools/execute';
 import { createCorosRepository, type Executor } from '../../../src/lib/server/db';
+import { corosWorkoutClientId, importCorosRuns } from '../../../src/lib/server/services/coros';
 import { toolRuntime, type ResolvedCoachDeps } from '../../../src/lib/server/services/coach/shared';
 import { withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 
 const TOOL = COROS_TOOLS[0]! as CoachTool<ResolvedCoachDeps>;
+const ACTIVITIES = COROS_TOOLS[1]! as CoachTool<ResolvedCoachDeps>;
 const TODAY = '2026-12-07';
 const NOW = () => new Date('2026-12-07T18:00:00Z');
 
-async function read(db: Executor, ownerId: string, today = TODAY) {
+async function read(
+	db: Executor,
+	ownerId: string,
+	today = TODAY,
+	tool = TOOL,
+	input: Record<string, unknown> = {}
+) {
 	const ctx = toolContext({
 		session: { ownerId },
 		message: { threadId: crypto.randomUUID(), runId: crypto.randomUUID(), text: '', entry: null },
@@ -29,13 +38,13 @@ async function read(db: Executor, ownerId: string, today = TODAY) {
 		matchExercise: () => null
 	});
 	const { outcomes } = await executeToolCalls(
-		[{ id: 'toolu_01Coros', name: 'get_coros_fitness', input: {} }],
+		[{ id: 'toolu_01Coros', name: tool.name, input }],
 		ctx,
-		{ tools: [TOOL] }
+		{ tools: [tool] }
 	);
 	const [outcome] = outcomes;
 	expect(outcome!.error).toBeNull();
-	expect(z.safeParse(TOOL.outputSchema, outcome!.output).success).toBe(true);
+	expect(z.safeParse(tool.outputSchema, outcome!.output).success).toBe(true);
 	return outcome!.output as Record<string, unknown>;
 }
 
@@ -122,5 +131,124 @@ describe('get_coros_fitness', () => {
 	it('is an analytics read', () => {
 		expect(TOOL.entry).toEqual({ group: 'analytics', effect: 'read', drafts: false });
 		expect(TOOL.definition.strict).toBe(false);
+	});
+});
+
+describe('get_coros_activities', () => {
+	const run = (labelId: string, startedAt: string, sport: 'run' | 'strength' = 'run') => ({
+		labelId,
+		sportType: sport === 'run' ? 100 : 402,
+		sport,
+		name: sport === 'run' ? '4mi Tempo Run' : null,
+		startedAt: new Date(startedAt),
+		distanceMetres: sport === 'run' ? 6437 : null,
+		durationSeconds: 2040,
+		avgPaceSecondsPerKm: sport === 'run' ? 317 : null,
+		avgHr: 171,
+		maxHr: 182,
+		trainingLoad: 120,
+		notes: 'Training focus: Tempo',
+		laps: [
+			{
+				index: 1,
+				distanceMetres: 1609,
+				seconds: 510,
+				paceSecondsPerKm: 317,
+				avgHr: 168,
+				maxHr: 175
+			}
+		],
+		raw: {},
+		importedAt: NOW()
+	});
+
+	it('lists the period newest first, citing the workout of an imported run', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const repo = createCorosRepository(db);
+			await repo.upsertActivity(owner, run('r1', '2026-12-05T16:00:00Z'), NOW());
+			await repo.upsertActivity(owner, run('s1', '2026-12-06T16:00:00Z', 'strength'), NOW());
+			await repo.upsertActivity(owner, run('old', '2026-10-01T16:00:00Z'), NOW());
+			await importCorosRuns(owner, { db, now: () => new Date('2026-12-05T17:00:00Z') });
+
+			const out = await read(db, owner, TODAY, ACTIVITIES);
+			expect(out).toMatchObject({ days: 14, more: false });
+			expect(out.activities).toMatchObject([
+				{
+					labelId: 's1',
+					sport: 'strength',
+					inTrainingLog: false,
+					distanceKm: null,
+					source: { type: 'coros', id: '2026-12-06' }
+				},
+				{
+					labelId: 'r1',
+					sport: 'run',
+					name: { untrusted_text: '4mi Tempo Run' },
+					startedOn: '2026-12-05',
+					distanceKm: 6.44,
+					distanceMiles: 4,
+					duration: '34:00',
+					pacePerKm: '5:17',
+					pacePerMile: '8:30',
+					avgHr: 171,
+					trainingLoad: 120,
+					inTrainingLog: true,
+					source: { type: 'workout', id: corosWorkoutClientId('r1'), date: '2026-12-05' }
+				}
+			]);
+			expect((out.activities as { laps?: unknown }[]).every((a) => a.laps === undefined)).toBe(
+				true
+			);
+		});
+	});
+
+	it('gives one activity with its laps, and an empty list for none', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			expect(await read(db, owner, TODAY, ACTIVITIES)).toEqual({
+				days: 14,
+				more: false,
+				activities: []
+			});
+			await createCorosRepository(db).upsertActivity(
+				owner,
+				run('old', '2026-10-01T16:00:00Z'),
+				NOW()
+			);
+			const out = await read(db, owner, TODAY, ACTIVITIES, { labelId: 'old' });
+			expect(out.activities).toMatchObject([
+				{
+					labelId: 'old',
+					laps: [{ index: 1, distanceMetres: 1609, seconds: 510, pace: '5:17 /km', avgHr: 168 }]
+				}
+			]);
+		});
+	});
+
+	it('refuses days outside 1 to 90', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const ctx = toolContext({
+				session: { ownerId: owner },
+				message: {
+					threadId: crypto.randomUUID(),
+					runId: crypto.randomUUID(),
+					text: '',
+					entry: null
+				},
+				day: { today: TODAY, timeZone: 'UTC' },
+				runtime: toolRuntime({ db, now: NOW }),
+				signal: new AbortController().signal,
+				deadlineAt: Date.now() + 60_000,
+				matchExercise: () => null
+			});
+			const { outcomes } = await executeToolCalls(
+				[{ id: 'toolu_01Bad', name: 'get_coros_activities', input: { days: 400 } }],
+				ctx,
+				{ tools: [ACTIVITIES] }
+			);
+			expect(outcomes[0]!.error).not.toBeNull();
+		});
 	});
 });
