@@ -8,7 +8,8 @@ import {
 	corosActivities,
 	corosConnections,
 	corosFitnessSnapshots,
-	corosOauthPending
+	corosOauthPending,
+	workouts
 } from '../schema';
 import type { CorosSyncStatus } from '../schema';
 import type { Executor } from '../types';
@@ -16,6 +17,10 @@ import type { Executor } from '../types';
 export type CorosConnectionRow = typeof corosConnections.$inferSelect;
 export type CorosSnapshotRow = typeof corosFitnessSnapshots.$inferSelect;
 export type CorosActivityRow = typeof corosActivities.$inferSelect;
+export interface CorosActivityListRow {
+	activity: CorosActivityRow;
+	workoutClientId: string | null;
+}
 export type CorosPendingRow = typeof corosOauthPending.$inferSelect;
 export type NewCorosPending = Omit<CorosPendingRow, 'ownerId' | 'createdAt'>;
 
@@ -227,11 +232,19 @@ export function createCorosRepository(db: Executor) {
 			return row!;
 		},
 
-		/** Activities started in [from, to), newest first. */
-		async activitiesBetween(ownerId: string, from: Date, to: Date): Promise<CorosActivityRow[]> {
+		/**
+		 * Activities started in [from, to), newest first, each with the client id of the training-log
+		 * workout it became (the id History's pages take), or null when it was not imported.
+		 */
+		async activitiesBetween(
+			ownerId: string,
+			from: Date,
+			to: Date
+		): Promise<CorosActivityListRow[]> {
 			return db
-				.select()
+				.select({ activity: corosActivities, workoutClientId: workouts.clientId })
 				.from(corosActivities)
+				.leftJoin(workouts, eq(workouts.id, corosActivities.workoutId))
 				.where(
 					and(
 						eq(corosActivities.ownerId, ownerId),

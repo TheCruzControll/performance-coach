@@ -12,7 +12,10 @@ export {
 	type CorosDeps,
 	type CorosStatus
 } from './connection';
+export { corosWorkoutClientId, importCorosRuns, type ImportResult } from './import';
 export {
+	DETAIL_CAP,
+	FIRST_SYNC_DAYS,
 	REFRESH_WITHIN_MS,
 	syncConnectedOwners,
 	syncCoros,

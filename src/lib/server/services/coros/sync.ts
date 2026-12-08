@@ -8,12 +8,20 @@
  *    out. A refused refresh or token is `reauth_needed`, and the sync stops.
  * 3. Ask each snapshot tool, parse what answered, and store the day's snapshot. A tool that fails
  *    leaves its fields null and makes the sync `partial`.
- * 4. Release the lease with the outcome.
- *
- * Activities and their import into the training log come in S5.
+ * 4. List the activities since the last sync (the first sync goes back FIRST_SYNC_DAYS), fetch
+ *    the detail and laps of each new one, and store them. Start coordinates are dropped.
+ * 5. Import the stored runs that are not in the training log yet (import.ts).
+ * 6. Release the lease with the outcome.
  */
+import { addDays, type IsoDate } from '../../../domain/calendar';
 import { localDay } from '../../../domain/dates';
+import {
+	parseActivityDetail,
+	parseLaps,
+	parseSportRecords
+} from '../../../domain/coros/activities';
 import { parseSnapshot } from '../../../domain/coros/parse';
+import { corosSport } from '../../../domain/coros/sports';
 import {
 	SNAPSHOT_TOOLS,
 	type SnapshotSource,
@@ -27,6 +35,7 @@ import {
 	type CorosSyncStatus
 } from '../../db';
 import { resolveCorosDeps, sealTokens, type CorosDeps } from './connection';
+import { importCorosRuns } from './import';
 
 /** Refresh when the access token has less than this left. */
 export const REFRESH_WITHIN_MS = 24 * 60 * 60 * 1000;
@@ -43,11 +52,29 @@ const TOOL_ARGS: Readonly<Record<SnapshotSource, Record<string, unknown>>> = {
 	dailyHealth: { days: DAYS }
 };
 
+/** How far back the first sync looks for activities. */
+export const FIRST_SYNC_DAYS = 90;
+/** Activities are listed again from this many days before the last sync, to catch late uploads. */
+const OVERLAP_DAYS = 2;
+/** One list call covers this many days, at most LIST_LIMIT activities. */
+const WINDOW_DAYS = 30;
+const LIST_LIMIT = 50;
+/** New activities fetched in one sync; the rest wait for the next, inside the cron's 60 s. */
+export const DETAIL_CAP = 40;
+
 export type SyncTrigger = 'cron' | 'button';
 
 export type SyncResult =
 	| { outcome: 'off' | 'not_connected' | 'already_running' }
-	| { outcome: 'synced'; status: CorosSyncStatus; takenOn: string | null; warnings: string[] };
+	| {
+			outcome: 'synced';
+			status: CorosSyncStatus;
+			takenOn: string | null;
+			warnings: string[];
+			/** Activities newly stored, and runs newly put in the training log. */
+			activities: number;
+			imported: number;
+	  };
 
 /** The sync stops here: the tokens are no good. */
 class Reauth extends Error {
@@ -82,14 +109,28 @@ export async function syncCoros(
 			{ ...fields, takenOn, takenAt: at, raw: texts, parseWarnings: warnings },
 			at
 		);
+		const fetched = await fetchActivities(ownerId, connection, runtime, accessToken, takenOn, deps);
+		if (fetched.failed) failed.push(fetched.failed);
+		const { imported } = await importCorosRuns(ownerId, deps);
 		const status: CorosSyncStatus = failed.length > 0 ? 'partial' : 'ok';
 		const error = failed.length > 0 ? `tool_failed:${failed[0]}` : null;
-		await repo.finishSync(ownerId, { status, error }, now());
-		return { outcome: 'synced', status, takenOn, warnings };
+		await repo.finishSync(
+			ownerId,
+			{ status, error, ...(fetched.syncedTo && { activitiesSyncedTo: fetched.syncedTo }) },
+			now()
+		);
+		return { outcome: 'synced', status, takenOn, warnings, activities: fetched.stored, imported };
 	} catch (error) {
 		if (error instanceof Reauth) {
 			await repo.finishSync(ownerId, { status: 'reauth_needed', error: error.code }, now());
-			return { outcome: 'synced', status: 'reauth_needed', takenOn: null, warnings: [] };
+			return {
+				outcome: 'synced',
+				status: 'reauth_needed',
+				takenOn: null,
+				warnings: [],
+				activities: 0,
+				imported: 0
+			};
 		}
 		await repo.finishSync(ownerId, { status: 'failed', error: 'unexpected' }, now());
 		throw error;
@@ -149,6 +190,106 @@ async function askTools(
 		else failed.push(SNAPSHOT_TOOLS[source]);
 	});
 	return { texts, failed };
+}
+
+const compact = (day: IsoDate) => day.replaceAll('-', '');
+/** COROS lists where a run started; the app has no use for it, so it is never stored. */
+const withoutCoordinates = (text: string) =>
+	text
+		.split('\n')
+		.filter((line) => !/coordinates/i.test(line))
+		.join('\n');
+
+/**
+ * Store the activities COROS has that the app does not. `syncedTo` is today once every window was
+ * listed and every new activity stored; undefined when the cap or a failure left some for later.
+ */
+async function fetchActivities(
+	ownerId: string,
+	connection: CorosConnectionRow,
+	runtime: CorosRuntime,
+	accessToken: string,
+	today: IsoDate,
+	deps: CorosDeps
+): Promise<{ stored: number; failed: string | null; syncedTo?: IsoDate }> {
+	const { db, now } = resolveCorosDeps(deps);
+	const repo = createCorosRepository(db);
+	const call = async (name: string, args: Record<string, unknown>) => {
+		try {
+			return await runtime.gateway.callTool(accessToken, name, args);
+		} catch (error) {
+			if (error instanceof CorosAuthError) throw new Reauth(error.code);
+			return null;
+		}
+	};
+	const first = connection.activitiesSyncedTo
+		? addDays(connection.activitiesSyncedTo, -OVERLAP_DAYS)
+		: addDays(today, -FIRST_SYNC_DAYS);
+	let stored = 0;
+	let complete = true;
+	for (let from = first; from <= today; from = addDays(from, WINDOW_DAYS)) {
+		const lastDay = addDays(from, WINDOW_DAYS - 1);
+		const to = lastDay < today ? lastDay : today;
+		const list = await call('querySportRecords', {
+			startDate: compact(from),
+			endDate: compact(to),
+			limit: LIST_LIMIT
+		});
+		if (list === null) return { stored, failed: 'querySportRecords' };
+		const records = parseSportRecords(list);
+		const known = await repo.knownLabels(
+			ownerId,
+			records.map((r) => r.labelId)
+		);
+		// Oldest first, so a capped sync leaves the newest for next time, never a gap behind it.
+		const fresh = records
+			.filter((r) => !known.has(r.labelId))
+			.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+		for (const record of fresh) {
+			if (stored >= DETAIL_CAP) {
+				complete = false;
+				break;
+			}
+			const args = { labelId: record.labelId, sportType: record.sportType };
+			const [detailText, lapsText] = await Promise.all([
+				call('getActivityDetail', args),
+				call('queryActivityLapData', args)
+			]);
+			const detail = detailText === null ? null : parseActivityDetail(detailText);
+			const laps = lapsText === null ? null : parseLaps(lapsText);
+			const maxHr = Math.max(0, ...(laps ?? []).map((lap) => lap.maxHr ?? 0));
+			const labels = [
+				detail?.focus && `Training focus: ${detail.focus}`,
+				detail?.effort && `Perceived effort: ${detail.effort}`
+			].filter(Boolean);
+			await repo.upsertActivity(
+				ownerId,
+				{
+					labelId: record.labelId,
+					sportType: record.sportType,
+					sport: corosSport(record.sportType),
+					name: record.name,
+					startedAt: record.startedAt,
+					distanceMetres: record.distanceMetres ?? detail?.distanceMetres ?? null,
+					durationSeconds: record.durationSeconds ?? detail?.durationSeconds ?? null,
+					avgPaceSecondsPerKm: record.avgPaceSecondsPerKm,
+					avgHr: record.avgHr ?? detail?.avgHr ?? null,
+					maxHr: maxHr > 0 ? maxHr : null,
+					calories: record.calories ?? detail?.calories ?? null,
+					trainingLoad: detail?.trainingLoad ?? null,
+					laps,
+					notes: labels.length > 0 ? labels.join('. ') : null,
+					raw: detailText === null ? {} : { detail: withoutCoordinates(detailText) },
+					importedAt: now()
+				},
+				now()
+			);
+			stored += 1;
+		}
+		if (records.length >= LIST_LIMIT) complete = false;
+		if (!complete) break;
+	}
+	return { stored, failed: null, ...(complete && { syncedTo: today }) };
 }
 
 /** The cron: one sync for each owner with COROS connected (one, in this app), in turn. */
