@@ -69,6 +69,23 @@ Pace: 4:45 /km`, with no VO2max, running level or race predictions. Training loa
   `node scripts/coros-capture.ts` after the first run reuses the saved token and captures them.
   S5, which imports runs, waits for that capture. S1 to S4 don't.
 
+## S5 findings (2026-12-08, captured after the owner's first run)
+
+- **The activity list is text, one numbered record per activity.** Each ends with
+  `LabelId: <id> | SportType: <code>` and carries `Time Window: startTimestamp=… |
+endTimestamp=…` in epoch seconds, so the start time needs no time zone.
+- **Runna's workout name arrives as COROS's `Location`** ("2.5mi Easy Run"). That is the name
+  the import matches planned runs on.
+- **The list includes start coordinates.** They are dropped before anything is stored.
+- **Detail is text; laps are JSON.** A lap's distance is in centimetres and its pace in seconds
+  per km. Of the lap groups, the one with the most laps is the watch's own splits.
+- **Recovery and training load are real shapes now.** Recovery reads `Estimated Full Recovery:
+12h`. Training load reads `Comment`, `Short-Term Load` and `Long-Term Load` under a bare date,
+  with no ratio line, and both loads 0 on a new watch. VO2max and race predictions are still
+  not estimated.
+- **A read tool must be named `get_…`** (the catalogue's test), so the coach's activity read is
+  `get_coros_activities`, not `list_coros_activities` as first planned.
+
 ## Approach
 
 Pull on a schedule, store, and read from the store. A server-side COROS client speaks MCP with a

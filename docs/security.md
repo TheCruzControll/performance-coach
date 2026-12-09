@@ -537,6 +537,8 @@ past them.
   Sign-in uses PKCE and a 128-bit state kept server-side, taken once within 10 minutes by the
   owner-only callback, so a forged or replayed callback finds nothing to finish. COROS's free
   text (activity names, notes, training-load comments) reaches the coach as untrusted text.
+  COROS's activity list includes where a run started; the sync drops those lines before
+  anything is stored, so no location is kept or shown to the coach.
 
 ## What is and isn't protected
 

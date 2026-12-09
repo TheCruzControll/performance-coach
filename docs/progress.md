@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-07, from `main` at the merge of #903.
+Last updated: 2026-12-08, from `main` at the merge of #917.
 
 ## Milestones
 
@@ -37,6 +37,13 @@ against its acceptance criteria. Treat it as built and unverified until someone 
 and updates milestones.md.
 
 ## Recently merged
+
+- **COROS fitness for the coach (#917; ADR 0022).** Profile → COROS connects the owner's COROS
+  account over OAuth (Connect, Sync now, Disconnect); a daily cron (`/api/cron/coros`) and Sync
+  now store a dated snapshot of COROS's figures (migration 0042, tokens sealed under
+  `COROS_TOKEN_KEY`); and the coach reads it through `get_coros_fitness`: VO2max, threshold pace,
+  race predictions, recovery, training load, sleep, HRV and resting heart rate, each a fact with
+  a `coros` source. Live COROS is off in production until `COROS_TOKEN_KEY` is set.
 
 - **Instrument v2 a note on an exercise, and on the workout, in one shape (`v2/11k`), the last of
   eleven for `v2/11`.** The exercise sheet (C5) has a row 'Add a note', or 'Change the note' once
@@ -409,13 +416,12 @@ and updates milestones.md.
 
 ## In flight
 
-- **COROS sync (ADR 0022, `plan/coros-fitness-sync.md`), on branch `feat/coros-s0-capture`, not
-  pushed.** Built and tested locally: the capture script, the snapshot parsers, storage (migration
-  0042), Profile → COROS (Connect, Sync now, Disconnect), the daily `/api/cron/coros` and Sync
-  now, and the coach's `get_coros_fitness`. Run locally on Postgres 18 (CI's version) under Node
-  26: the COROS, migration, backup and coach integration suites pass; CI has not run anything.
-  Waiting on: push access to the repository, and a recorded COROS run to capture
-  before runs are imported into the training log and `get_coros_activities` is built.
+- **COROS runs into the training log, and the coach's activity read (ADR 0022,
+  `plan/coros-fitness-sync.md`), on branch `feat/coros-s5-import`.** From answers captured after
+  the owner's first run: a sync lists the activities since the last one (90 days the first time),
+  stores each with its detail and laps, and imports the runs as completed workouts, matched to
+  that day's planned run. `get_coros_activities` lists them for the coach, with one activity's
+  laps on request. Run locally on Postgres 18: the COROS and coach-read integration tests pass.
 
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads

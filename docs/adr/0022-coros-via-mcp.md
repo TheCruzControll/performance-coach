@@ -2,8 +2,8 @@
 
 - **Status:** Accepted (2026-12-07). The plan and its findings are in
   `plan/coros-fitness-sync.md`. Built in steps: the capture script and parsers, storage, connect,
-  the sync and cron, then the coach's fitness read. Importing runs into the training log and the
-  coach's activity read wait for a recorded COROS activity to capture its shape.
+  the sync and cron and the coach's fitness read (#917), then, once the owner had recorded a run
+  to capture, importing runs into the training log and the coach's activity read.
 - **Context:** The owner wears a COROS PACE 4 Pro and follows Runna plans. They want the coach to
   know their fitness (VO2max, running level, threshold pace, race predictions, recovery, training
   load, sleep, HRV, resting heart rate) and what they ran, and they will not log runs in the app.
@@ -45,8 +45,9 @@
   `logRun`, `finishWorkout`). Each gets a UUIDv5 client id from the COROS activity id, so a
   re-import is a replay. It is matched to that day's planned run when one is open. Only runs are
   imported; other sports stay in `coros_activities` for the coach. After an import the app wins:
-  an edited workout is not overwritten, and a deleted one is not brought back. This part is
-  decided but not built yet (above).
+  an edited workout is not overwritten, and a deleted one is not brought back. A workout sent
+  from Runna carries Runna's name in COROS's Location line, which chooses among several planned
+  runs. Where a run started is in COROS's answer and is never stored.
 - **Left out of backups:** `coros_connections`, whose refresh token is stale once restored, and
   `coros_oauth_pending`, a single-use row. Snapshots and activities are backed up.
 
