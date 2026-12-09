@@ -1,0 +1,7 @@
+Training Load Assessment
+========================
+
+2026-12-08
+Comment: Unknown
+Short-Term Load: 0
+Long-Term Load: 0

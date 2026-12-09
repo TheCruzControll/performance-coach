@@ -1,0 +1,22 @@
+🏃 Outdoor Run Activity Details
+========================================
+
+Workout Time: 25:10
+Distance: 4.10 km
+Total Time: 26:09
+Average Pace: 6:08 /km
+Moving Average Pace: 6:03 /km
+Adjusted Pace: 6:12 /km
+Best Kilometer: 6:01 /km
+Average Heart Rate: 160 bpm
+Average Cadence: 156 spm
+Average Stride Length: 1.04 m
+Average Power: 240 W
+Elevation Gain / Loss: 8 m / 12 m
+Calories: 350 kcal
+Training Load: 80
+Aerobic TE: 2.5
+Anaerobic TE: 1.8
+Training Focus: Tempo
+Performance: Normal
+Perceived Effort: Moderate

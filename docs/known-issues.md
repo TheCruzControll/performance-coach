@@ -8,16 +8,27 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **COROS parsers for VO2max, race predictions, training load and recovery rest on assumed
-  shapes (ADR 0022).** The owner's watch is new, so COROS had not estimated them when the answers
-  were captured (2026-12-07). Their fixtures are named `*.assumed*` in `tests/fixtures/coros/`.
-  A line no parser knows is stored in the snapshot's `parse_warnings`, not dropped silently.
-  Closed by: rerunning `node scripts/coros-capture.ts` once COROS shows those figures, and
-  replacing the assumed fixtures with the captured ones.
-- **COROS runs are not imported yet, and the coach cannot list COROS activities (ADR 0022).**
-  The account had no recorded activity to capture, so the shape of `querySportRecords` and
-  `getActivityDetail` is unknown. Closed by: a capture after the first recorded run, then S5
-  and `list_coros_activities` in `plan/coros-fitness-sync.md`.
+- **COROS parsers for VO2max and race predictions rest on assumed shapes (ADR 0022).** The
+  owner's watch is new, so COROS had not estimated them when the answers were captured
+  (2026-12-08); its training load was still 0. Their fixtures are named `*.assumed*` in
+  `tests/fixtures/coros/`. A line no parser knows is stored in the snapshot's `parse_warnings`,
+  not dropped silently. Closed by: rerunning `node scripts/coros-capture.ts` once COROS shows
+  those figures, and replacing the assumed fixtures with the captured ones.
+- **An imported COROS run has totals only, so it never counts toward tempo or interval pace
+  (ADR 0022).** The run analytics judge a tempo run by its tempo segments and intervals by their
+  interval segments; an imported run has distance, time and average heart rate and no segments,
+  so it counts for mileage, frequency and its type's whole-run pace only. Its laps are kept in
+  `coros_activities.laps`, and the coach reads them through `get_coros_activities`. Closed by:
+  mapping COROS laps to run segments, which needs Runna's workout structure or the owner's word
+  for which laps were work.
+- **Only a run's shape was captured from COROS's activity list (ADR 0022).** Strength, Muay
+  Thai and other sports are stored by the same parser, but their records may carry other lines
+  (sets, for one) that are not read. Closed by: a capture after the owner records one, and a
+  fixture for it.
+- **A COROS run is matched to the plan by day, then by name.** It completes that day's open
+  planned run; with several, the one Runna's name suggests ("Tempo", "Long"), else the first.
+  A run done a day early or late is logged off plan, and the planned run stays open. Closed by:
+  the owner's call on a wider window.
 - **Runna's plan is out of reach.** Runna has no public API. Only what COROS records, the runs
   themselves, reaches the app. Closed by: nothing on our side.
 
