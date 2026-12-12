@@ -49,6 +49,17 @@ describe('ErrorView', () => {
 		expect(body).toContain('121e46cd');
 	});
 
+	it('says a short reference of 8 characters and keeps the whole id in its title', () => {
+		const id = 'c69be3f7-bfe1-44fe-afb1-559118281b03';
+		for (const kind of ['error', 'not-found'] as const) {
+			const body = html({ kind, requestId: id, inShell: true });
+			expect(body, kind).toMatch(
+				/Reference <span class="numeric[^"]*" title="c69be3f7-bfe1-44fe-afb1-559118281b03">c69be3f7<\/span>/
+			);
+			expect(body, kind).not.toMatch(/>c69be3f7-bfe1/);
+		}
+	});
+
 	it('a missing page offers the way home', () => {
 		const body = html({ kind: 'not-found', inShell: true });
 		expect(body).toMatch(/<h1[^>]*>Nothing here<\/h1>/);

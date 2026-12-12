@@ -356,6 +356,12 @@
 			display: none;
 		}
 
+		/* The numeral starts level with the list's first row: the detail column's 48 px under the
+		   window's own top (Paper, 14), as the other Security pages' titles do. */
+		.answer {
+			padding-top: var(--space-12);
+		}
+
 		/* 32/38 at a desk, as a section's title; the numeral stays 112 px. */
 		.new-title {
 			font: var(--type-statement);

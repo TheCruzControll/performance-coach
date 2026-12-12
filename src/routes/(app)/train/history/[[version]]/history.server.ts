@@ -39,7 +39,13 @@ import {
 	TrainingNotFoundError,
 	type TrainingDeps
 } from '#lib/server/services/training/shared.ts';
-import { changeDay, changesCount, weekLines, type WeekLine } from '#lib/ui/program/week-lines.ts';
+import {
+	changeDay,
+	changeLine,
+	changesCount,
+	weekLines,
+	type WeekLine
+} from '#lib/ui/program/week-lines.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
 
 /**
@@ -119,6 +125,8 @@ export interface VersionRowView {
 	by: string;
 	/** What changed; version 1's is 'Plan created'. */
 	summary: string;
+	/** The summary as the list says it, short: 'Long run moved to Sunday' (changeLine). */
+	line: string;
 	/** Version 1's own summary, when it says more than 'Plan created': 'Your first program'. */
 	note: string | null;
 	current: boolean;
@@ -206,6 +214,7 @@ function rowView(entry: VersionHistoryEntry, timeZone: string, today: IsoDate): 
 		when: whenWords(entry.createdAt, timeZone),
 		by: DECIDER_LABEL[entry.createdBy],
 		summary: first ? PLAN_CREATED : entry.summary,
+		line: first ? PLAN_CREATED : changeLine(entry.summary),
 		note: first && entry.summary !== PLAN_CREATED ? entry.summary : null,
 		current: entry.current,
 		decisions: entry.decisions.map((d) => ({

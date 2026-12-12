@@ -152,7 +152,6 @@
 		min-height: 3.75rem;
 		padding: var(--space-2) 0;
 		border: 0;
-		border-radius: var(--radius-sm);
 		border-bottom: 1px solid var(--color-hairline);
 		background: transparent;
 		box-shadow: none;
@@ -178,6 +177,17 @@
 		cursor: pointer;
 	}
 
+	/* The hairline is a straight 1 px line, so the row has no radius at rest (a radius on a lone
+	   border-bottom bends the line up at both ends). While a tint or a ring is drawn, the row takes
+	   the radius and lets the hairline go, so the tint and the ring are round. The doubled class
+	   outweighs the last-row rules above. */
+	.row.interactive:active,
+	.row.interactive:focus-visible,
+	.row.interactive[aria-current='page'] {
+		border-bottom-color: transparent;
+		border-radius: var(--radius-sm);
+	}
+
 	/* The tint reaches 8 px past the text (the box-shadow spread), so it never moves the layout. */
 	.interactive:active {
 		background: var(--color-surface-2);
@@ -185,7 +195,9 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.interactive:hover {
+		.row.interactive:hover {
+			border-bottom-color: transparent;
+			border-radius: var(--radius-sm);
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}

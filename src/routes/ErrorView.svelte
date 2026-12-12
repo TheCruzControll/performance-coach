@@ -34,6 +34,10 @@
 
 	let { kind, requestId, screen, inShell = false }: Props = $props();
 
+	/** The first 8 characters of the request's id (Paper: 'Reference 121e46cd'): one line in the 260 px
+	 * column. The full id is the span's title, and the request's `x-request-id` in the logs. */
+	const shortRef = $derived(requestId?.slice(0, 8));
+
 	const documentTitle = $derived(
 		kind === 'offline' ? 'Offline' : kind === 'not-found' ? 'Not found' : 'Error'
 	);
@@ -143,11 +147,11 @@
 						<Button onclick={tryAgain} block>Try again</Button>
 					{/if}
 					{#if requestId}
-						<p class="ref">Reference <span class="numeric">{requestId}</span></p>
+						<p class="ref">Reference <span class="numeric" title={requestId}>{shortRef}</span></p>
 					{/if}
 				</div>
 			{:else if requestId}
-				<p class="ref">Reference <span class="numeric">{requestId}</span></p>
+				<p class="ref">Reference <span class="numeric" title={requestId}>{shortRef}</span></p>
 			{/if}
 		</div>
 	</section>

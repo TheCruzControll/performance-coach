@@ -125,7 +125,6 @@
 		padding: var(--space-2) 0;
 		border: 0;
 		border-bottom: 1px solid var(--color-hairline);
-		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--color-text);
 		font: inherit;
@@ -142,13 +141,19 @@
 		color: var(--color-text-secondary);
 	}
 
+	/* The hairline is straight, so the row has no radius at rest. While a tint or a ring is drawn it
+	   takes the radius and lets the hairline go (ListRow's way). */
 	.pick:focus-visible {
+		border-bottom-color: transparent;
+		border-radius: var(--radius-sm);
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: -2px;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		.pick:not(:disabled):hover {
+			border-bottom-color: transparent;
+			border-radius: var(--radius-sm);
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}

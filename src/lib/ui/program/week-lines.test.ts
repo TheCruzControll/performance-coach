@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionStatus } from '#lib/domain/training/vocabulary.ts';
 import {
 	changeDay,
+	changeLine,
 	changesCount,
 	headsUps,
 	inWords,
@@ -272,6 +273,23 @@ describe('phaseLines', () => {
 	it('says the plan’s length and end', () => {
 		expect(planSpan(14, '2027-02-07')).toBe('14 weeks, ending Sunday 7 February');
 		expect(planSpan(1, '2026-11-22')).toBe('1 week, ending Sunday 22 November');
+	});
+});
+
+describe('changeLine', () => {
+	it('leads a move with its session and ends on the new day, in full', () => {
+		expect(changeLine('Moved Long run from Sat to Sun')).toBe('Long run moved to Sunday');
+		expect(changeLine('Moved Full body from Mon to Wed')).toBe('Full body moved to Wednesday');
+		expect(changeLine('Moved Lower A from Thu to Tue')).toBe('Lower A moved to Tuesday');
+	});
+
+	it('leaves any other change in its own words', () => {
+		expect(changeLine('Plan created')).toBe('Plan created');
+		expect(changeLine('Skipped Easy run on Sat')).toBe('Skipped Easy run on Sat');
+		expect(changeLine('Moved the start to Mon 2 Nov')).toBe('Moved the start to Mon 2 Nov');
+		expect(changeLine('Swapped Back squat for Front squat')).toBe(
+			'Swapped Back squat for Front squat'
+		);
 	});
 });
 

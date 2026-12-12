@@ -397,13 +397,23 @@
 
 <style>
 	/* The column fills the screen's height, so a conversation sits over the composer and the
-	   greeting and statements sit at its foot. Its padding reserves the composer. */
+	   greeting and statements sit at its foot. Its padding reserves the composer: the 56 px pill,
+	   the band's 8 px above it, the 14 px (a phone) or 40 px (a desk) under it, and 28 px of air
+	   between the last line and the band (Paper, spec D1). */
 	.coach {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
 		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top));
-		padding-bottom: calc(var(--space-14) + var(--space-3-5) + var(--space-7));
+		padding-bottom: calc(
+			var(--space-14) + var(--space-2) + var(--composer-foot, var(--space-3-5)) + var(--space-7)
+		);
+	}
+
+	@media (width >= 64rem) {
+		.coach {
+			--composer-foot: var(--space-10);
+		}
 	}
 
 	/* No composer to reserve: the conversation's foot stands in its place and pads itself. */

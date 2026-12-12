@@ -302,6 +302,13 @@
 		outline-offset: -2px;
 	}
 
+	/* The summary's hairline is straight, so it has no radius at rest; its ring is round, and the
+	   hairline goes while the ring is drawn. */
+	.disclosure summary:focus-visible {
+		border-bottom-color: transparent;
+		border-radius: var(--radius-sm);
+	}
+
 	@media (hover: hover) and (pointer: fine) {
 		.more:hover {
 			color: var(--color-text);
@@ -330,7 +337,6 @@
 		gap: var(--space-3-5);
 		min-height: 3.75rem;
 		border-bottom: 1px solid var(--color-hairline);
-		border-radius: var(--radius-sm);
 		font: var(--type-row);
 		color: var(--color-text);
 		cursor: pointer;

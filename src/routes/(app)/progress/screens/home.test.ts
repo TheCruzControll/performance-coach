@@ -435,7 +435,7 @@ describe('the home of an owner with history', () => {
 		// The last four complete weeks total 124 200 s: 31 050 s a week, 8 h 38 by the minute.
 		const { list } = home({ ...HISTORY, period: '4w' });
 		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
-			value: `8${N}h 38 a week`
+			value: `8${N}h 38`
 		});
 	});
 
@@ -1136,7 +1136,7 @@ describe('the rows’ words say what their numbers support', () => {
 	it('shows Training load as the mean week and its change per week, not the period’s total', () => {
 		const { list } = home(HISTORY);
 		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
-			value: `8${N}h 16 a week`,
+			value: `8${N}h 16`,
 			change: `+1${N}h 10`,
 			label: `Training load, 8${N}h 16 a week, up 1${N}h 10${N}min`
 		});
@@ -1157,7 +1157,7 @@ describe('the rows’ words say what their numbers support', () => {
 		const value = (key: string) => list.rows.find((r) => r.key === key)!.value;
 		expect(screen.statement).toContain(`You run 20${N}km a week`);
 		expect(value('running')).toBe(`20${N}km`);
-		expect(value('load')).toBe(`5${N}h a week`);
+		expect(value('load')).toBe(`5${N}h`);
 		expect(value('muay-thai')).toBe('1 a week');
 		expect(list.rows.find((r) => r.key === 'muay-thai')!.dataValue).toBe(1);
 	});
@@ -1178,7 +1178,7 @@ describe('the rows’ words say what their numbers support', () => {
 		const { list } = homeData({ overview: o, weight: null, review: null });
 		// 5 h a week now, 5 h a week then: no change, though the total grew from 20 h to 60 h.
 		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
-			value: `5${N}h a week`,
+			value: `5${N}h`,
 			change: 'steady'
 		});
 	});

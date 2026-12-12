@@ -547,9 +547,7 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		const links = page.getByTestId('version-link');
 		await expect(links.nth(0)).toHaveAttribute('aria-label', /, version 3$/);
 		await expect(links.nth(0)).toContainText(`Swapped ${main} for ${swappedTo}`);
-		await expect(links.nth(1)).toContainText(
-			`Moved ${strength.title} from ${day(strength.date).short} to ${day(target).short}`
-		);
+		await expect(links.nth(1)).toContainText(`${strength.title} moved to ${day(target).label}`);
 		await expect(links.nth(2)).toContainText('Plan created');
 	};
 	/** Each change's page says why: the swap's, the move's, and the plan's own decisions. */

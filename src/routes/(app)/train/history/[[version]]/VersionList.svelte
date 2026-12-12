@@ -2,8 +2,10 @@
   @component
   The changes, newest first (Instrument v2, Paper 4 · Train "What has changed"): one 60 px line
   each, a link to the change, with its summary, its day ('Today', '12 Nov') and a chevron; version
-  1 reads 'Plan created'. A hairline between lines, as the week's lines have. Its name says the
-  version ('Moved Long run, Today, version 3'). The link is busy (aria-busy) while it navigates;
+  1 reads 'Plan created'. A move says its session and the new day ('Long run moved to Sunday',
+  the version's `line`); a line that is still long wraps to a second line rather than being cut.
+  A hairline between lines, as the week's lines have. Its name says the line and the version
+  ('Long run moved to Sunday, Today, version 3'). The link is busy (aria-busy) while it navigates;
   beside a change (a desktop window) the `selected` one is the current page (aria-current).
 -->
 <script lang="ts">
@@ -26,12 +28,12 @@
 			<a
 				class="row"
 				{href}
-				aria-label={`${version.summary}, ${version.day}, version ${version.number}`}
+				aria-label={`${version.line}, ${version.day}, version ${version.number}`}
 				aria-busy={pending ? 'true' : undefined}
 				aria-current={version.number === selected ? 'page' : undefined}
 				data-testid="version-link"
 			>
-				<span class="summary">{version.summary}</span>
+				<span class="summary">{version.line}</span>
 				<span class="day">{version.day}</span>
 				<span class="end"><Icon name="chevron-right" size={14} class="chevron" /></span>
 			</a>
@@ -65,9 +67,8 @@
 		flex: 1;
 		min-width: 0;
 		font: var(--type-row);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		/* A long line wraps (two lines fit the 60 px row); nothing is cut. */
+		overflow-wrap: anywhere;
 	}
 
 	.day {

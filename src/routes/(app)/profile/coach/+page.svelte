@@ -355,7 +355,6 @@
 		padding: var(--space-4) 0;
 		border: 0;
 		border-bottom: 1px solid var(--color-hairline);
-		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--color-text);
 		font: var(--type-body);
@@ -370,6 +369,15 @@
 		cursor: pointer;
 	}
 
+	/* The hairline is straight, so the row has no radius at rest. While a tint or a ring is drawn
+	   it takes the radius and lets the hairline go (ListRow's way); the doubled class outweighs
+	   the last row's rule above. */
+	.row.interactive:active,
+	.row.interactive:focus-visible {
+		border-bottom-color: transparent;
+		border-radius: var(--radius-sm);
+	}
+
 	.interactive:active {
 		background: var(--color-surface-2);
 		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
@@ -382,7 +390,9 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.interactive:hover {
+		.row.interactive:hover {
+			border-bottom-color: transparent;
+			border-radius: var(--radius-sm);
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}
