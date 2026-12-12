@@ -88,11 +88,11 @@
 	/** What the resume line last found: the workout in progress, here or on another device. */
 	const found = $derived(resumeState.found);
 
-	/** A start time as the device's clock reads it: '9:12 am'. */
+	/** A start time as the device's clock reads it: '9:12 am', its two parts held on one line. */
 	function clock(at: string): string {
 		const time = new Date(at);
 		const h = time.getHours();
-		return `${h % 12 || 12}:${String(time.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+		return `${h % 12 || 12}:${String(time.getMinutes()).padStart(2, '0')}\u00a0${h < 12 ? 'am' : 'pm'}`;
 	}
 
 	/** The workout in progress as today's day, under the plan's own day's lines; null with none. */
@@ -442,26 +442,29 @@
 	/* Loading: one quiet line where the day will stand, no grey blocks (Paper's 180 px foot). */
 	.getting {
 		margin-top: auto;
-		padding-bottom: calc(var(--space-20) * 2 + var(--space-5));
+		padding-bottom: calc(var(--space-20) * 2 + var(--space-5) + var(--foot-shift, 0px));
 		font: var(--type-secondary);
 		color: var(--color-text-quiet);
 	}
 
-	/* The week: seven columns, the first and last days' marks on the gutters (Paper's
-	   space-between); each day a 44 px tall button over its letter and its 8 px mark. */
+	/* The week: seven 24 px slots spread edge to edge (Paper's space-between), so the letters
+	   stand evenly apart. Each day is a 44 px tall button over its letter and its 8 px mark; its
+	   hit area is 44 px wide too (the ::after), reaching into the gutters at the ends. */
 	.dots {
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		display: flex;
+		justify-content: space-between;
 		margin-top: var(--space-9);
 	}
 
 	.dot-day {
+		position: relative;
 		display: grid;
+		flex: none;
 		grid-template-columns: 1.5rem;
-		justify-content: center;
 		justify-items: center;
 		align-content: center;
 		gap: var(--space-2-5);
+		width: 1.5rem;
 		min-height: var(--touch-target);
 		padding: 0;
 		background: none;
@@ -471,12 +474,10 @@
 		line-height: 1rem;
 	}
 
-	.dot-day:first-child {
-		justify-content: start;
-	}
-
-	.dot-day:last-child {
-		justify-content: end;
+	.dot-day::after {
+		content: '';
+		position: absolute;
+		inset: 0 -0.625rem;
 	}
 
 	.mark {
@@ -551,12 +552,14 @@
 		margin-top: var(--space-2);
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+		text-wrap: wrap;
 	}
 
 	.coach {
 		padding-top: var(--space-7);
 		font: var(--type-body);
 		color: var(--color-text);
+		text-wrap: wrap;
 	}
 
 	/* Couldn't bring it over, or couldn't create the review: the one red on Today. */
@@ -576,18 +579,24 @@
 		list-style: none;
 	}
 
-	.lines {
-		padding-bottom: var(--space-8);
-	}
-
-	/* The one line: a 96 px label, the title, its end and a chevron when it opens something. */
+	/* The one line: a 96 px label, the title, its end and a chevron when it opens something. It is
+	   24 px tall (Paper's), with a 44 px hit area (the ::after, reaching --reach each way). The
+	   shell's own 32 px stands under it, above the tab bar. */
 	.line {
+		--reach: 0.625rem;
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		min-height: var(--touch-target);
+		min-height: 1.5rem;
 		color: var(--color-text);
 		text-decoration: none;
+	}
+
+	.line::after {
+		content: '';
+		position: absolute;
+		inset: calc(var(--reach) * -1) 0;
 	}
 
 	.label {
@@ -626,6 +635,7 @@
 
 	/* Every line of a done day: 60 px, a hairline between. */
 	.lines[data-many] .line {
+		--reach: 0px;
 		min-height: 3.75rem;
 	}
 
@@ -666,17 +676,29 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Logging off the plan: one quiet link with a 44 px hit area. */
+	/* Logging off the plan: one quiet link, 24 px tall (Paper's), 20 under the line it belongs to,
+	   with a 44 px hit area (the ::after). */
 	.log {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		align-self: flex-start;
-		min-height: var(--touch-target);
-		margin-bottom: var(--space-5);
+		min-height: 1.5rem;
+		margin-top: 0.625rem;
 		font: var(--type-secondary);
 		color: var(--color-text-secondary);
 		text-decoration: underline 1px var(--color-text-disabled);
 		text-underline-offset: 4px;
+	}
+
+	.lines + .log {
+		margin-top: var(--space-5);
+	}
+
+	.log::after {
+		content: '';
+		position: absolute;
+		inset: -0.625rem 0;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -690,7 +712,7 @@
 	/* Couldn't load: one statement at the foot, with Try again. */
 	.statement-wrap {
 		margin-top: auto;
-		padding-bottom: var(--space-14);
+		padding-bottom: calc(var(--space-14) + var(--foot-shift, 0px));
 	}
 
 	.statement {
@@ -710,7 +732,12 @@
 	@media (width >= 64rem) {
 		.dots {
 			max-width: 20.75rem;
-			margin-top: var(--space-7);
+			margin-top: 1.375rem;
+		}
+
+		/* Paper leaves 36 under a day's sentence when it has no coach line or button (28 on a phone). */
+		.day:not(:has(.coach)) {
+			padding-bottom: var(--space-9);
 		}
 
 		.title {
@@ -740,11 +767,8 @@
 			width: 16.25rem;
 		}
 
-		.lines {
-			padding-bottom: 0;
-		}
-
 		.line {
+			--reach: 0px;
 			min-height: 3.75rem;
 			border-top: 1px solid var(--color-hairline);
 		}
@@ -762,6 +786,10 @@
 		}
 
 		.log {
+			margin-top: calc(var(--space-3) + 0.625rem);
+		}
+
+		.lines + .log {
 			margin-top: var(--space-3);
 		}
 	}

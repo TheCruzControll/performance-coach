@@ -714,7 +714,7 @@ async function remoteJourney(page: Page, request: APIRequestContext, testInfo: T
 	await expect(page.getByTestId('today-title')).toHaveText(STRENGTH);
 	await expect(page.getByTestId('today-when')).toHaveText('In progress on another device');
 	await expect(page.getByTestId('today-coach')).toHaveText(
-		/^\s*Started on another device at \d{1,2}:\d\d [ap]m\. Every set you logged is here too\.\s*$/
+		/^\s*Started on another device at \d{1,2}:\d\d\s[ap]m\. Every set you logged is here too\.\s*$/
 	);
 	const button = todayDay(page).getByTestId('continue-here');
 	await expect(button).toHaveText('Continue here');

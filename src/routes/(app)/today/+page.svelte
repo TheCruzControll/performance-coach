@@ -175,11 +175,15 @@
 </div>
 
 <style>
-	/* The screen fills the window above the tab bar, so the day can stand at its foot. */
+	/* The screen fills the window above the tab bar, so the day can stand at its foot: its last
+	   line has the shell's own 32 px under it (Paper's), so on a phone its centre is 44 above the
+	   tab bar's hairline. --foot-shift is how far the foot moved from the 48 px the loading and
+	   failed states were drawn against; they keep their place. */
 	.today {
+		--foot-shift: var(--space-4);
 		display: flex;
 		flex-direction: column;
-		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-8));
 	}
 
 	/* The date, and the avatar (layout.css's .avatar-link, Profile's way in) at the end. */
@@ -214,7 +218,7 @@
 	/* Couldn't load the setup: one statement at the foot, with Try again (as the plan's). */
 	.statement-wrap {
 		margin-top: auto;
-		padding-bottom: var(--space-14);
+		padding-bottom: calc(var(--space-14) + var(--foot-shift, 0px));
 	}
 
 	.statement {
@@ -236,7 +240,15 @@
 			display: none;
 		}
 
+		/* The date is one 24 px line there (no avatar), its centre 60 px down (Paper), and the day
+		   ends 73 px above the window's foot. */
+		.today {
+			--foot-shift: -1.5625rem;
+			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - 4.5625rem);
+		}
+
 		.top {
+			min-height: 1.5rem;
 			margin-top: var(--space-12);
 		}
 
