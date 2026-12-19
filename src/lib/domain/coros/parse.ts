@@ -7,7 +7,7 @@
  *
  * The shapes come from the owner's account, captured with scripts/coros-capture.ts
  * (tests/fixtures/coros). Fixtures named `*.assumed*` are not captured yet: a new watch has no
- * VO2max, race predictions, training load or recovery estimate. Replace them once it does.
+ * VO2max or race predictions, and its training load is still 0. Replace them once it does.
  */
 import type { IsoDate } from '../calendar.ts';
 import {
@@ -190,8 +190,9 @@ const readTrainingLoad: Reader<TrainingLoad | null> = (found, warn) => {
 		if (/short/.test(key)) load.shortTerm = numberIn(value);
 		else if (/long/.test(key)) load.longTerm = numberIn(value);
 		else if (/ratio/.test(key)) load.ratio = numberIn(value);
-		else if (/comment|assessment|status/.test(key)) load.comment = value || null;
-		else warn(`${key}: ${value}`);
+		else if (/comment|assessment|status/.test(key)) {
+			load.comment = !value || /^unknown$/i.test(value) ? null : value;
+		} else warn(`${key}: ${value}`);
 	}
 	return load;
 };

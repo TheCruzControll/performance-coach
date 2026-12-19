@@ -69,6 +69,23 @@ Pace: 4:45 /km`, with no VO2max, running level or race predictions. Training loa
   `node scripts/coros-capture.ts` after the first run reuses the saved token and captures them.
   S5, which imports runs, waits for that capture. S1 to S4 don't.
 
+## S5 findings (2026-12-08, captured after the owner's first run)
+
+- **The activity list is text, one numbered record per activity.** Each ends with
+  `LabelId: <id> | SportType: <code>` and carries `Time Window: startTimestamp=… |
+endTimestamp=…` in epoch seconds, so the start time needs no time zone.
+- **Runna's workout name arrives as COROS's `Location`** ("2.5mi Easy Run"). That is the name
+  the import matches planned runs on.
+- **The list includes start coordinates.** They are dropped before anything is stored.
+- **Detail is text; laps are JSON.** A lap's distance is in centimetres and its pace in seconds
+  per km. Of the lap groups, the one with the most laps is the watch's own splits.
+- **Recovery and training load are real shapes now.** Recovery reads `Estimated Full Recovery:
+12h`. Training load reads `Comment`, `Short-Term Load` and `Long-Term Load` under a bare date,
+  with no ratio line, and both loads 0 on a new watch. VO2max and race predictions are still
+  not estimated.
+- **A read tool must be named `get_…`** (the catalogue's test), so the coach's activity read is
+  `get_coros_activities`, not `list_coros_activities` as first planned.
+
 ## Approach
 
 Pull on a schedule, store, and read from the store. A server-side COROS client speaks MCP with a
@@ -124,9 +141,12 @@ out. A field that doesn't parse becomes null with a warning and never fails the 
    `reauth_needed` and stops.
 3. Call the six snapshot tools and upsert today's snapshot. A tool that fails leaves its fields
    null, and the status becomes `partial`.
-4. Activities: `querySportRecords` from `last_sync_at − 2 days` (the first sync goes back 90 days,
-   in 7-day windows) to today. For each `label_id` not already stored, get its detail and laps and
-   upsert. Cap one sync at about 40 detail calls, and let the next sync continue.
+4. Activities: `querySportRecords` from `activities_synced_to − 2 days` (the first sync goes
+   back 90 days) to today. Validate the list header, count and record identities before treating
+   a range as complete. Split saturated date ranges; report an irreducibly full day as partial.
+   For each `label_id` not already stored, get its detail and laps before upserting. Failed calls
+   do not mark an activity known. Cap one sync at 40 new activities and 60 list calls, advancing
+   only through complete ranges, so the next sync resumes without losing the unfinished range.
 5. Import each stored run that has no `workout_id` yet (next section).
 6. Write `last_sync_*`.
 

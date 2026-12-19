@@ -1,5 +1,8 @@
 /**
- * The coach's COROS read (plan/coros-fitness-sync.md, S6): get_coros_fitness gives the newest
+ * The coach's COROS reads (plan/coros-fitness-sync.md, S6). get_coros_activities, at the end of
+ * this file, lists what the owner did, every sport, with one activity's laps on request.
+ *
+ * get_coros_fitness gives the newest
  * snapshot the daily sync stored (services/coros/facts.ts): VO2max, running level, threshold
  * pace and heart rate, race predictions, recovery, training load, last night's sleep, HRV and
  * resting heart rate, and an 8-week trend of VO2max, resting HR and HRV.
@@ -11,13 +14,27 @@
  */
 import * as z from 'zod/mini';
 import type { IsoDate } from '../../../domain/calendar.ts';
+import { localDay } from '../../../domain/dates.ts';
+import { COROS_SPORTS } from '../../../domain/coros/sports.ts';
+import type { CorosLap } from '../../../domain/coros/types.ts';
 import type { SourceRef } from '../../../domain/coach/sources.ts';
 import { COROS_RACES } from '../../../domain/coros/types.ts';
 import type { ResolvedCoachDeps } from '../../services/coach/shared.ts';
-import { getCorosFacts } from '../../services/coros/facts.ts';
+import {
+	ACTIVITY_DAYS_MAX,
+	getCorosFacts,
+	listCorosActivities
+} from '../../services/coros/facts.ts';
 import type { ToolContext } from './context.ts';
 import { defineTool, type CoachTool } from './define.ts';
-import { fact, factSchema, sourceRefSchema, untrusted, untrustedSchema } from './output.ts';
+import {
+	fact,
+	factSchema,
+	PAGE_MAX,
+	sourceRefSchema,
+	untrusted,
+	untrustedSchema
+} from './output.ts';
 
 type Ctx = ToolContext<ResolvedCoachDeps>;
 
@@ -69,6 +86,9 @@ const output = z.union([
 	})
 ]);
 
+/** COROS's own words, passed as untrusted text. */
+const w = (text: string | null) => (text ? untrusted(text, 80) : null);
+
 /** 292 → "4:52"; 5970 → "1:39:30". */
 function clock(seconds: number): string {
 	const h = Math.floor(seconds / 3600);
@@ -94,7 +114,6 @@ const getCorosFitnessTool = defineTool({
 			date: s.takenOn
 		};
 		const f = (value: number | null) => (value === null ? null : fact(Number(value), source));
-		const w = (text: string | null) => (text ? untrusted(text, 80) : null);
 		const load = s.trainingLoad;
 		return {
 			status: 'ok' as const,
@@ -143,4 +162,113 @@ const getCorosFitnessTool = defineTool({
 	}
 });
 
-export const COROS_TOOLS: readonly CoachTool[] = [getCorosFitnessTool as CoachTool];
+// ---- get_coros_activities --------------------------------------------------------------
+
+const DEFAULT_DAYS = 14;
+const whole = z.nullable(z.number());
+
+const lapSchema = z.object({
+	index: z.number(),
+	distanceMetres: whole,
+	seconds: whole,
+	pace: z.nullable(z.string()),
+	avgHr: whole,
+	maxHr: whole
+});
+
+const activitySchema = z.object({
+	/** The training-log workout when the run was imported; else the COROS sync of that day. */
+	source: sourceRefSchema,
+	labelId: z.string(),
+	sport: z.enum(COROS_SPORTS),
+	/** COROS's name for it; a workout sent from Runna carries Runna's name. */
+	name: words,
+	startedOn: day,
+	startedAt: z.iso.datetime(),
+	distanceKm: whole,
+	distanceMiles: whole,
+	durationSeconds: whole,
+	duration: z.nullable(z.string()),
+	/** Average pace as m:ss per km and per mile. */
+	pacePerKm: z.nullable(z.string()),
+	pacePerMile: z.nullable(z.string()),
+	avgHr: whole,
+	maxHr: whole,
+	trainingLoad: whole,
+	/** COROS's own labels for the session (its training focus, the effort it recorded). */
+	corosLabels: words,
+	inTrainingLog: z.boolean(),
+	laps: z.optional(z.array(lapSchema))
+});
+
+const activitiesOutput = z.object({
+	days: z.number(),
+	activities: z.array(activitySchema).check(z.maxLength(PAGE_MAX)),
+	/** True when the period holds more than the newest PAGE_MAX: ask for fewer days. */
+	more: z.boolean()
+});
+
+const round = (value: number, places: number) => Number(value.toFixed(places));
+const paceOf = (secondsPerKm: number | null, per: number) =>
+	secondsPerKm === null ? null : clock(Math.round(secondsPerKm * per));
+const lapOf = (lap: CorosLap) => ({
+	index: lap.index,
+	distanceMetres: lap.distanceMetres,
+	seconds: lap.seconds,
+	pace: lap.paceSecondsPerKm === null ? null : `${clock(lap.paceSecondsPerKm)} /km`,
+	avgHr: lap.avgHr,
+	maxHr: lap.maxHr
+});
+
+const getCorosActivitiesTool = defineTool({
+	name: 'get_coros_activities',
+	description:
+		"What the owner did, as their COROS watch recorded it: every activity of the last `days` (14 when left out, 90 at most), newest first, at most 20. Each has its sport (run, hike, ride, swim, strength, combat, cardio or other), COROS's name for it (a workout sent from Runna carries Runna's name, such as '4mi Tempo Run'), the day and time it started, distance in km and miles, duration, average pace per km and per mile, average and maximum heart rate, COROS's training load, COROS's own labels, and whether it is in the training log (runs are imported; other sports are not, the owner logs those in the app). Pass labelId, from an earlier result, to get that one activity with its laps. Cite an activity by its source. A null is a figure COROS did not record: never estimate it. Runs here and in get_running_history are the same runs: prefer get_running_history for the owner's running totals and trends, and this tool for a run's laps, COROS's load and labels, and other sports. An empty list means no activity was synced for the period, not that the owner did not train.",
+	input: z.object({
+		days: z.optional(z.int().check(z.minimum(1), z.maximum(ACTIVITY_DAYS_MAX))),
+		labelId: z.optional(z.string().check(z.maxLength(40)))
+	}),
+	output: activitiesOutput,
+	run: async ({ days, labelId }, ctx: Ctx) => {
+		const span = labelId ? ACTIVITY_DAYS_MAX : (days ?? DEFAULT_DAYS);
+		const rows = await listCorosActivities(ctx.ownerId, span, ctx.deps);
+		const wanted = labelId ? rows.filter((row) => row.activity.labelId === labelId) : rows;
+		return {
+			days: span,
+			more: wanted.length > PAGE_MAX,
+			activities: wanted.slice(0, PAGE_MAX).map(({ activity: a, workoutClientId }) => {
+				const startedOn = localDay(a.startedAt, ctx.timeZone);
+				const label = a.name ? a.name.slice(0, 60) : `COROS ${a.sport}`;
+				const source: SourceRef = workoutClientId
+					? { type: 'workout', id: workoutClientId, label, date: startedOn }
+					: { type: 'coros', id: startedOn, label: `COROS ${startedOn}`, date: startedOn };
+				const metres = a.distanceMetres === null ? null : Number(a.distanceMetres);
+				return {
+					source,
+					labelId: a.labelId,
+					sport: a.sport,
+					name: w(a.name),
+					startedOn,
+					startedAt: a.startedAt.toISOString(),
+					distanceKm: metres === null ? null : round(metres / 1000, 2),
+					distanceMiles: metres === null ? null : round(metres / 1609.344, 2),
+					durationSeconds: a.durationSeconds,
+					duration: a.durationSeconds === null ? null : clock(a.durationSeconds),
+					pacePerKm: paceOf(a.avgPaceSecondsPerKm, 1),
+					pacePerMile: paceOf(a.avgPaceSecondsPerKm, 1.609344),
+					avgHr: a.avgHr,
+					maxHr: a.maxHr,
+					trainingLoad: a.trainingLoad,
+					corosLabels: w(a.notes),
+					inTrainingLog: workoutClientId !== null,
+					...(labelId && { laps: ((a.laps as CorosLap[] | null) ?? []).map(lapOf) })
+				};
+			})
+		};
+	}
+});
+
+export const COROS_TOOLS: readonly CoachTool[] = [
+	getCorosFitnessTool as CoachTool,
+	getCorosActivitiesTool as CoachTool
+];

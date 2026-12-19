@@ -201,6 +201,11 @@ const WORDING: Readonly<Record<ToolName, (f: Facts) => Triple>> = {
 		'Reading your COROS fitness…',
 		'Read your COROS fitness',
 		'Couldn’t read your COROS fitness'
+	],
+	get_coros_activities: () => [
+		'Reading your COROS activities…',
+		'Read your COROS activities',
+		'Couldn’t read your COROS activities'
 	]
 };
 

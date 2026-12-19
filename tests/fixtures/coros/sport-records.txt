@@ -1,0 +1,18 @@
+Sport Records — 2026-11-08 to 2026-12-08 (2 records)
+========================
+
+1. Outdoor Run — 2026-12-08
+   Location: 2.5mi Easy Run
+   Start Coordinates: 37.000000, -122.000000
+   Time Window: startTimestamp=1796753003 | endTimestamp=1796754572
+   Duration: 25:10 | Distance: 4.10 km
+   Average Pace: 6:08 /km | Avg HR: 160 bpm | Calories: 350 kcal
+   LabelId: 400000000000000001 | SportType: 100
+
+2. Outdoor Run — 2026-12-06
+   Location: 4mi Tempo Run
+   Start Coordinates: 37.000000, -122.000000
+   Time Window: startTimestamp=1796580000 | endTimestamp=1796582100
+   Duration: 34:00 | Distance: 6.44 km
+   Average Pace: 5:17 /km | Avg HR: 171 bpm | Calories: 520 kcal
+   LabelId: 400000000000000002 | SportType: 100

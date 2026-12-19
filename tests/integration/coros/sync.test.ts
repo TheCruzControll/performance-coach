@@ -15,6 +15,7 @@ import {
 import { createMockGateway } from '../../../src/lib/server/coros/mock';
 import { createCorosRepository, type Executor } from '../../../src/lib/server/db';
 import { syncConnectedOwners, syncCoros } from '../../../src/lib/server/services/coros';
+import { DETAIL_CAP } from '../../../src/lib/server/services/coros/sync';
 import { withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 
@@ -163,6 +164,171 @@ describe('syncing COROS', () => {
 			const owner = await connected(db);
 			const results = await syncConnectedOwners({ db, runtime: runtime(), now: () => NOW });
 			expect(results).toEqual([expect.objectContaining({ ownerId: owner, outcome: 'synced' })]);
+		});
+	});
+});
+
+/** COROS returns at most the requested limit, newest first. Unlike the normal fixture, this
+ * gateway can expose arbitrarily dense backfill windows and records outside a full page. */
+function activityList(
+	records: { labelId: string; day: string }[],
+	args: Record<string, unknown>
+): string {
+	const iso = (value: unknown) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+	const from = iso(args.startDate);
+	const to = iso(args.endDate);
+	const matching = records
+		.filter((r) => r.day >= from && r.day <= to)
+		.sort((a, b) => b.day.localeCompare(a.day))
+		.slice(0, Number(args.limit));
+	if (!matching.length) return `No sport records found from ${from} to ${to}.`;
+	return [
+		`Sport Records — ${from} to ${to} (${matching.length} records)`,
+		...matching.map((r, i) => {
+			const start = Date.parse(`${r.day}T12:00:00Z`) / 1000 + i;
+			return [
+				`${i + 1}. Strength — ${r.day}`,
+				`Time Window: startTimestamp=${start} | endTimestamp=${start + 1510}`,
+				'Duration: 25:10',
+				`LabelId: ${r.labelId} | SportType: 402`
+			].join('\n');
+		})
+	].join('\n\n');
+}
+
+describe('activity sync integrity', () => {
+	it.each(['getActivityDetail', 'queryActivityLapData'])(
+		'retries a failed %s without marking it known or duplicating an imported run',
+		async (failedTool) => {
+			await withRollback(async (db) => {
+				const owner = await connected(db);
+				const repo = createCorosRepository(db);
+				const gateway = createMockGateway();
+				let failed = true;
+				const rt = runtime({
+					callTool: async (token, name, args) => {
+						if (name === failedTool && args.labelId === '400000000000000001' && failed) {
+							throw new CorosError('network');
+						}
+						return gateway.callTool(token, name, args);
+					}
+				});
+				const deps = { db, runtime: rt, now: () => NOW };
+				expect(await syncCoros(owner, 'button', deps)).toMatchObject({
+					status: 'partial',
+					activities: 1,
+					imported: 1
+				});
+				expect(await repo.connection(owner)).toMatchObject({
+					lastSyncError: `tool_failed:${failedTool}`
+				});
+				expect(await repo.knownLabels(owner, ['400000000000000001'])).toEqual(new Set());
+				failed = false;
+				expect(await syncCoros(owner, 'cron', deps)).toMatchObject({
+					status: 'ok',
+					activities: 1,
+					imported: 1
+				});
+				expect(await syncCoros(owner, 'cron', deps)).toMatchObject({
+					status: 'ok',
+					activities: 0,
+					imported: 0
+				});
+				const activities = await repo.activitiesBetween(owner, new Date(0), NOW);
+				expect(activities).toHaveLength(2);
+				expect(activities.every((row) => row.workoutClientId !== null)).toBe(true);
+				expect(activities[0]!.activity).toMatchObject({ trainingLoad: 80, maxHr: 172 });
+			});
+		}
+	);
+
+	it.each(['unexpected response', 'Sport Records — 2026-11-29 to 2026-12-07 (1 record)'])(
+		'does not advance the watermark for a malformed or incomplete list (%s)',
+		async (answer) => {
+			await withRollback(async (db) => {
+				const owner = await connected(db);
+				const repo = createCorosRepository(db);
+				await repo.finishSync(
+					owner,
+					{ status: 'ok', error: null, activitiesSyncedTo: '2026-12-01' },
+					NOW
+				);
+				const gateway = createMockGateway();
+				const rt = runtime({
+					callTool: async (token, name, args) =>
+						name === 'querySportRecords' ? answer : gateway.callTool(token, name, args)
+				});
+				expect(await syncCoros(owner, 'cron', { db, runtime: rt, now: () => NOW })).toMatchObject({
+					status: 'partial',
+					activities: 0,
+					imported: 0
+				});
+				expect(await repo.connection(owner)).toMatchObject({
+					lastSyncError: 'activity_list_incomplete',
+					activitiesSyncedTo: '2026-12-01'
+				});
+			});
+		}
+	);
+
+	it('subdivides a full window and resumes after the detail cap without losing older or later records', async () => {
+		await withRollback(async (db) => {
+			const owner = await connected(db);
+			const repo = createCorosRepository(db);
+			const records = Array.from({ length: 60 }, (_, i) => ({
+				labelId: `dense-${i}`,
+				day: `2026-09-${10 + Math.floor(i / 10)}`
+			})).concat({ labelId: 'latest', day: '2026-12-06' });
+			const gateway = createMockGateway();
+			const rt = runtime({
+				callTool: async (token, name, args) =>
+					name === 'querySportRecords'
+						? activityList(records, args)
+						: gateway.callTool(token, name, args)
+			});
+			const deps = { db, runtime: rt, now: () => NOW };
+			expect(await syncCoros(owner, 'cron', deps)).toMatchObject({
+				status: 'partial',
+				activities: DETAIL_CAP,
+				imported: 0
+			});
+			expect(await repo.connection(owner)).toMatchObject({
+				lastSyncError: 'activity_backfill_pending'
+			});
+			expect(await syncCoros(owner, 'cron', deps)).toMatchObject({
+				status: 'ok',
+				activities: records.length - DETAIL_CAP,
+				imported: 0
+			});
+			const activities = await repo.activitiesBetween(owner, new Date(0), NOW);
+			expect(new Set(activities.map((row) => row.activity.labelId))).toEqual(
+				new Set(records.map((r) => r.labelId))
+			);
+			expect(await repo.connection(owner)).toMatchObject({ activitiesSyncedTo: '2026-12-07' });
+			expect(await syncCoros(owner, 'cron', deps)).toMatchObject({ status: 'ok', activities: 0 });
+		});
+	});
+
+	it('reports an irreducibly saturated day as partial instead of silently advancing', async () => {
+		await withRollback(async (db) => {
+			const owner = await connected(db);
+			const repo = createCorosRepository(db);
+			const day = '2026-12-06';
+			const records = Array.from({ length: 51 }, (_, i) => ({ labelId: `same-day-${i}`, day }));
+			const gateway = createMockGateway();
+			const rt = runtime({
+				callTool: async (token, name, args) =>
+					name === 'querySportRecords'
+						? activityList(records, args)
+						: gateway.callTool(token, name, args)
+			});
+			expect(await syncCoros(owner, 'cron', { db, runtime: rt, now: () => NOW })).toMatchObject({
+				status: 'partial',
+				activities: 0
+			});
+			const row = await repo.connection(owner);
+			expect(row!.lastSyncError).toBe('activity_day_saturated');
+			expect(row!.activitiesSyncedTo! < day).toBe(true);
 		});
 	});
 });

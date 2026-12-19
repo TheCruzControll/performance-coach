@@ -48,7 +48,8 @@ const BY_GROUP: Record<ToolGroup, readonly ToolName[]> = {
 		'get_performance_trends',
 		'get_body_weight',
 		'log_body_weight',
-		'get_coros_fitness'
+		'get_coros_fitness',
+		'get_coros_activities'
 	]
 };
 
@@ -78,9 +79,9 @@ const DRAFTS: readonly ToolName[] = [
 const namesWhere = (keep: (name: ToolName) => boolean) => TOOL_NAMES.filter(keep);
 
 describe('the coach tool catalogue', () => {
-	it('names 32 tools once each, in snake_case, sorted by code unit', () => {
-		expect(TOOL_NAMES).toHaveLength(32);
-		expect(new Set(TOOL_NAMES).size).toBe(32);
+	it('names 33 tools once each, in snake_case, sorted by code unit', () => {
+		expect(TOOL_NAMES).toHaveLength(33);
+		expect(new Set(TOOL_NAMES).size).toBe(33);
 		for (const name of TOOL_NAMES) expect(name).toMatch(/^[a-z]+(_[a-z]+)+$/);
 		const sorted = [...TOOL_NAMES].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 		expect(TOOL_NAMES).toEqual(sorted);
@@ -102,7 +103,7 @@ describe('the coach tool catalogue', () => {
 		expect(TOOL_EFFECTS).toEqual(['read', 'propose', 'write']);
 		expect(effectOf('propose')).toEqual(PROPOSE);
 		expect(effectOf('write')).toEqual(WRITE);
-		expect(effectOf('read')).toHaveLength(20);
+		expect(effectOf('read')).toHaveLength(21);
 		const engineReads = ['evaluate_week_interference', 'explain_schedule_tradeoffs'];
 		for (const name of effectOf('read'))
 			expect(engineReads.includes(name) || name.startsWith('get_'), name).toBe(true);

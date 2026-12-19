@@ -58,11 +58,11 @@ describe('parseSnapshot on captured output (a new watch)', () => {
 	});
 });
 
-describe('parseSnapshot on the assumed full shapes', () => {
+describe('parseSnapshot on fuller answers', () => {
 	const { fields, warnings } = parseSnapshot({
 		fitness: fixture('fitness-overview.assumed-full.txt'),
-		recovery: fixture('recovery.known.assumed.txt'),
-		trainingLoad: fixture('training-load.assumed.txt')
+		recovery: fixture('recovery.txt'),
+		trainingLoad: fixture('training-load.assumed-values.txt')
 	});
 
 	it('reads VO2max, level, threshold and race predictions', () => {
@@ -82,16 +82,32 @@ describe('parseSnapshot on the assumed full shapes', () => {
 
 	it('reads recovery and the newest day of training load', () => {
 		expect(fields).toMatchObject({
-			recoveryPct: 64,
-			recoveryLevel: 'Moderate',
-			hoursToFullRecovery: 18,
+			recoveryPct: 88,
+			recoveryLevel: 'Fresh',
+			hoursToFullRecovery: 14,
 			trainingLoad: {
-				on: '2026-12-07',
+				on: '2026-12-08',
 				shortTerm: 322,
 				longTerm: 288,
-				ratio: 1.12,
+				ratio: null,
 				comment: 'Optimal'
 			}
+		});
+		expect(warnings).toEqual([]);
+	});
+});
+
+describe('parseSnapshot on a new watch’s training load', () => {
+	it('keeps COROS’s zeros and drops its "Unknown" comment', () => {
+		const { fields, warnings } = parseSnapshot({
+			trainingLoad: fixture('training-load.new-watch.txt')
+		});
+		expect(fields.trainingLoad).toEqual({
+			on: '2026-12-08',
+			shortTerm: 0,
+			longTerm: 0,
+			ratio: null,
+			comment: null
 		});
 		expect(warnings).toEqual([]);
 	});

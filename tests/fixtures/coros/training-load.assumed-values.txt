@@ -1,0 +1,12 @@
+Training Load Assessment
+========================
+
+2026-12-07
+Comment: Optimal
+Short-Term Load: 310
+Long-Term Load: 285
+
+2026-12-08
+Comment: Optimal
+Short-Term Load: 322
+Long-Term Load: 288

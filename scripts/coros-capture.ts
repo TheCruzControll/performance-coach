@@ -220,10 +220,18 @@ async function main() {
 	});
 	await save('querySportRecords.json', records);
 	console.log(`saved querySportRecords (${records.status})`);
-	// Detail and laps for the newest few activities. The id format is not documented, so look for
-	// labelId and sportType pairs anywhere in the text.
-	const text = JSON.stringify(records.body);
-	const ids = [...text.matchAll(/labelId\W+(\w+)[\s\S]*?sportType\W+(\d+)/g)].slice(0, 3);
+	// Detail and laps for the newest few activities. Each record ends with a line
+	// `LabelId: <id> | SportType: <code>`; the text may be JSON-encoded, so decode it first.
+	const content = (records.body as { result?: { content?: { text?: string }[] } } | null)?.result
+		?.content?.[0]?.text;
+	let text = content ?? '';
+	try {
+		const decoded: unknown = JSON.parse(text);
+		if (typeof decoded === 'string') text = decoded;
+	} catch {
+		// Already plain text.
+	}
+	const ids = [...text.matchAll(/LabelId:\s*(\w+)\s*\|\s*SportType:\s*(\d+)/g)].slice(0, 3);
 	for (const [, labelId, sportType] of ids) {
 		const args = { labelId, sportType: Number(sportType) };
 		for (const name of ['getActivityDetail', 'queryActivityLapData']) {

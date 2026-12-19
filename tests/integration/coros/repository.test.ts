@@ -157,6 +157,7 @@ describe('activities', () => {
 			]);
 			const between = await repo.activitiesBetween(owner, later(-3 * 86_400_000), NOW);
 			expect(between).toHaveLength(3);
+			expect(between.every((row) => row.workoutClientId === null)).toBe(true);
 		});
 	});
 });
