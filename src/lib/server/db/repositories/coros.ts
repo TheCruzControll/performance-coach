@@ -244,7 +244,14 @@ export function createCorosRepository(db: Executor) {
 			return db
 				.select({ activity: corosActivities, workoutClientId: workouts.clientId })
 				.from(corosActivities)
-				.leftJoin(workouts, eq(workouts.id, corosActivities.workoutId))
+				.leftJoin(
+					workouts,
+					and(
+						eq(workouts.id, corosActivities.workoutId),
+						eq(workouts.ownerId, ownerId),
+						isNull(workouts.deletedAt)
+					)
+				)
 				.where(
 					and(
 						eq(corosActivities.ownerId, ownerId),

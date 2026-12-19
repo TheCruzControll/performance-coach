@@ -107,11 +107,30 @@ const ANSWERS: Readonly<Record<string, string>> = {
 		'Sleep Score: 79',
 		'Main Sleep (asleep): 7h 5min'
 	].join('\n'),
-	querySportRecords: SPORT_RECORDS,
 	getActivityDetail: ACTIVITY_DETAIL,
 	queryActivityLapData: ACTIVITY_LAPS,
 	queryDailyHealthData: `Daily Health Data — Last 7 days | Resting HR: 55 bpm | HRV Baseline: 47 ms\n\n--- ${DAY.replaceAll('-', '')} ---\nSteps: 8120`
 };
+
+/** Honor the list's inclusive date range and limit so tests exercise real backfill behavior. */
+function sportRecords(args: Record<string, unknown>): string {
+	const date = (value: unknown) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+	const from = date(args.startDate);
+	const to = date(args.endDate);
+	const selected = SPORT_RECORDS.split('\n\n')
+		.slice(1)
+		.filter((record) => {
+			const day = /— (\d{4}-\d{2}-\d{2})/.exec(record)?.[1];
+			return day !== undefined && day >= from && day <= to;
+		})
+		.slice(0, Number(args.limit ?? 50));
+	if (selected.length === 0) return `No sport records found from ${from} to ${to}.`;
+	return [
+		`Sport Records — ${from} to ${to} (${selected.length} records)`,
+		'========================',
+		...selected.map((record, i) => record.replace(/^\d+\./, `${i + 1}.`))
+	].join('\n\n');
+}
 
 export function createMockGateway(): CorosGateway {
 	// Each refresh rotates the refresh token, as COROS's does.
@@ -134,7 +153,9 @@ export function createMockGateway(): CorosGateway {
 			refreshToken: `mock-refresh-${++refreshes + 1}`,
 			expiresAt: new Date(now.getTime() + 30 * 86_400_000)
 		}),
-		callTool: async (_token, name) =>
-			ANSWERS[name] ?? `No ${name.replace(/^query/, '').toLowerCase()} data found.`
+		callTool: async (_token, name, args) =>
+			name === 'querySportRecords'
+				? sportRecords(args)
+				: (ANSWERS[name] ?? `No ${name.replace(/^query/, '').toLowerCase()} data found.`)
 	};
 }

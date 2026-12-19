@@ -4,13 +4,14 @@
  * stale snapshots flagged, and the output valid against its schema. get_coros_activities lists
  * the stored activities, citing the training-log workout of an imported run, with laps on request.
  */
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import { toolContext } from '../../../src/lib/server/agent/tools/context';
 import { COROS_TOOLS } from '../../../src/lib/server/agent/tools/coros';
 import type { CoachTool } from '../../../src/lib/server/agent/tools/define';
 import { executeToolCalls } from '../../../src/lib/server/agent/tools/execute';
-import { createCorosRepository, type Executor } from '../../../src/lib/server/db';
+import { createCorosRepository, workouts, type Executor } from '../../../src/lib/server/db';
 import { corosWorkoutClientId, importCorosRuns } from '../../../src/lib/server/services/coros';
 import { toolRuntime, type ResolvedCoachDeps } from '../../../src/lib/server/services/coach/shared';
 import { withRollback } from '../helpers';
@@ -199,6 +200,34 @@ describe('get_coros_activities', () => {
 			]);
 			expect((out.activities as { laps?: unknown }[]).every((a) => a.laps === undefined)).toBe(
 				true
+			);
+		});
+	});
+
+	it('does not cite a deleted training-log workout or reimport it', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const repo = createCorosRepository(db);
+			await repo.upsertActivity(owner, run('deleted', '2026-12-05T16:00:00Z'), NOW());
+			await importCorosRuns(owner, { db, now: NOW });
+			const [linked] = await repo.activitiesBetween(owner, new Date(0), NOW());
+			expect(linked!.workoutClientId).toBe(corosWorkoutClientId('deleted'));
+			await db
+				.update(workouts)
+				.set({ deletedAt: NOW() })
+				.where(eq(workouts.id, linked!.activity.workoutId!));
+			expect(await importCorosRuns(owner, { db, now: NOW })).toEqual({ imported: 0, skipped: 0 });
+			expect(await read(db, owner, TODAY, ACTIVITIES)).toMatchObject({
+				activities: [
+					{
+						labelId: 'deleted',
+						inTrainingLog: false,
+						source: { type: 'coros', id: '2026-12-05' }
+					}
+				]
+			});
+			expect((await repo.activitiesBetween(owner, new Date(0), NOW()))[0]!.activity.workoutId).toBe(
+				linked!.activity.workoutId
 			);
 		});
 	});

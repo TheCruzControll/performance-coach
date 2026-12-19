@@ -95,8 +95,13 @@ async function importRun(
 	const planned = await openPlannedRun(db, ownerId, localDay(run.startedAt, timeZone), run.name);
 	const sessionType = planned?.sessionType ?? runTypeFromName(run.name) ?? 'easy_run';
 	const title = (planned?.title ?? run.name ?? 'Run').slice(0, TITLE_MAX);
-	// Pauses are in the elapsed time, not in the moving time COROS reports.
-	const finishedAt = new Date(run.startedAt.getTime() + durationSeconds * 1000);
+	// Preserve the reported elapsed finish (including pauses). For older records lacking
+	// a finish, moving duration is the only available fallback.
+	const endedAt = new Date(run.raw.endedAt ?? '');
+	const finishedAt =
+		Number.isFinite(endedAt.getTime()) && endedAt >= run.startedAt
+			? endedAt
+			: new Date(run.startedAt.getTime() + durationSeconds * 1000);
 	try {
 		await db.transaction(async (tx) => {
 			const deps = { db: tx, now };

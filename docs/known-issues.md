@@ -25,6 +25,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Thai and other sports are stored by the same parser, but their records may carry other lines
   (sets, for one) that are not read. Closed by: a capture after the owner records one, and a
   fixture for it.
+- **A single COROS day with 50 or more activities cannot be proven complete.** The list tool's
+  limit is 50 and no finer pagination has been captured. The sync subdivides full date ranges,
+  reports a saturated single day as partial, and retains a retryable cursor rather than
+  silently skipping activities. Closed by: a captured, verified pagination mechanism.
 - **A COROS run is matched to the plan by day, then by name.** It completes that day's open
   planned run; with several, the one Runna's name suggests ("Tempo", "Long"), else the first.
   A run done a day early or late is logged off plan, and the planned run stays open. Closed by:

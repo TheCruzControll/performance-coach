@@ -13,12 +13,12 @@
  * 5. Import the stored runs that are not in the training log yet (import.ts).
  * 6. Release the lease with the outcome.
  */
-import { addDays, type IsoDate } from '../../../domain/calendar';
+import { addDays, daysBetween, type IsoDate } from '../../../domain/calendar';
 import { localDay } from '../../../domain/dates';
 import {
 	parseActivityDetail,
 	parseLaps,
-	parseSportRecords
+	parseSportRecordPage
 } from '../../../domain/coros/activities';
 import { parseSnapshot } from '../../../domain/coros/parse';
 import { corosSport } from '../../../domain/coros/sports';
@@ -59,6 +59,8 @@ const OVERLAP_DAYS = 2;
 /** One list call covers this many days, at most LIST_LIMIT activities. */
 const WINDOW_DAYS = 30;
 const LIST_LIMIT = 50;
+/** Bound list calls even when many date ranges need subdivision. */
+const LIST_CAP = 60;
 /** New activities fetched in one sync; the rest wait for the next, inside the cron's 60 s. */
 export const DETAIL_CAP = 40;
 
@@ -110,15 +112,10 @@ export async function syncCoros(
 			at
 		);
 		const fetched = await fetchActivities(ownerId, connection, runtime, accessToken, takenOn, deps);
-		if (fetched.failed) failed.push(fetched.failed);
 		const { imported } = await importCorosRuns(ownerId, deps);
-		const status: CorosSyncStatus = failed.length > 0 ? 'partial' : 'ok';
-		const error = failed.length > 0 ? `tool_failed:${failed[0]}` : null;
-		await repo.finishSync(
-			ownerId,
-			{ status, error, ...(fetched.syncedTo && { activitiesSyncedTo: fetched.syncedTo }) },
-			now()
-		);
+		const error = failed.length > 0 ? `tool_failed:${failed[0]}` : fetched.error;
+		const status: CorosSyncStatus = error === null ? 'ok' : 'partial';
+		await repo.finishSync(ownerId, { status, error, activitiesSyncedTo: fetched.syncedTo }, now());
 		return { outcome: 'synced', status, takenOn, warnings, activities: fetched.stored, imported };
 	} catch (error) {
 		if (error instanceof Reauth) {
@@ -201,8 +198,9 @@ const withoutCoordinates = (text: string) =>
 		.join('\n');
 
 /**
- * Store the activities COROS has that the app does not. `syncedTo` is today once every window was
- * listed and every new activity stored; undefined when the cap or a failure left some for later.
+ * Store only fully fetched activities. Walk complete date ranges oldest first, splitting
+ * saturated ones. Keep the watermark behind the first unfinished range so the next sync
+ * retries it, even if it is outside the overlap days. Known IDs make the replay cheap.
  */
 async function fetchActivities(
 	ownerId: string,
@@ -211,7 +209,7 @@ async function fetchActivities(
 	accessToken: string,
 	today: IsoDate,
 	deps: CorosDeps
-): Promise<{ stored: number; failed: string | null; syncedTo?: IsoDate }> {
+): Promise<{ stored: number; error: string | null; syncedTo: IsoDate }> {
 	const { db, now } = resolveCorosDeps(deps);
 	const repo = createCorosRepository(db);
 	const call = async (name: string, args: Record<string, unknown>) => {
@@ -225,43 +223,70 @@ async function fetchActivities(
 	const first = connection.activitiesSyncedTo
 		? addDays(connection.activitiesSyncedTo, -OVERLAP_DAYS)
 		: addDays(today, -FIRST_SYNC_DAYS);
+	// Preserve the initial backfill's lower bound even if it takes several days. Never advance
+	// past an unproven window; on overlap retries, do not rewind an existing watermark.
+	let syncedTo = connection.activitiesSyncedTo ?? addDays(first, -1);
 	let stored = 0;
-	let complete = true;
-	for (let from = first; from <= today; from = addDays(from, WINDOW_DAYS)) {
-		const lastDay = addDays(from, WINDOW_DAYS - 1);
-		const to = lastDay < today ? lastDay : today;
+	let lists = 0;
+
+	async function fetchWindow(from: IsoDate, to: IsoDate): Promise<string | null> {
+		if (lists >= LIST_CAP) return 'activity_backfill_pending';
+		lists += 1;
 		const list = await call('querySportRecords', {
 			startDate: compact(from),
 			endDate: compact(to),
 			limit: LIST_LIMIT
 		});
-		if (list === null) return { stored, failed: 'querySportRecords' };
-		const records = parseSportRecords(list);
+		if (list === null) return 'tool_failed:querySportRecords';
+		const page = parseSportRecordPage(list, from, to, LIST_LIMIT);
+		if (!page) return 'activity_list_incomplete';
+		if (page.saturated) {
+			// A full page might be truncated: split on inclusive calendar days, avoiding gaps
+			// or overlap. A single saturated day has no known pagination API; fail visibly.
+			if (from === to) return 'activity_day_saturated';
+			const mid = addDays(from, Math.floor(daysBetween(from, to) / 2));
+			const older = await fetchWindow(from, mid);
+			if (older) return older;
+			return fetchWindow(addDays(mid, 1), to);
+		}
 		const known = await repo.knownLabels(
 			ownerId,
-			records.map((r) => r.labelId)
+			page.records.map((r) => r.labelId)
 		);
-		// Oldest first, so a capped sync leaves the newest for next time, never a gap behind it.
-		const fresh = records
+		const fresh = page.records
 			.filter((r) => !known.has(r.labelId))
 			.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
 		for (const record of fresh) {
-			if (stored >= DETAIL_CAP) {
-				complete = false;
-				break;
-			}
+			if (stored >= DETAIL_CAP) return 'activity_backfill_pending';
 			const args = { labelId: record.labelId, sportType: record.sportType };
 			const [detailText, lapsText] = await Promise.all([
 				call('getActivityDetail', args),
 				call('queryActivityLapData', args)
 			]);
-			const detail = detailText === null ? null : parseActivityDetail(detailText);
-			const laps = lapsText === null ? null : parseLaps(lapsText);
-			const maxHr = Math.max(0, ...(laps ?? []).map((lap) => lap.maxHr ?? 0));
+			// Never mark an activity known after a failed request. Stop before later activities
+			// so a retry cannot reorder the runs' matching to the plan.
+			if (detailText === null) return 'tool_failed:getActivityDetail';
+			if (lapsText === null) return 'tool_failed:queryActivityLapData';
+			const detail = parseActivityDetail(detailText);
+			if (
+				Object.values(detail).every((value) => value === null) &&
+				!/^No activity details?(?: data)? found\.$/i.test(detailText.trim())
+			)
+				return 'activity_detail_incomplete';
+			const laps = parseLaps(lapsText);
+			if (laps === null) return 'activity_laps_incomplete';
+			const maxHr = Math.max(0, ...laps.map((lap) => lap.maxHr ?? 0));
 			const labels = [
-				detail?.focus && `Training focus: ${detail.focus}`,
-				detail?.effort && `Perceived effort: ${detail.effort}`
+				detail.focus && `Training focus: ${detail.focus}`,
+				detail.effort && `Perceived effort: ${detail.effort}`
 			].filter(Boolean);
+			// Preserve COROS's elapsed finish separately from moving duration, without storing
+			// the location-bearing list text. Older rows remain readable without this raw key.
+			const endedAt =
+				record.endedAt ??
+				(detail.totalSeconds === null
+					? null
+					: new Date(record.startedAt.getTime() + detail.totalSeconds * 1000));
 			await repo.upsertActivity(
 				ownerId,
 				{
@@ -270,26 +295,35 @@ async function fetchActivities(
 					sport: corosSport(record.sportType),
 					name: record.name,
 					startedAt: record.startedAt,
-					distanceMetres: record.distanceMetres ?? detail?.distanceMetres ?? null,
-					durationSeconds: record.durationSeconds ?? detail?.durationSeconds ?? null,
+					distanceMetres: record.distanceMetres ?? detail.distanceMetres,
+					durationSeconds: record.durationSeconds ?? detail.durationSeconds,
 					avgPaceSecondsPerKm: record.avgPaceSecondsPerKm,
-					avgHr: record.avgHr ?? detail?.avgHr ?? null,
+					avgHr: record.avgHr ?? detail.avgHr,
 					maxHr: maxHr > 0 ? maxHr : null,
-					calories: record.calories ?? detail?.calories ?? null,
-					trainingLoad: detail?.trainingLoad ?? null,
+					calories: record.calories ?? detail.calories,
+					trainingLoad: detail.trainingLoad,
 					laps,
 					notes: labels.length > 0 ? labels.join('. ') : null,
-					raw: detailText === null ? {} : { detail: withoutCoordinates(detailText) },
+					raw: {
+						detail: withoutCoordinates(detailText),
+						...(endedAt && endedAt >= record.startedAt && { endedAt: endedAt.toISOString() })
+					},
 					importedAt: now()
 				},
 				now()
 			);
 			stored += 1;
 		}
-		if (records.length >= LIST_LIMIT) complete = false;
-		if (!complete) break;
+		if (to > syncedTo) syncedTo = to;
+		return null;
 	}
-	return { stored, failed: null, ...(complete && { syncedTo: today }) };
+	for (let from = first; from <= today; from = addDays(from, WINDOW_DAYS)) {
+		const lastDay = addDays(from, WINDOW_DAYS - 1);
+		const to = lastDay < today ? lastDay : today;
+		const error = await fetchWindow(from, to);
+		if (error) return { stored, error, syncedTo };
+	}
+	return { stored, error: null, syncedTo };
 }
 
 /** The cron: one sync for each owner with COROS connected (one, in this app), in turn. */

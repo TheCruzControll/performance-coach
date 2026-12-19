@@ -47,7 +47,14 @@
   imported; other sports stay in `coros_activities` for the coach. After an import the app wins:
   an edited workout is not overwritten, and a deleted one is not brought back. A workout sent
   from Runna carries Runna's name in COROS's Location line, which chooses among several planned
-  runs. Where a run started is in COROS's answer and is never stored.
+  runs. The moving duration and COROS's recorded finish are kept separately so a paused run's
+  elapsed time is not shortened. Where a run started is in COROS's answer and is never stored.
+- **Only complete activity fetches advance the backfill.** A malformed list is not an empty
+  list; full list pages are split into smaller inclusive date ranges. A failed detail or lap
+  request does not create a known activity, and later syncs retry from the last complete range.
+  The bounded work per sync and an irreducibly full single day are reported as partial. The
+  training-log link is retained after deletion to prevent reimport, but the coach does not
+  cite the deleted workout.
 - **Left out of backups:** `coros_connections`, whose refresh token is stale once restored, and
   `coros_oauth_pending`, a single-use row. Snapshots and activities are backed up.
 

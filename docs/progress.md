@@ -421,7 +421,10 @@ and updates milestones.md.
   the owner's first run: a sync lists the activities since the last one (90 days the first time),
   stores each with its detail and laps, and imports the runs as completed workouts, matched to
   that day's planned run. `get_coros_activities` lists them for the coach, with one activity's
-  laps on request. Run locally on Postgres 18: the COROS and coach-read integration tests pass.
+  laps on request. The integrity review adds complete-page validation, subdivision of saturated
+  windows, a resumable watermark and retry of failed enrichment, the actual elapsed finish, and
+  exclusion of deleted workouts from live citations. Regression tests cover these paths,
+  including a backfill that spans the per-sync detail cap.
 
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads

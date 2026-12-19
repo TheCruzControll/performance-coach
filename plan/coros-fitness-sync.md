@@ -141,9 +141,12 @@ out. A field that doesn't parse becomes null with a warning and never fails the 
    `reauth_needed` and stops.
 3. Call the six snapshot tools and upsert today's snapshot. A tool that fails leaves its fields
    null, and the status becomes `partial`.
-4. Activities: `querySportRecords` from `last_sync_at − 2 days` (the first sync goes back 90 days,
-   in 7-day windows) to today. For each `label_id` not already stored, get its detail and laps and
-   upsert. Cap one sync at about 40 detail calls, and let the next sync continue.
+4. Activities: `querySportRecords` from `activities_synced_to − 2 days` (the first sync goes
+   back 90 days) to today. Validate the list header, count and record identities before treating
+   a range as complete. Split saturated date ranges; report an irreducibly full day as partial.
+   For each `label_id` not already stored, get its detail and laps before upserting. Failed calls
+   do not mark an activity known. Cap one sync at 40 new activities and 60 list calls, advancing
+   only through complete ranges, so the next sync resumes without losing the unfinished range.
 5. Import each stored run that has no `workout_id` yet (next section).
 6. Write `last_sync_*`.
 

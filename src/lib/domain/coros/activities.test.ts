@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { distanceIn, parseActivityDetail, parseLaps, parseSportRecords } from './activities';
+import {
+	distanceIn,
+	parseActivityDetail,
+	parseLaps,
+	parseSportRecordPage,
+	parseSportRecords
+} from './activities';
 import { isRunSessionType, pickPlannedRun, runTypeFromName } from './match';
 
 /** Captured COROS answers (scripts/coros-capture.ts), numbers and coordinates changed. */
@@ -45,6 +51,45 @@ describe('parseSportRecords', () => {
 	});
 });
 
+describe('parseSportRecordPage', () => {
+	const from = '2026-11-08';
+	const to = '2026-12-08';
+	const answer = fixture('sport-records.txt');
+	const parse = (text: string) => parseSportRecordPage(text, from, to, 50);
+
+	it('accepts a complete page and an explicit empty response', () => {
+		expect(parse(answer)).toEqual({ records: parseSportRecords(answer), saturated: false });
+		expect(
+			parseSportRecordPage(fixture('sport-records.none.txt'), '2026-11-07', '2026-12-07', 50)
+		).toEqual({ records: [], saturated: false });
+	});
+
+	it('rejects an unknown or incomplete shape, duplicate ids, or a different date range', () => {
+		expect(parse('unexpected tool response')).toBeNull();
+		expect(parse('')).toBeNull();
+		expect(parse(answer.replace('2 records', '3 records'))).toBeNull();
+		expect(
+			parse(answer.replace('LabelId: 400000000000000002', 'Missing id: 400000000000000002'))
+		).toBeNull();
+		expect(parse(answer.replace('400000000000000002', '400000000000000001'))).toBeNull();
+		expect(
+			parse(answer.replace('Outdoor Run — 2026-12-06', 'Outdoor Run — 2026-11-01'))
+		).toBeNull();
+		expect(parseSportRecordPage(answer, '2026-11-09', to, 50)).toBeNull();
+	});
+
+	it('marks a full or truncated range for subdivision, not ingestion', () => {
+		expect(parse(answer.replace('2 records', '50 records'))).toEqual({
+			saturated: true,
+			records: []
+		});
+		expect(parse(answer.replace('2 records', '72 records'))).toEqual({
+			saturated: true,
+			records: []
+		});
+	});
+});
+
 describe('parseActivityDetail', () => {
 	it('reads the totals, the load and COROS’s own labels', () => {
 		expect(parseActivityDetail(fixture('activity-detail.txt'))).toEqual({
@@ -87,10 +132,12 @@ describe('parseLaps', () => {
 		]);
 	});
 
-	it('is null for anything that is not the JSON expected', () => {
-		expect(parseLaps('No lap data found.')).toBeNull();
+	it('distinguishes explicitly absent laps from malformed responses', () => {
+		expect(parseLaps('No lap data found.')).toEqual([]);
 		expect(parseLaps('{"lapGroups":"x"}')).toBeNull();
-		expect(parseLaps('{"lapGroups":[]}')).toBeNull();
+		expect(parseLaps('{"lapGroups":[]}')).toEqual([]);
+		expect(parseLaps('{"lapGroups":[{"laps":[null]}]}')).toBeNull();
+		expect(parseLaps('{"lapGroups":[{}]}')).toBeNull();
 	});
 });
 

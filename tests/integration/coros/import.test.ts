@@ -234,6 +234,15 @@ describe('a sync, end to end on the mock', () => {
 				notes: 'Training focus: Tempo. Perceived effort: Moderate'
 			});
 			expect(JSON.stringify(stored)).not.toMatch(/coordinates/i);
+			const importedRun = (await workoutsOf(db, owner)).find(
+				(workout) => workout.clientId === corosWorkoutClientId('400000000000000001')
+			);
+			// The watch recorded 25:10 moving but 26:09 elapsed.
+			expect(importedRun).toMatchObject({
+				startedAt: new Date(1796650000 * 1000),
+				finishedAt: new Date(1796651569 * 1000),
+				durationSeconds: 1510
+			});
 			expect((await repo.connection(owner))!.activitiesSyncedTo).toBe('2026-12-07');
 
 			expect(await syncCoros(owner, 'cron', deps)).toMatchObject({ activities: 0, imported: 0 });
