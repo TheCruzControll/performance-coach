@@ -8,12 +8,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **COROS parsers for VO2max and race predictions rest on assumed shapes (ADR 0022).** The
-  owner's watch is new, so COROS had not estimated them when the answers were captured
-  (2026-12-08); its training load was still 0. Their fixtures are named `*.assumed*` in
-  `tests/fixtures/coros/`. A line no parser knows is stored in the snapshot's `parse_warnings`,
-  not dropped silently. Closed by: rerunning `node scripts/coros-capture.ts` once COROS shows
-  those figures, and replacing the assumed fixtures with the captured ones.
 - **An imported COROS run has totals only, so it never counts toward tempo or interval pace
   (ADR 0022).** The run analytics judge a tempo run by its tempo segments and intervals by their
   interval segments; an imported run has distance, time and average heart rate and no segments,

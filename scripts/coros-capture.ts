@@ -176,10 +176,10 @@ function mcp(token: string) {
 }
 
 const SNAPSHOT_TOOLS: Array<[string, Record<string, unknown>]> = [
-	['queryFitnessAssessmentOverview', {}],
-	['queryTrainingLoadAssessment', { days: 7 }],
-	['queryRecoveryStatus', {}],
-	['queryRestingHeartRate', { days: 7 }],
+	['queryEvoLab', { section: 'overview' }],
+	['queryEvoLab', { section: 'trainingLoad', days: 7 }],
+	['queryEvoLab', { section: 'recovery' }],
+	['queryDailyHealthData', { metrics: 'heartRate', days: 7 }],
 	['querySleepHrv', { days: 7 }],
 	['querySleepOverview', { days: 7 }],
 	['queryDailyHealthData', { days: 7 }],
@@ -208,7 +208,8 @@ async function main() {
 	await save('tools-list.json', await client.call('tools/list'));
 	for (const [name, args] of SNAPSHOT_TOOLS) {
 		const result = await client.call('tools/call', { name, arguments: args });
-		await save(`${name}.json`, result);
+		const suffix = args.section ?? args.metrics;
+		await save(suffix ? `${name}-${suffix}.json` : `${name}.json`, result);
 		console.log(`saved ${name} (${result.status})`);
 	}
 	const end = new Date();
@@ -234,7 +235,7 @@ async function main() {
 	const ids = [...text.matchAll(/LabelId:\s*(\w+)\s*\|\s*SportType:\s*(\d+)/g)].slice(0, 3);
 	for (const [, labelId, sportType] of ids) {
 		const args = { labelId, sportType: Number(sportType) };
-		for (const name of ['getActivityDetail', 'queryActivityLapData']) {
+		for (const name of ['queryActivitySummary', 'queryActivityLapData']) {
 			const result = await client.call('tools/call', { name, arguments: args });
 			await save(`${name}-${labelId}.json`, result);
 			console.log(`saved ${name} ${labelId} (${result.status})`);

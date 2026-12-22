@@ -111,7 +111,7 @@ function recordOf(sportName: string, body: string): CorosActivityRecord | null {
 	};
 }
 
-/** The figures a getActivityDetail answer adds. Lines it does not use are ignored. */
+/** The figures a queryActivitySummary answer adds. Lines it does not use are ignored. */
 export function parseActivityDetail(text: string): CorosActivityDetail {
 	const values = new Map(entries(text).map((e) => [e.key, e.value]));
 	const pick = <T>(key: string, read: (value: string) => T | null) => {

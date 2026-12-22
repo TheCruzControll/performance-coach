@@ -49,10 +49,10 @@ export type CorosSnapshotFields = {
 
 /** The MCP tools a snapshot is read from, keyed as the sync stores their raw text. */
 export const SNAPSHOT_TOOLS = {
-	fitness: 'queryFitnessAssessmentOverview',
-	trainingLoad: 'queryTrainingLoadAssessment',
-	recovery: 'queryRecoveryStatus',
-	restingHr: 'queryRestingHeartRate',
+	fitness: 'queryEvoLab',
+	trainingLoad: 'queryEvoLab',
+	recovery: 'queryEvoLab',
+	restingHr: 'queryDailyHealthData',
 	sleepHrv: 'querySleepHrv',
 	sleep: 'querySleepOverview',
 	dailyHealth: 'queryDailyHealthData'
@@ -90,7 +90,7 @@ export type CorosActivityRecord = {
 	calories: number | null;
 };
 
-/** What an activity's detail adds (getActivityDetail). */
+/** What an activity's detail adds (queryActivitySummary). */
 export type CorosActivityDetail = {
 	durationSeconds: number | null;
 	/** Start to finish, pauses included. */

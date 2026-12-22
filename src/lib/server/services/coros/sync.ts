@@ -43,10 +43,10 @@ export const REFRESH_WITHIN_MS = 24 * 60 * 60 * 1000;
 const DAYS = 7;
 
 const TOOL_ARGS: Readonly<Record<SnapshotSource, Record<string, unknown>>> = {
-	fitness: {},
-	trainingLoad: { days: DAYS },
-	recovery: {},
-	restingHr: { days: DAYS },
+	fitness: { section: 'overview' },
+	trainingLoad: { section: 'trainingLoad', days: DAYS },
+	recovery: { section: 'recovery' },
+	restingHr: { metrics: 'heartRate', days: DAYS },
 	sleepHrv: { days: DAYS },
 	sleep: { days: DAYS },
 	dailyHealth: { days: DAYS }
@@ -260,12 +260,12 @@ async function fetchActivities(
 			if (stored >= DETAIL_CAP) return 'activity_backfill_pending';
 			const args = { labelId: record.labelId, sportType: record.sportType };
 			const [detailText, lapsText] = await Promise.all([
-				call('getActivityDetail', args),
+				call('queryActivitySummary', args),
 				call('queryActivityLapData', args)
 			]);
 			// Never mark an activity known after a failed request. Stop before later activities
 			// so a retry cannot reorder the runs' matching to the plan.
-			if (detailText === null) return 'tool_failed:getActivityDetail';
+			if (detailText === null) return 'tool_failed:queryActivitySummary';
 			if (lapsText === null) return 'tool_failed:queryActivityLapData';
 			const detail = parseActivityDetail(detailText);
 			if (

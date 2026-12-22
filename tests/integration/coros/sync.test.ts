@@ -50,6 +50,32 @@ async function connected(db: Executor, days = 20) {
 }
 
 describe('syncing COROS', () => {
+	it('requests current EvoLab sections, daily resting HR and the activity summary', async () => {
+		await withRollback(async (db) => {
+			const owner = await connected(db);
+			const gateway = createMockGateway();
+			const calls: [string, Record<string, unknown>][] = [];
+			const rt = runtime({
+				callTool: async (token, name, args) => {
+					calls.push([name, args]);
+					return gateway.callTool(token, name, args);
+				}
+			});
+			const result = await syncCoros(owner, 'button', { db, runtime: rt, now: () => NOW });
+			expect(result).toMatchObject({ status: 'ok', imported: 2 });
+			expect(calls).toEqual(
+				expect.arrayContaining([
+					['queryEvoLab', { section: 'overview' }],
+					['queryEvoLab', { section: 'trainingLoad', days: 7 }],
+					['queryEvoLab', { section: 'recovery' }],
+					['queryDailyHealthData', { metrics: 'heartRate', days: 7 }],
+					['queryDailyHealthData', { days: 7 }],
+					['queryActivitySummary', { labelId: '400000000000000001', sportType: 100 }]
+				])
+			);
+		});
+	});
+
 	it('stores the day’s snapshot, and a second sync replaces it', async () => {
 		await withRollback(async (db) => {
 			const owner = await connected(db);
@@ -197,7 +223,7 @@ function activityList(
 }
 
 describe('activity sync integrity', () => {
-	it.each(['getActivityDetail', 'queryActivityLapData'])(
+	it.each(['queryActivitySummary', 'queryActivityLapData'])(
 		'retries a failed %s without marking it known or duplicating an imported run',
 		async (failedTool) => {
 			await withRollback(async (db) => {

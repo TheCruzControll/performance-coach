@@ -5,9 +5,7 @@
  * null. A line nobody recognised becomes a warning, so a format change is seen rather than read
  * as "no data".
  *
- * The shapes come from the owner's account, captured with scripts/coros-capture.ts
- * (tests/fixtures/coros). Fixtures named `*.assumed*` are not captured yet: a new watch has no
- * VO2max or race predictions, and its training load is still 0. Replace them once it does.
+ * Fixtures in tests/fixtures/coros cover both a new watch and populated EvoLab reports.
  */
 import type { IsoDate } from '../calendar.ts';
 import {
@@ -200,7 +198,9 @@ const readTrainingLoad: Reader<TrainingLoad | null> = (found, warn) => {
 /** The newest day with a resting HR ("No data" days skipped). */
 const readRestingHr: Reader<{ restingHr: number | null; on: IsoDate | null }> = (found) => {
 	const days = found
-		.filter((e) => e.key === 'value' && e.on && numberIn(e.value) !== null)
+		.filter(
+			(e) => (e.key === 'value' || e.key === 'test rhr') && e.on && numberIn(e.value) !== null
+		)
 		.sort((a, b) => (a.on! < b.on! ? 1 : -1));
 	const latest = days[0];
 	return latest
@@ -242,7 +242,7 @@ const readDailyHealth: Reader<{ restingHr: number | null; hrvBaselineMs: number 
 		const entry = header.find((e) => pattern.test(e.key));
 		return entry ? numberIn(entry.value) : null;
 	};
-	return { restingHr: pick(/resting hr$/), hrvBaselineMs: pick(/hrv baseline/) };
+	return { restingHr: pick(/resting hr(?: \(current\))?$/), hrvBaselineMs: pick(/hrv baseline/) };
 };
 
 /** Every snapshot field from the tools that answered. */

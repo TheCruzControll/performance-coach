@@ -31,15 +31,15 @@ covers what was actually run. Runna's plan itself stays out of reach.
 
 MCP tools we call:
 
-| Snapshot field                                          | Tool                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| VO2max, running level, threshold pace, race predictions | `queryFitnessAssessmentOverview` (no params)                                          |
-| Training load and its assessment                        | `queryTrainingLoadAssessment` (`days`)                                                |
-| Recovery %, level, hours to full                        | `queryRecoveryStatus` (current only, no history)                                      |
-| Resting HR                                              | `queryRestingHeartRate` (`days`)                                                      |
-| Sleep HRV and its status                                | `querySleepHrv` (max 7 days)                                                          |
-| Sleep score and duration                                | `querySleepOverview`                                                                  |
-| Activities                                              | `querySportRecords`, then `getActivityDetail` and `queryActivityLapData` per activity |
+| Snapshot field                                          | Tool                                                                                     |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| VO2max, running level, threshold pace, race predictions | `queryEvoLab` (`section=overview`)                                                       |
+| Training load and its assessment                        | `queryEvoLab` (`section=trainingLoad`, `days`)                                           |
+| Recovery %, level, hours to full                        | `queryEvoLab` (`section=recovery`, current)                                              |
+| Resting HR                                              | `queryDailyHealthData` (`metrics=heartRate`, `days`)                                     |
+| Sleep HRV and its status                                | `querySleepHrv` (max 7 days)                                                             |
+| Sleep score and duration                                | `querySleepOverview`                                                                     |
+| Activities                                              | `querySportRecords`, then `queryActivitySummary` and `queryActivityLapData` per activity |
 
 **Main risk.** Most tools return formatted text, not JSON (lap data is JSON). Parsers are built
 against real output captured in the prototype, and each snapshot also keeps the raw text so it

@@ -16,7 +16,7 @@ function fixture(name: string): string {
 	return text;
 }
 
-/** Today's account: a new watch, captured, with only sleep, HRV, resting HR and threshold pace. */
+/** A new watch, captured, with only sleep, HRV, resting HR and threshold pace. */
 const NEW_WATCH: SnapshotTexts = {
 	fitness: fixture('fitness-overview.threshold-only.txt'),
 	trainingLoad: fixture('training-load.none.txt'),
@@ -60,15 +60,15 @@ describe('parseSnapshot on captured output (a new watch)', () => {
 
 describe('parseSnapshot on fuller answers', () => {
 	const { fields, warnings } = parseSnapshot({
-		fitness: fixture('fitness-overview.assumed-full.txt'),
+		fitness: fixture('fitness-overview.full.txt'),
 		recovery: fixture('recovery.txt'),
-		trainingLoad: fixture('training-load.assumed-values.txt')
+		trainingLoad: fixture('training-load.values.txt')
 	});
 
 	it('reads VO2max, level, threshold and race predictions', () => {
 		expect(fields).toMatchObject({
 			vo2max: 51,
-			runningLevel: 72.4,
+			runningLevel: 72,
 			thresholdPaceSecondsPerKm: 292,
 			thresholdHr: 171,
 			racePredictions: {
@@ -89,8 +89,8 @@ describe('parseSnapshot on fuller answers', () => {
 				on: '2026-12-08',
 				shortTerm: 322,
 				longTerm: 288,
-				ratio: null,
-				comment: 'Optimal'
+				ratio: 1.12,
+				comment: 'Optimized'
 			}
 		});
 		expect(warnings).toEqual([]);
@@ -139,6 +139,14 @@ describe('parseSnapshot when things go wrong', () => {
 });
 
 describe('reading values', () => {
+	it('reads the latest daily Test RHR, falling back to the current baseline', () => {
+		const dailyHealth =
+			'Daily Health Data — Last 7 days | Resting HR (current): 53 bpm | HRV Baseline: 42 ms';
+		const restingHr = '--- 20261206 ---\nTest RHR: 52 bpm\n--- 20261207 ---\nTest RHR: No data';
+		expect(parseSnapshot({ dailyHealth, restingHr }).fields.restingHr).toBe(52);
+		expect(parseSnapshot({ dailyHealth }).fields.restingHr).toBe(53);
+	});
+
 	it('splits a header on |', () => {
 		expect(entries('Daily — Last 7 | Resting HR: 52 bpm | HRV Baseline: 42 ms')).toEqual([
 			{ on: null, key: 'resting hr', value: '52 bpm' },
