@@ -85,7 +85,7 @@ export async function startCorosConnect(
 	ownerId: string,
 	origin: string,
 	deps: CorosDeps = {}
-): Promise<string> {
+): Promise<{ location: string; allowedOrigin: string }> {
 	const { db, now, runtime } = resolveCorosDeps(deps);
 	if (!runtime) throw new CorosConnectError('off');
 	const redirectUri = new URL(CALLBACK_PATH, origin).toString();
@@ -103,7 +103,11 @@ export async function startCorosConnect(
 		{ state, codeVerifier, clientId, redirectUri, mcpUrl: runtime.mcpUrl },
 		now()
 	);
-	return runtime.gateway.authorizeUrl({ clientId, redirectUri, state, codeChallenge });
+	// The redirect allowlist comes from server configuration, independently of the target URL.
+	return {
+		location: runtime.gateway.authorizeUrl({ clientId, redirectUri, state, codeChallenge }),
+		allowedOrigin: runtime.mode === 'live' ? new URL(runtime.mcpUrl).origin : origin
+	};
 }
 
 /** Finish a sign-in from the callback's query. Each pending sign-in is taken once. */

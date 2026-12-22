@@ -37,14 +37,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 export const actions: Actions = {
 	connect: async ({ locals, url }) => {
-		let target: string;
+		let target: Awaited<ReturnType<typeof startCorosConnect>>;
 		try {
 			target = await startCorosConnect(ownerId(locals), url.origin);
 		} catch (error) {
 			if (!(error instanceof CorosConnectError)) throw error;
 			return fail(503, { action: 'connect', reason: error.reason });
 		}
-		redirect(303, target);
+		redirect(303, target.location, { external: [target.allowedOrigin] });
 	},
 	sync: async ({ locals }) => {
 		const result = await syncCoros(ownerId(locals), 'button');
