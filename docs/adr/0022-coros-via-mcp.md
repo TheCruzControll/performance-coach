@@ -60,11 +60,12 @@
 
 ## Consequences
 
-- No webhook: data is at most a day old unless the owner presses Sync now. Recovery has no
-  history in COROS's MCP, only the current value, so the coach sees recovery as of the last sync.
-- A new watch has no VO2max, race predictions, training load or recovery estimate. The coach
-  says so instead of guessing. The parsers for those lines rest on assumed shapes until real
-  ones are captured (`docs/known-issues.md`).
+- No webhook: data is at most a day old unless the owner presses Sync now.
+  Each sync reads the current recovery level from `queryEvoLab` alongside separate overview
+  and training load requests. Resting HR comes from `queryDailyHealthData`. The importer reads
+  `queryActivitySummary` for totals and `queryActivityLapData` for splits.
+- A new watch may lack VO2max, race predictions, training load or recovery. The coach leaves
+  missing estimates blank. The fixtures cover both new watches and populated EvoLab reports.
 - Rotating `COROS_TOKEN_KEY` means reconnecting COROS, nothing else.
 - Adding the `coros` source type changed the system prompt's grammar clause, so the prompt
   version moved and every thread starts a new segment on its next turn.

@@ -62,7 +62,7 @@ const ACTIVITY_LAPS = JSON.stringify({
 });
 
 const ANSWERS: Readonly<Record<string, string>> = {
-	queryFitnessAssessmentOverview: [
+	overview: [
 		'Fitness Assessment Overview',
 		'========================',
 		'',
@@ -76,7 +76,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
 		'  Half Marathon: 1:39:30',
 		'  Marathon: 3:29:05'
 	].join('\n'),
-	queryTrainingLoadAssessment: [
+	trainingLoad: [
 		'Training Load Assessment — Last 7 days',
 		'========================',
 		'',
@@ -86,9 +86,8 @@ const ANSWERS: Readonly<Record<string, string>> = {
 		'  Load Ratio: 1.12',
 		'  Comment: Optimal'
 	].join('\n'),
-	queryRecoveryStatus:
-		'Recovery Status\n========================\n\nRecovery: 64%\nLevel: Moderate',
-	queryRestingHeartRate: `Resting Heart Rate — Last 7 days\n========================\n\n${DAY}: 55 bpm`,
+	recovery: 'Recovery Status\n========================\n\nRecovery: 64%\nLevel: Moderate',
+	heartRate: `Resting Heart Rate — Last 7 days\n========================\n\n--- ${DAY} ---\nTest RHR: 55 bpm`,
 	querySleepHrv: [
 		`Sleep HRV — 2026-12-01 to ${DAY}`,
 		'========================',
@@ -107,7 +106,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
 		'Sleep Score: 79',
 		'Main Sleep (asleep): 7h 5min'
 	].join('\n'),
-	getActivityDetail: ACTIVITY_DETAIL,
+	queryActivitySummary: ACTIVITY_DETAIL,
 	queryActivityLapData: ACTIVITY_LAPS,
 	queryDailyHealthData: `Daily Health Data — Last 7 days | Resting HR: 55 bpm | HRV Baseline: 47 ms\n\n--- ${DAY.replaceAll('-', '')} ---\nSteps: 8120`
 };
@@ -153,9 +152,13 @@ export function createMockGateway(): CorosGateway {
 			refreshToken: `mock-refresh-${++refreshes + 1}`,
 			expiresAt: new Date(now.getTime() + 30 * 86_400_000)
 		}),
-		callTool: async (_token, name, args) =>
-			name === 'querySportRecords'
+		callTool: async (_token, name, args) => {
+			if (name === 'queryEvoLab') return ANSWERS[String(args.section)] ?? '';
+			if (name === 'queryDailyHealthData' && args.metrics === 'heartRate')
+				return ANSWERS.heartRate!;
+			return name === 'querySportRecords'
 				? sportRecords(args)
-				: (ANSWERS[name] ?? `No ${name.replace(/^query/, '').toLowerCase()} data found.`)
+				: (ANSWERS[name] ?? `No ${name.replace(/^query/, '').toLowerCase()} data found.`);
+		}
 	};
 }

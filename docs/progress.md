@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-08, from `main` at the merge of #917.
+Last updated: 2026-12-21, from `main` at the merge of #918.
 
 ## Milestones
 
@@ -37,6 +37,12 @@ against its acceptance criteria. Treat it as built and unverified until someone 
 and updates milestones.md.
 
 ## Recently merged
+
+- **COROS run import (#918, ADR 0022).** The sync matches runs to the training plan and
+  imports them into the training log. The coach reads activities and laps through
+  `get_coros_activities`. The current COROS service uses `queryActivitySummary` for run totals,
+  `queryEvoLab` for fitness, training load and recovery, and `queryDailyHealthData` for resting HR.
+  A live sync against a disposable database verified imports and a duplicate-free replay.
 
 - **COROS fitness for the coach (#917; ADR 0022).** Profile → COROS connects the owner's COROS
   account over OAuth (Connect, Sync now, Disconnect); a daily cron (`/api/cron/coros`) and Sync
@@ -415,16 +421,6 @@ and updates milestones.md.
 - The coach writes up each weekly and cycle review, and the owner can discuss it (#407).
 
 ## In flight
-
-- **COROS runs into the training log, and the coach's activity read (ADR 0022,
-  `plan/coros-fitness-sync.md`), on branch `feat/coros-s5-import`.** From answers captured after
-  the owner's first run: a sync lists the activities since the last one (90 days the first time),
-  stores each with its detail and laps, and imports the runs as completed workouts, matched to
-  that day's planned run. `get_coros_activities` lists them for the coach, with one activity's
-  laps on request. The integrity review adds complete-page validation, subdivision of saturated
-  windows, a resumable watermark and retry of failed enrichment, the actual elapsed finish, and
-  exclusion of deleted workouts from live citations. Regression tests cover these paths,
-  including a backfill that spans the per-sync detail cap.
 
 - **Room on Progress's home for `v2/17h` and `v2/18d` (`perf/progress-headroom`).** The chart is
   `PlainChart` and Body weight's How is code-split, so `/(app)/progress` no longer loads

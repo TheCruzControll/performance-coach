@@ -1,0 +1,14 @@
+Training Load Assessment
+========================
+
+2026-12-08
+Comment: Optimized
+Short-Term Load: 322
+Long-Term Load: 288
+Load Ratio: 1.12
+
+2026-12-07
+Comment: Optimized
+Short-Term Load: 310
+Long-Term Load: 285
+Load Ratio: 1.09
