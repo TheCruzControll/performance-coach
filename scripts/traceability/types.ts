@@ -1,6 +1,6 @@
 /**
  * The traceability matrix's rows: one per requirement in docs/product-requirements.md and one per
- * numbered acceptance criterion in docs/milestones.md. Data only. scripts/traceability.ts checks
+ * numbered acceptance criterion in docs/acceptance-criteria.md. Data only. scripts/traceability.ts checks
  * the rows against the PRD and the repository and renders docs/traceability.md.
  */
 

@@ -1,8 +1,8 @@
 ## What & why
 
-<!-- One paragraph: what changed and why. Link the milestone / PRD section (docs/milestones.md). -->
+<!-- One paragraph: what changed and why. Link the Linear issue or relevant section of the brief. -->
 
-Milestone: M?
+[Linear project](https://linear.app/niko-cruz/project/performance-coach-5ab897bf0400)
 
 ## Changes
 
@@ -28,7 +28,7 @@ Milestone: M?
 
 ## Acceptance criteria
 
-<!-- Copy the milestone's criteria from docs/milestones.md and tick what this PR satisfies. -->
+<!-- Copy relevant checks from docs/acceptance-criteria.md and tick what this PR satisfies. -->
 
 ## Checklist
 

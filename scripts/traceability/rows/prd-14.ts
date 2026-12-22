@@ -345,7 +345,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The context carries over a long conversation through a summary per segment, and the race between a send and the summary made ahead is proven (first-words.test.ts). Two faults of that rollover are open (docs/known-issues.md): a send can be refused as busy behind a summary made ahead, when a run started since on another conversation, or a review’s write-up, ends its wait, or after a crash mid-summary leaves its run `running` (the next send waits 75 s, and is busy until that run is 210 s old); and a summary whose note fails to save fails the send, though a summary is meant never to fail a turn (summaries.test.ts asserts that failure as it stands: the send ends in an error, and the next one summarises again).',
+			why: 'The context carries over a long conversation through a summary per segment, and the race between a send and the summary made ahead is proven (first-words.test.ts). Two faults of that rollover are open (NIK-146): a send can be refused as busy behind a summary made ahead, when a run started since on another conversation, or a review’s write-up, ends its wait, or after a crash mid-summary leaves its run `running` (the next send waits 75 s, and is busy until that run is 210 s old); and a summary whose note fails to save fails the send, though a summary is meant never to fail a turn (summaries.test.ts asserts that failure as it stands: the send ends in an error, and the next one summarises again).',
 			closes:
 				'The wait in `settle` (src/lib/server/agent/rollover.ts) reads this conversation’s summary run and honours the stale limit, with first-words.test.ts cases for a run on another conversation and a stale running summary; and a note that fails to save leaves the turn answering without the summary, asserted in summaries.test.ts.',
 			who: 'agent'
@@ -451,7 +451,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: PLATFORM, title: 'a Content-Security-Policy is sent and enforced' }
 		],
 		gap: {
-			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md). The headers and CSP these tests pin are checked on the Node build in CI.",
+			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (NIK-172). The headers and CSP these tests pin are checked on the Node build in CI.",
 			closes:
 				"The owner switches production's DATABASE_URL to coach_app_prod (docs/deployment.md, 'Least-privilege runtime role')",
 			who: 'owner'

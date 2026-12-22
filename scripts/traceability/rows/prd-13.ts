@@ -211,7 +211,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The least-privilege runtime role is built and tested, but production still connects as neondb_owner, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md, docs/deployment.md 'Least-privilege runtime role').",
+			why: "The least-privilege runtime role is built and tested, but production still connects as neondb_owner, and the owner's direct URL stays in Vercel's runtime environment (NIK-172, docs/deployment.md 'Least-privilege runtime role').",
 			closes:
 				"The owner switches production's DATABASE_URL to coach_app_prod and records `select current_user` from production in docs/deployment.md",
 			who: 'owner'

@@ -15,7 +15,7 @@
   toast. A save that changed nothing closes without one. Focus goes back to the Fix button when
   the sheet that opened from it closes; a step change moves it to the sheet, so the new title is
   read. This device's own copy of a workout it finished keeps the numbers as logged
-  (docs/known-issues.md).
+  (NIK-62).
 -->
 <script lang="ts">
 	import { applyAction, type ActionResult } from '$app/forms';

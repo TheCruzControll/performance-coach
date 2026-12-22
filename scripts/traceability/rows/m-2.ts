@@ -182,8 +182,8 @@ export const ROWS: readonly Requirement[] = [
 			// sign-out spec together, after the routes' session rule (04ce90f8).
 			{
 				kind: 'record',
-				file: 'docs/milestones.md',
-				text: 'Done: production cutover (criterion 6), PR #50, merged 2026-11-06 as `b708ab3`. It removes the `vercel.json` guards'
+				file: 'docs/acceptance-criteria.md',
+				text: 'Production cutover shipped in PR #50 on 2026-11-06 as `b708ab3`.'
 			}
 		]
 	},
@@ -197,7 +197,7 @@ export const ROWS: readonly Requirement[] = [
 		gap: {
 			why: 'The owner dropped the emailed sign-in link on 2026-11-07, and its configuration, mailer, link storage and service were removed on 2026-11-28; the criterion (and PRD §13’s mention) still asks for it, and an empty email_sign_in_links table remains.',
 			closes:
-				'The owner confirms the drop and docs/milestones.md strikes criterion 7 (and the PRD stops asking for it), or the feature is rebuilt.',
+				'The owner confirms the drop and the change is reflected in the accepted scope, or the feature is rebuilt.',
 			who: 'decision'
 		}
 	},
@@ -233,8 +233,7 @@ export const ROWS: readonly Requirement[] = [
 		],
 		gap: {
 			why: "The desktop specs run on Chromium only: the owner dropped the desktop WebKit project on 2026-11-07 (#190) because their desktop browser is Chrome, but the criterion still asks for WebKit. The desktop real-device item (docs/testing.md, item 7) last passed on 2026-11-06, before most desktop screens merged. 'The iPhone viewport and its specs are unchanged' is half pinned: scripts/playwright-config.test.ts fixes which specs each iPhone project runs (desktop specs kept out), not the viewport the projects use.",
-			closes:
-				'docs/milestones.md drops WebKit from criterion 8 as the owner decided, and the owner reruns real-device item 7 on the current deployment and records it.',
+			closes: 'The owner reruns real-device item 7 on the current deployment and records it.',
 			who: 'decision'
 		}
 	}

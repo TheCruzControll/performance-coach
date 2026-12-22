@@ -897,7 +897,7 @@ prints the two medians and is not gated. Job 137946423098's log:
 M7 adds 134.7 ms to the median of Train's load on CI's runner, against the plan's +10 ms target.
 The same line read from +126.7 ms to +187.2 ms on three other pull request runs that day:
 45242115229 (#630), 45238420370 (#629) and 45244242897 (the train of #633). What that time is made
-of is measured below (docs/known-issues.md, "M7 still adds CPU and round trips to Train's load").
+of is measured below (Linear, "M7 still adds CPU and round trips to Train's load").
 
 ### What Train's M7 time is made of — measured 2026-12-05
 
@@ -1281,7 +1281,7 @@ together and records their time, measured from the fix round's run on.
 
 Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms while loading", which
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
-the merge, on a machine with room for it (docs/known-issues.md).
+the merge, on a machine with room for it (Linear).
 
 ## Log a weight for today or another day (v2/18d) — CI run 47802006615
 
@@ -1481,7 +1481,7 @@ CI's `pnpm budgets` on the row's head c0f9fee2 (run 47678496917), against main a
   by about 0.8 KB (55.4 to 56.2 KB) while the awaited import fell 0.2 KB. The likely sources are the
   part's branch, its failure markup and the afterNavigate focus in `+page.svelte`, and the link
   helpers, which are in the route's static closure (chunk names are hashes, so CI's line does not
-  say). It was not trimmed: nothing here builds, so a move could not be measured before pushing. `docs/known-issues.md` records the overrun, closed by v2/17e or v2/17f. The awaited
+  say). It was not trimmed: nothing here builds, so a move could not be measured before pushing. Linear records the overrun, closed by v2/17e or v2/17f. The awaited
   figure (4.3 against 4.0) and the CSS (12.4, inside 12.5) are as main's were, or better.
 - **What the awaited figure counted.** `Parts` (2.4 KB gzip, 3.4 KB with `ChartTable`) is imported in
   `review-body.ts`, so the script, which then followed only the literal `import('./…')` calls in a
@@ -1510,7 +1510,7 @@ CI's `pnpm budgets` on the row's first head 9a7f5dbc (run 47688374917), against 
   chunks that are not initial JS: the rows, the foot and the deload in `NextWeek` (the body,
   loaded after hydration), the two sheets in `NextWeekSheets` (the first tap on a row or on Keep),
   the actions in `next-week-actions`. The 0.5 KB over the 60.0 KB target stays open
-  (`docs/known-issues.md`).
+  (Linear).
 - **Awaited by the load.** 4.3 KB, the view's chunk (`WeeklyReview`), against the 4.0 KB target: not
   met, the known issue stays open.
 - **CSS.** 12.1 KB, inside the 12.5 KB target (`NextWeek` and `NextWeekSheets` replace
@@ -1553,7 +1553,7 @@ main 5c04c68f in run 47697172334; the fix, which puts the card back behind a dyn
 - **Initial JS.** `CycleReview` loses the hero's meter, the count line, the `Notice`, the `Button`s
   of the earlier cycles and History, and the served body's holder, and gains the statement, the
   facts' rows and the foot, as `WeeklyReview` has them; CI read the first head at main's 60.6 KB.
-  It stays 0.6 KB over spec 17.4's per-sub-row target of 60.0 KB (`docs/known-issues.md`).
+  It stays 0.6 KB over spec 17.4's per-sub-row target of 60.0 KB (Linear).
 - **What the awaited figure counts.** `Parts` carries the block's goals, exercises and tables beside
   the weekly ones, and a `?part=` load awaits it before hydrating. `scripts/check-budgets.ts` now
   follows `importParts` in `review-body.ts` (`AWAITED_THROUGH`), so the awaited column and the
@@ -1588,7 +1588,7 @@ CI's `pnpm budgets` on the row's head 02f0eefa (run 47716904172), against main 9
 
 - **Initial JS, measured.** 61.0 KB initial JS (main 60.5; the 62 KB limit holds, the 60.0 KB
   per-sub-row target is missed as it has been since `v2/17c`) and 4.3 KB awaited (main 4.4; the 4.0
-  KB target is missed too, `docs/known-issues.md`). The awaited figure is the largest chunk a load
+  KB target is missed too, Linear). The awaited figure is the largest chunk a load
   waits for, not their sum (`scripts/check-budgets.ts`), and `importParts` chooses between `Parts`
   and `WhatChanges`, so the biggest page is not in the others' way.
 - **Route CSS, measured: 13.6 KB** against the 14.5 KB limit and the 12.5 KB target (main 12.5), so
@@ -1760,7 +1760,7 @@ CI's `pnpm budgets` on the row's first head `165b32b4` (run 47691479170), agains
 
 - **Limits.** All hold. The Coach route gains **+0.2 KB** (the top line's archived branch and the
   composer's switch), which replaces the compile estimate of +0.4 KB, and leaves **0.9 KB** under
-  62 KB. The spec's target of 60.6 KB is **missed by 0.5 KB** (known-issues). The foot is in
+  62 KB. The spec's target of 60.6 KB is **missed by 0.5 KB** (NIK-129). The foot is in
   `Thread`'s lazy chunk, which is why the route does not carry it.
 - **Precache.** No new file: the Archived page is in neither `OFFLINE_PAGES` nor `TAB_PAGES`. The
   +1.0 KB decoded is the shared code the Coach route's top line and `ThreadList` changed.
@@ -1902,7 +1902,7 @@ merge:
   Its fix round adds three small pure helpers (`fixableFields` and `fixShows` in `set-input.ts`,
   `saveToast` in the sheet's words). No cheap give-back was found: each rule it added is used by an
   editor, and a saving could not be measured without the budgets' build. The overrun is in
-  `docs/known-issues.md`. `precacheKb` and `precacheFiles` are not touched.
+  Linear. `precacheKb` and `precacheFiles` are not touched.
 - **The sheet is precached.** `scripts/lib/precache-scope.ts` walks the workout pages' lazy
   imports, and the sheet's key is not in `CACHED_ON_FIRST_USE`, so an owner offline opens it from
   the worker's cache. `precacheKb` and `precacheFiles` are not touched.
@@ -2232,7 +2232,7 @@ CSS. Per page, `/workout` 42.1 to 43.9 KB, `/workout/run` 36.1 to 37.9 KB, `/wor
   290 files and 1,085.8 KB (run 47813305819), which leaves 14.2 KB; `precacheKb` and `precacheFiles` are
   unchanged. The row's acceptance ("budgets back within +3 KB of today") is not
   met: the total is +4.0 KB over main, and 17 KB over spec 16.1's 1,068.4 KB, the rest of it other
-  rows'. It is recorded in `docs/known-issues.md`.
+  rows'. It is recorded in Linear.
 
 v2/13g (a planned run opens Before you start) was planned at about +1.2 KB (spec 16.2). Measured
 by CI: precache **290 files, 1,088.1 KB** decoded on the head (run 47815944119) against **290
@@ -2351,7 +2351,7 @@ all is still under its +3 KB net: JS is +1.7 KB (683.7 to 685.4 KB) and CSS +0.1
 outside the top 25 (the files CI lists), where the row's code is: the note step in
 `ExerciseActionsSheet`, `noteExercise` in `actions.ts`, History's note line and Done's note sheet. No route's initial JS or CSS moved at the 0.1 KB the table reads.
 No behaviour-neutral cut was found that could be proven without a build, and a build is CI's, so the
-overrun stays and is in `docs/known-issues.md`. The precache is 8.9 KB under its 1,100 KB limit.
+overrun stays and is in Linear. The precache is 8.9 KB under its 1,100 KB limit.
 
 ### Headroom and the M4 workout-screen plan
 

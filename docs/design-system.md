@@ -745,7 +745,7 @@ later-pass screen).
   (`/coach/proposals/<id>`, v2/20g) takes: the same list (its title an `h2`, the picked row
   `aria-current`) beside the proposal, whose title is the page's one `h1`. The list, the hairline
   and the proposal's content sit where Profile's own page puts them (the tests read `/profile`;
-  Paper's 288, 744 and 800 are the readable column's, see `v2/20b` in `known-issues.md`); the top
+  Paper's 288, 744 and 800 are the readable column's, see NIK-122); the top
   line is 48 down and the titles 110. Below 1024 px a proposal is a page of its own and the list is not
   shown.
 - **Archived** (`/coach/history/archived`, v2/20e): readable, a page and not a sheet. A back link
@@ -907,7 +907,7 @@ later-pass screen).
   height (the bounded desk frame of the v2/05a amendment, which v2/05g keeps): the body takes the
   room that is left and scrolls inside the column, a control's focus ring stays inside it, and the
   actions sit under it, in the window. The page does not scroll at a desk, unless the window is too
-  short for the body's 7.5 rem floor and the rest (`docs/known-issues.md`). A body still loading is
+  short for the body's 7.5 rem floor and the rest (NIK-83). A body still loading is
   empty and keeps its height, so the actions do not move when the editor arrives.
   Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column.
 - **Train** (`/train`): readable (Instrument v2, v2/07a1). On a phone and from 1024 px alike,
@@ -1203,7 +1203,7 @@ No workout page has a header any more: all three are focus mode.
   room under the top line, 40 px above its foot; each block in it pads 28 px at the sides, so the
   set reads as the phone's. Taller than the room (a short window, large text), it starts under the
   top line and the page scrolls; it never starts above it. Centred, a screen sits by its own
-  height, so Done is 27 px lower on an exercise's first set than on its next (known-issues). The
+  height, so Done is 27 px lower on an exercise's first set than on its next (NIK-92). The
   top line has no bar: the × sits 48 px in and 40 px down, the clock 48 px from the right edge.
   The set this device kept is painted in the same column before the app starts. The
   numbers and the set's other sheets are 480 px dialogs centred in the window; All exercises

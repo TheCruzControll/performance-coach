@@ -265,7 +265,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: GENERAL, title: 'a note with markup prints as text, never as markup' }
 		],
 		gap: {
-			why: 'Progress → Recovery prints the recovery notes it is given, but only test fixtures write one: no route or component records a recovery note (S2 in docs/known-issues.md, marked in e2e/season-story.ts act 5), so the owner’s dashboard never holds one.',
+			why: 'Progress → Recovery prints the recovery notes it is given, but only test fixtures write one: no route or component records a recovery note (S2, NIK-156, marked in e2e/season-story.ts act 5), so the owner’s dashboard never holds one.',
 			closes:
 				'S2 fixed: the owner records a recovery note (sleep, soreness, energy) on a screen, act 5’s knownDefect(‘S2’) marker becomes a plain assertion, and an e2e finds the note on Progress → Recovery.',
 			who: 'agent'
@@ -275,17 +275,21 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.19',
 		quote: 'Easy to see whether the owner is improving',
 		surface: 'screen',
-		meets: [HOME_SCREEN, HOME_DATA, 'src/lib/domain/analytics/trend.ts'],
+		meets: [
+			HOME_SCREEN,
+			HOME_DATA,
+			'src/routes/(app)/progress/screens/weight.ts',
+			'src/lib/domain/analytics/trend.ts'
+		],
 		proof: [
 			{ kind: 'e2e', file: OVERVIEW, title: VERDICTS },
-			{ kind: 'e2e', file: EXERCISE, title: EXERCISE_ORACLES }
-		],
-		gap: {
-			why: 'Progress shows whether strength, running and training in general improve (the verdicts at 12 weeks and at 4, the exercise page’s e1RM), but not body weight: weigh-ins and a weight target are recorded on Profile and read by the coach, and no screen shows the trend, its rate or the target (S1 in docs/known-issues.md, marked in e2e/season-story.ts act 6).',
-			closes:
-				'S1 fixed: Progress shows the weight trend against its target, act 6’s knownDefect(‘S1’) marker becomes a plain assertion, and an e2e compares the trend with the weigh-ins.',
-			who: 'agent'
-		}
+			{ kind: 'e2e', file: EXERCISE, title: EXERCISE_ORACLES },
+			{
+				kind: 'e2e',
+				file: 'e2e/progress-weight.serial.e2e.ts',
+				title: 'behind the goal: the plan’s weight today, and the goal’s line under the trend'
+			}
+		]
 	},
 	{
 		id: '10.20',

@@ -28,7 +28,7 @@ function fakeApi(pulls: Pull[]): { get: Get; urls: string[] } {
 }
 
 const tree = memoryTree({
-	'docs/milestones.md':
+	'docs/progress.md':
 		'Done in PR #50 and #130.\n\nThe trend ADR (#77) and the desktop view (#140).\n',
 	'docs/adr/0013-x.md':
 		'Since #62, one query at a time. Colour `#121214`, and [link](#62-anchor).\n',
@@ -39,10 +39,10 @@ describe('docs:prs', () => {
 	it('finds every #NNN in the markdown under docs/, with its line, outside code', () => {
 		expect(citations(tree)).toEqual([
 			{ doc: 'docs/adr/0013-x.md', line: 1, number: 62 },
-			{ doc: 'docs/milestones.md', line: 1, number: 50 },
-			{ doc: 'docs/milestones.md', line: 1, number: 130 },
-			{ doc: 'docs/milestones.md', line: 3, number: 77 },
-			{ doc: 'docs/milestones.md', line: 3, number: 140 }
+			{ doc: 'docs/progress.md', line: 1, number: 50 },
+			{ doc: 'docs/progress.md', line: 1, number: 130 },
+			{ doc: 'docs/progress.md', line: 3, number: 77 },
+			{ doc: 'docs/progress.md', line: 3, number: 140 }
 		]);
 	});
 
@@ -50,8 +50,8 @@ describe('docs:prs', () => {
 		const pulls = await listPulls(fakeApi(RECORDED).get);
 		expect(unmerged(citations(tree), pulls)).toEqual([
 			'docs/adr/0013-x.md:1 #62 is not a pull request of TheCruzControll/performance-coach',
-			'docs/milestones.md:3 #77 is closed without being merged',
-			'docs/milestones.md:3 #140 is still open'
+			'docs/progress.md:3 #77 is closed without being merged',
+			'docs/progress.md:3 #140 is still open'
 		]);
 	});
 

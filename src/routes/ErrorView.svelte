@@ -55,7 +55,7 @@
 		import.meta.env.SSR ? new Promise<never>(() => {}) : import('./OfflineToday.svelte');
 	/** Offline at the start URL or /offline: Today's title, a quiet line, today's saved sessions. */
 	const todayOffline = $derived(kind === 'offline' && inShell && listsToday(page.url.pathname));
-	/** Profile's way in on a phone is Today's avatar: the state keeps it (known-issues, v2/03a). */
+	/** Profile's way in on a phone is Today's avatar: the state keeps it (v2/03a). */
 	const avatar = $derived(inShell && screen === 'Today');
 
 	// Recovery belongs to the screen at this URL: a navigation the user starts stops it, so its

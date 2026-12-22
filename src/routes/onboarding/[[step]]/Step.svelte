@@ -51,7 +51,7 @@
   taller than a window): the body takes the room that is left and scrolls inside the column, and
   the actions sit under it, in the window. The page does not
   scroll at a desk, unless the window is too short for the rest of the step and the body's floor
-  (7.5 rem): then the page scrolls, rather than the body shrinking to nothing (docs/known-issues.md).
+  (7.5 rem): then the page scrolls, rather than the body shrinking to nothing (NIK-83).
 -->
 <script lang="ts">
 	import { onMount, tick, untrack, type Component, type ComponentProps } from 'svelte';
@@ -844,7 +844,7 @@
 		 * appears does not narrow the editor. Its floor is a row and a half of an editor (7.5 rem, no
 		 * token): in a window too short for that and the rest of the step (a short window, 200 %
 		 * text), the step outgrows the window and the page scrolls, rather than the body shrinking
-		 * to nothing (docs/known-issues.md).
+		 * to nothing (NIK-83).
 		 */
 		.body {
 			flex: 1;

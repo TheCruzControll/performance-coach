@@ -92,7 +92,7 @@ const tokenColour = (page: Page, token: string) =>
  * The cross-fade a navigation started (src/routes/(app)/+layout.svelte) has ended. The window is
  * never resized while one runs: in both CI failures of this file's Changes test, the cross-fade
  * Back started was still running when the test resized the window five times, and Chromium held
- * it until its 4 s timeout, which the page then reported as an error (docs/known-issues.md).
+ * it until its 4 s timeout, which the page then reported as an error.
  */
 async function crossFadeDone(page: Page) {
 	await expect

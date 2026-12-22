@@ -1,5 +1,5 @@
 /**
- * Runs planned by time on real Postgres (S3, docs/known-issues.md): a profile with no weekly
+ * Runs planned by time on real Postgres (S3, resolved): a profile with no weekly
  * distance (M3's journey scenario) plans every run by time. Week 1 logged in full but its runs at
  * 60 % of their minutes, week 1's review proposes shorter runs in week 2, in whole minutes, on its
  * easy and long runs only; accepting it stores week 2's run durations as each change says, and

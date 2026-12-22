@@ -1,4 +1,4 @@
-/** Reads docs/milestones.md's numbered acceptance criteria, for the guards that check them. */
+/** Reads docs/acceptance-criteria.md's numbered acceptance criteria, for the guards that check them. */
 import { splitFences } from './docs-scan.ts';
 
 /** Each `## M<n>` section's numbered acceptance criteria, as one string per criterion. */

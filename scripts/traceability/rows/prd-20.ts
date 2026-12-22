@@ -23,7 +23,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'CLAUDE.md and the feature-slice skill describe the sequence; nothing enforces it. Branch protection (read from GitHub on 2026-12-04) requires four status checks but no pull request and does not apply to administrators, and 9 of the 561 first-parent commits on main are direct pushes (plan, agent and docs files, the last on 2026-11-22). Real-browser verification is a skill step, not a check. Work is planned by milestone (docs/milestones.md) and built as slices from plan/queue.md; row 21.11 covers why no milestone after M1 shipped as a PR of its own.',
+			why: 'CLAUDE.md and the feature-slice skill describe the sequence; nothing enforces it. Branch protection (read from GitHub on 2026-12-04) requires four status checks but no pull request and does not apply to administrators, and 9 of the 561 first-parent commits on main are direct pushes (plan, agent and docs files, the last on 2026-11-22). Real-browser verification is a skill step, not a check. Work is planned by milestone in Linear and built as slices from plan/queue.md; row 21.11 covers why no milestone after M1 shipped as a PR of its own.',
 			closes:
 				'The owner requires pull requests on main in branch protection (recorded in docs/deployment.md), or accepts direct pushes of plan and docs files as the exception',
 			who: 'decision'
@@ -91,7 +91,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The aggregate checks and the skill’s gate describe green; what makes the merge wait is branch protection, which is a GitHub setting no file records. Read on 2026-12-04 it requires four checks, not the five docs/known-issues.md says, and does not apply to administrators. And a pull request runs only the journey specs, so a merge that waits for green is green on the journeys only; the full suite runs nightly and by hand',
+			why: 'The aggregate checks and the skill’s gate describe green; what makes the merge wait is branch protection, which is a GitHub setting no file records. Read on 2026-12-04 it requires four checks, and does not apply to administrators. And a pull request runs only the journey specs, so a merge that waits for green is green on the journeys only; the full suite runs nightly and by hand',
 			closes:
 				'The required checks and administrator enforcement recorded in docs/deployment.md and compared with ci.yml by a script',
 			who: 'agent'
@@ -222,17 +222,17 @@ export const ROWS: readonly Requirement[] = [
 		id: '20.14',
 		quote: 'requirements & milestone tracking',
 		surface: 'process',
-		meets: ['docs/product-requirements.md', 'docs/milestones.md', 'docs/progress.md'],
+		meets: ['docs/product-requirements.md', 'docs/acceptance-criteria.md', 'docs/progress.md'],
 		proof: [
 			{
 				kind: 'record',
 				file: 'docs/progress.md',
-				text: 'What is built, what is in flight, and what is next.'
+				text: 'tracks issues, decisions awaiting review and milestone status.'
 			},
 			{
 				kind: 'unit',
 				file: 'scripts/milestones.test.ts',
-				title: 'reads the real milestones: nine rows and a section with criteria for each'
+				title: 'preserves the numbered checks for all nine sections of the brief'
 			}
 		]
 	},

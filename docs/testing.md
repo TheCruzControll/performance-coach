@@ -1236,7 +1236,7 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   rule ('such as' names one) or the rule it names, and 'the fight's day is kept free' is said of a
   session that day could have taken. The weeks with no fight of every scenario, from a Monday and a
   Thursday, and each decision citing them hash as on main; not every owner's do (a block whose
-  hardest building week holds a fight, `docs/known-issues.md`).
+  hardest building week holds a fight, NIK-177).
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is
@@ -1712,7 +1712,7 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
 
 ## Advanced coaching (M7)
 
-This is the M7 test inventory, by layer, so each claim in milestones.md can be traced to a file.
+This is the M7 test inventory, by layer, so each claim in acceptance-criteria.md can be traced to a file.
 Counts are test files. The PRD's examples are the scenarios S1 to S12 in
 `src/lib/domain/programming/periodisation/coverage.ts` (`PRD_EXAMPLES`), each a profile and a
 training history in `periodisation/scenarios.ts` and `histories.ts`. Performance is not in CI (see
@@ -1829,7 +1829,7 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   why, judged by M7's evaluator.
 - The season journey, `e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` on an iPhone and
   `e2e/season-desktop.serial.e2e.ts` in a desktop window, runs the multi-discipline chain
-  (milestones.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
+  (acceptance-criteria.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
   Thai class on Tuesday and Thursday evenings, the week as its four questions (`answerWeek`), and
   Profile → Schedule sets five of the six days ticked. Every week of the camp it builds is checked
   on Train and in Postgres against that schedule: its training days, the class on its days and time,
@@ -1838,7 +1838,7 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   weekly review's strength, running and Muay Thai figures equal the oracles. A priority change
   shows the re-plan notice on Profile and on Train's week note, and the proposal is accepted as a
   new version. A hard week's review offers the deload card, and it is accepted. The defects it
-  meets are marked (known-issues.md, "Season journey defects"). Its path differs by weekday (the
+  meets are marked (Linear, NIK-156 and NIK-157). Its path differs by weekday (the
   table in its header), so every run logs its day (`[season] today: Saturday 2026-12-05 ...`) and
   annotates it (`season-day`, in the leg's `test-results/report.json`): the runs together prove
   the weekdays, never a faked clock. It has passed in CI on `main` on a Saturday (run 47555666151) and a Sunday (run 47640140168); the other five weekdays wait for their nightlies.
@@ -2048,7 +2048,7 @@ open proposals in the coach's memory, it may revise one of them instead of draft
 
 ## Analytics and reviews (M6)
 
-This is the M6 test inventory, by layer, so each claim in milestones.md can be traced to a file.
+This is the M6 test inventory, by layer, so each claim in acceptance-criteria.md can be traced to a file.
 Counts are test files. Performance is not in CI (see "CI"), so the M6 screens have no performance
 test on `main`; the numbers in docs/performance.md come from the runs it names.
 
@@ -2166,11 +2166,9 @@ deploy (health with the database up, the sign-in screen, deny by default, securi
 `/` and on the prerendered pages, no test-only routes; docs/deployment.md). It needs no secrets and
 runs by hand too.
 
-**Not yet verified:** the workflows have not run on GitHub (nothing has been pushed), and the
-WebKit project has never run locally (WebKit is not installed in the build environment), so iOS
-Safari behaviour (glass, PWA install, status bar) is unverified. (Since then: the real-device
-checklist below passed in Chrome for iOS on 2026-11-06.) The first CI run, including its
-WebKit screenshots, must be attached to the M1 PR as evidence.
+The first CI run is recorded in the [acceptance evidence](https://linear.app/niko-cruz/document/historical-acceptance-evidence-m1-m9-1f02fe3b47d6).
+The real-device checklist below records the Chrome for iOS pass on 2026-11-06. Verify glass,
+PWA installation and the status bar in Safari on a physical iPhone.
 
 Do not judge the glass from e2e screenshots, where text behind the 92% glass can show through:
 headless Chromium's `blur(32px)` only dims the text behind the tab labels (checked on Linux, as in

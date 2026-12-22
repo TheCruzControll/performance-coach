@@ -679,7 +679,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The memory carries the window’s recovery notes (sleep, soreness, energy, stress) and pain reports as logged, one line each. No pattern is drawn from them, so any pattern is the model’s own reading of raw notes. And the notes come only from test fixtures: no screen records one (S2 in docs/known-issues.md), so the owner’s memory never holds a recovery note.',
+			why: 'The memory carries the window’s recovery notes (sleep, soreness, energy, stress) and pain reports as logged, one line each. No pattern is drawn from them, so any pattern is the model’s own reading of raw notes. And the notes come only from test fixtures: no screen records one (S2, NIK-156), so the owner’s memory never holds a recovery note.',
 			closes:
 				'S2 fixed (a screen that records a recovery note), then a decision that raw recovery notes meet "recovery patterns", or a derived recovery trend in the memory with an integration test in memory-records.test.ts.',
 			who: 'decision'

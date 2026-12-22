@@ -14,7 +14,7 @@
  * - The week before is planned across the boundary. A block's first week has the week before as
  *   this generation plans it: the previous block's last week, or nothing for the plan's first week,
  *   since ProgrammingInput carries no logged history. A next block is planned without its previous
- *   block, so its first week has no week before (docs/known-issues.md). Every later building week
+ *   block, so its first week has no week before (NIK-91). Every later building week
  *   has the block's pattern, week t's repaired sessions, shifted back a week: the Sunday the block
  *   repeats precedes the Monday after it, so a hard Monday after a hard Sunday is repaired as it
  *   will be. An OWN_WEEKS week has the week before it as repaired, the one the plan keeps, so the

@@ -40,7 +40,7 @@
  *
  * And the weeks with no fight of every scenario stay byte for byte main's, each decision citing
  * them included. Not every owner's do: a block whose hardest building week holds a fight shares
- * that week's repair moves (docs/known-issues.md).
+ * that week's repair moves (NIK-177).
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '../calendar';

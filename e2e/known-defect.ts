@@ -1,6 +1,6 @@
 /**
- * A known defect, marked where a story meets it (docs/known-issues.md, "Season journey defects",
- * names them S1 and on). `assertion` states the right behaviour. The marker passes while that
+ * The season story marks S2 (NIK-156) and S9 (NIK-157) where it meets them.
+ * `assertion` states the right behaviour. The marker passes while that
  * assertion fails, and fails the test once it passes, so a fix is noticed and its marker removed
  * instead of the story quietly asserting the wrong behaviour. A programming error in the check
  * itself (a TypeError, ReferenceError or SyntaxError) and a Playwright timeout (a selector that
