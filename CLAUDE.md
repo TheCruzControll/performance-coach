@@ -28,22 +28,22 @@ captured verbatim, so do not reformat or reword it.
 
 ## Where to look first
 
-| Question                             | File                                                           |
-| ------------------------------------ | -------------------------------------------------------------- |
-| What is in scope                     | `docs/product-requirements.md`                                 |
-| What is built and what is next       | `docs/progress.md`, then `docs/milestones.md` for criteria     |
-| Why something is built the way it is | `docs/decisions.md`, then the ADRs in `docs/adr/`              |
-| What is broken, stale or unverified  | `docs/known-issues.md`                                         |
-| Which requirement is proven, by what | `docs/traceability.md` (generated, `pnpm docs:traceability`)   |
-| How the code is layered              | `docs/architecture.md`, `docs/agent-architecture.md`           |
-| What tools the coach has             | `docs/coach-tools.md` (generated)                              |
-| How to run, test and deploy          | `docs/development.md`, `docs/testing.md`, `docs/deployment.md` |
-| Environment variables                | `docs/environment.md`, `.env.example`                          |
-| Visual design                        | `docs/design-system.md`, live at `/design`                     |
-| Security model                       | `docs/security.md`                                             |
+| Question                              | File                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| What is in scope                      | `docs/product-requirements.md`                                                |
+| Implementation history and acceptance | `docs/progress.md`, then `docs/acceptance-criteria.md` for criteria           |
+| Why something is built the way it is  | `docs/decisions.md`, then the ADRs in `docs/adr/`                             |
+| What is broken, stale or unverified   | [Linear](https://linear.app/niko-cruz/project/performance-coach-5ab897bf0400) |
+| Which requirement is proven, by what  | `docs/traceability.md` (generated, `pnpm docs:traceability`)                  |
+| How the code is layered               | `docs/architecture.md`, `docs/agent-architecture.md`                          |
+| What tools the coach has              | `docs/coach-tools.md` (generated)                                             |
+| How to run, test and deploy           | `docs/development.md`, `docs/testing.md`, `docs/deployment.md`                |
+| Environment variables                 | `docs/environment.md`, `.env.example`                                         |
+| Visual design                         | `docs/design-system.md`, live at `/design`                                    |
+| Security model                        | `docs/security.md`                                                            |
 
-Keep `docs/progress.md`, `docs/decisions.md` and `docs/known-issues.md` current as part of the
-change that makes them out of date.
+Track issues and milestone status in Linear. Keep `docs/progress.md` and `docs/decisions.md`
+current when the implementation or a decision changes.
 
 ## Building features
 
@@ -97,7 +97,7 @@ These are checked by lint or by tests, so a change that breaks one fails CI.
   migrating the database first.
 - **Docs are tested.** Paths, `pnpm` scripts and relative links cited in the operational docs must
   exist. Every `#123` in `docs/` must be a merged PR. Every ADR needs one row in
-  `docs/adr/README.md`. `docs/milestones.md` and `docs/reports/` keep a fixed shape. Known,
+  `docs/adr/README.md`. `docs/acceptance-criteria.md` and `docs/reports/` keep a fixed shape. Known,
   accepted gaps live in `scripts/docs-known-gaps.json`.
 - **No personal mail address** in any tracked file. Fixtures use `example.test`.
 - **No secrets** in the repo or the client bundle. `pnpm security:scan` checks both.
@@ -145,9 +145,9 @@ verification/
 docs/                requirements, architecture, operations, and:
   adr/               architecture decision records, indexed in adr/README.md
   reports/           the performance and design report skeletons
-  progress.md        what is built, in flight and next
+  progress.md        implementation history
   decisions.md       decision log, pointing into adr/
-  known-issues.md    open problems, stale docs, unverified claims
+  acceptance-criteria.md   numbered checks for the traceability matrix
 plan/
   queue.md          the build queue the run-queue skill works through
   trace-evals/       the plan and research for the coach run trace and evals

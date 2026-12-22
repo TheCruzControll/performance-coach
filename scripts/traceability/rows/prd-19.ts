@@ -388,9 +388,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The live suite (six conversations, capped at $1) has never run against the real model (docs/milestones.md, M5 "Still open"); CI never runs it, and its dry mode plays the MockProvider',
+			why: 'The live suite (six conversations, capped at $1) has never run against the real model (Linear, M5); CI never runs it, and its dry mode plays the MockProvider',
 			closes:
-				'A `LIVE_LLM=1 pnpm test:live` run with the owner’s key, its result and cost recorded in docs/milestones.md',
+				'A `LIVE_LLM=1 pnpm test:live` run with the owner’s key, its result and cost recorded in Linear',
 			who: 'owner'
 		}
 	},
@@ -641,12 +641,12 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.37',
 		quote: 'Every milestone has explicit acceptance criteria',
 		surface: 'process',
-		meets: ['docs/milestones.md', 'scripts/lib/milestones.ts'],
+		meets: ['docs/acceptance-criteria.md', 'scripts/lib/milestones.ts'],
 		proof: [
 			{
 				kind: 'unit',
 				file: 'scripts/milestones.test.ts',
-				title: 'reads the real milestones: nine rows and a section with criteria for each'
+				title: 'preserves the numbered checks for all nine sections of the brief'
 			}
 		]
 	},
@@ -654,18 +654,18 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.38',
 		quote: 'compiling ≠ done',
 		surface: 'process',
-		meets: ['docs/milestones.md'],
+		meets: ['docs/acceptance-criteria.md'],
 		proof: [
 			{
 				kind: 'record',
-				file: 'docs/milestones.md',
+				file: 'docs/acceptance-criteria.md',
 				text: '"Done" means the acceptance criteria were verified by running them — compiling is not done.'
 			}
 		],
 		gap: {
-			why: 'The doc states the rule and nothing enforces it: a milestone’s Done cell is a self-report. docs/milestones.md reads M2 Done while criteria M2.7 and M2.8 are unmet (rows M2.7, M2.8), and M1 Done while five of its ten criteria rows carry gaps. scripts/milestones.test.ts checks that each milestone has criteria, not that a Done one has them met',
+			why: 'Linear tracks sign-off separately from the local evidence matrix. A completed milestone can still have unverified criteria, including the historical M2.7 and M2.8 scope changes.',
 			closes:
-				'A check that fails when docs/milestones.md marks a milestone Done while a row of the matrix for one of its criteria has a gap (the traceability check, with §21’s rests)',
+				'A check that fails when Linear marks a milestone Done while a row of the matrix for one of its criteria has a gap (the traceability check, with §21’s rests)',
 			who: 'agent'
 		}
 	},

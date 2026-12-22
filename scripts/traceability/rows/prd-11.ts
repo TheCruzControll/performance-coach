@@ -140,7 +140,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The weekly review’s Recovery and fatigue section (the fatigue level, its reasons and the ACWR) is drawn, but no Playwright test opens it or checks what it says; only the domain composer is unit-tested. Its recovery half cannot come from the owner: no screen records a recovery note (S2 in docs/known-issues.md), so soreness and sleep never reach it.',
+			why: 'The weekly review’s Recovery and fatigue section (the fatigue level, its reasons and the ACWR) is drawn, but no Playwright test opens it or checks what it says; only the domain composer is unit-tested. Its recovery half cannot come from the owner: no screen records a recovery note (S2, NIK-156), so soreness and sleep never reach it.',
 			closes:
 				'A reviews-sections.serial.e2e.ts assertion that the recovery section’s fatigue item shows the stored level and each stored reason, on a seeded week with fatigue to watch; and S2 fixed, with a recovery note the owner records reaching the section.',
 			who: 'agent'
@@ -216,9 +216,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'A block re-planned for new priorities since S6’s fix (#694) stays one block, and its review at its end reads it from its first Monday (the season’s act 6 and replan-keeps-block.test.ts). A block re-planned before that fix is not repaired: a version whose generator starts perfo-replan/1+ may hold it as two rows of the same phase, and the review at its end covers only the weeks after the re-plan, so its adherence, goal progress and every other section leave the weeks before out (docs/known-issues.md, ‘A block re-planned for new priorities before S6’s fix stays cut in two’). No one has checked whether production holds such a version: no agent reads production.',
+			why: 'A block re-planned for new priorities since S6’s fix (#694) stays one block, and its review at its end reads it from its first Monday (the season’s act 6 and replan-keeps-block.test.ts). A block re-planned before that fix is not repaired: a version whose generator starts perfo-replan/1+ may hold it as two rows of the same phase, and the review at its end covers only the weeks after the re-plan, so its adherence, goal progress and every other section leave the weeks before out (NIK-147). No one has checked whether production holds such a version: no agent reads production.',
 			closes:
-				'A check of production that finds no version holding a block cut in two, recorded as it closes that docs/known-issues.md entry; or the owner’s call to repair such a version, or to accept it until the program holding it ends.',
+				'A check of production that finds no version holding a block cut in two, recorded as it closes that Linear entry; or the owner’s call to repair such a version, or to accept it until the program holding it ends.',
 			who: 'owner'
 		}
 	},

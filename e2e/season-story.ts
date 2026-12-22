@@ -96,7 +96,7 @@
  * openWorkoutHistory's, which loads /progress/workouts by its address (acts 2, 4 and 6).
  * Weigh-ins go through Profile → Body, the one screen that records them.
  *
- * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
+ * Known defects (Linear, NIK-156 and NIK-157) are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
  * story once it is fixed. Open: S2, and S9, which is an open product question for the
  * owner rather than a settled defect. Fixed and asserted plainly: S1 (v2/18c), in act 6, the
@@ -2683,7 +2683,7 @@ interface Preview {
 	/**
 	 * The exercises the page says stay ('Stays'). Not checked against week 7: the page says 'Stays'
 	 * of every judged exercise the rules do not rotate, which the block's first week does not plan
-	 * all of (docs/known-issues.md, 'The Exercises page says an exercise stays...').
+	 * all of (NIK-67).
 	 */
 	kept: string[];
 	/** The Starting loads: each main lift's 1RM, and the share and reps its sets start at. */

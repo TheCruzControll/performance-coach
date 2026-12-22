@@ -57,7 +57,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['src/routes/workout/Shell.svelte', ...STRENGTH_VIEW],
 		proof: [{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 }],
 		gap: {
-			why: "Every workout spec runs in an emulated iPhone 15 Pro viewport (playwright.config.ts), never on a phone. The real-device checklist's workout item (docs/testing.md, item 8: a whole session one-handed, a locked phone, airplane mode, the home-screen app) has not been run (docs/known-issues.md, 'M4 is not signed off').",
+			why: "Every workout spec runs in an emulated iPhone 15 Pro viewport (playwright.config.ts), never on a phone. The real-device checklist's workout item (docs/testing.md, item 8: a whole session one-handed, a locked phone, airplane mode, the home-screen app) has not been run (NIK-171).",
 			closes:
 				"The owner runs docs/testing.md's real-device item 8 on an iPhone and records the result.",
 			who: 'owner'
@@ -78,9 +78,8 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "Simple and easy between sets are a judgement no test makes: the owner's review of journey-strength's screenshot set (strength-*, mobile and desktop) is not recorded (docs/milestones.md, M4 'Still open').",
-			closes:
-				"The owner's review of the strength-* screenshots, recorded in docs/milestones.md's M4 section.",
+			why: "Simple and easy between sets are a judgement no test makes: the owner's review of journey-strength's screenshot set (strength-*, mobile and desktop) is not recorded (Linear, M4).",
+			closes: "The owner's review of the strength-* screenshots, recorded in Linear under M4.",
 			who: 'owner'
 		}
 	},

@@ -192,7 +192,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The labels are proven on the MockProvider’s answers and the /design gallery, which are labelled by construction. Whether the real model labels its blocks is unmeasured: docs/milestones.md lists label compliance as open, and the live suite has never run.',
+			why: 'The labels are proven on the MockProvider’s answers and the /design gallery, which are labelled by construction. Whether the real model labels its blocks is unmeasured: docs/acceptance-criteria.md lists label compliance as open, and the live suite has never run.',
 			closes:
 				'`pnpm test:live` against the real model, with the share of blocks that arrive labelled fact, metric or recommendation recorded in docs/testing.md.',
 			who: 'owner'

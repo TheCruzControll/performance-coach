@@ -16,7 +16,9 @@ export const ROWS: readonly Requirement[] = [
 			'`pnpm install --frozen-lockfile` succeeds from a clean clone; `pnpm check` and `pnpm lint` report 0 errors.',
 		surface: 'process',
 		meets: ['.github/workflows/ci.yml', 'package.json'],
-		proof: [{ kind: 'record', file: 'docs/milestones.md', text: 'Evidence: PR #1 (its CI run' }],
+		proof: [
+			{ kind: 'record', file: 'docs/acceptance-criteria.md', text: 'Evidence: PR #1 (its CI run' }
+		],
 		gap: {
 			why: "CI's 'Lint & type-check' job runs the frozen install, `pnpm lint` and `pnpm check`, and it passed in the full run 47514807490 on main's head e3f7b74d (2026-12-05). But no file records a current run, and no guard asserts that the job runs those three commands: scripts/ci-workflow.test.ts checks the build, test and e2e jobs, not this one. The milestone's own evidence is PR #1's run.",
 			closes:
@@ -200,9 +202,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The docs guards check that cited paths, scripts, links and PRs exist, not that the docs are true. docs/known-issues.md lists stale docs (milestones.md's M8 and M9 rows, the README's repository map, the PRD's email link), and docs/testing.md's CI section still says the workflows 'have not run on GitHub (nothing has been pushed)'.",
+			why: 'The citation checks verify paths and links. They cannot detect inaccurate descriptions, such as the obsolete card wording in the onboarding test (NIK-158).',
 			closes:
-				"The stale entries under docs/known-issues.md's 'Stale documentation' are fixed and docs/testing.md's 'Not yet verified' paragraph is rewritten",
+				'Align the onboarding test with the current screen and review operational claims against the current release',
 			who: 'agent'
 		}
 	},

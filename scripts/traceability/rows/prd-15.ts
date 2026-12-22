@@ -144,7 +144,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The e2e specs hold named boxes still in chosen moments, but no CLS is measured on the current head: Lighthouse's 0.000 predates the font change to Mona Sans and Hubot Sans, whose CLS has not been re-measured (docs/known-issues.md, 'The new fonts' CLS is not re-measured').",
+			why: "The e2e specs hold named boxes still in chosen moments, but no CLS is measured on the current head: Lighthouse's 0.000 predates the font change to Mona Sans and Hubot Sans, whose CLS has not been re-measured (NIK-170).",
 			closes:
 				"A Lighthouse run of every screen on the current head with each route's CLS recorded in docs/performance.md",
 			who: 'agent'
@@ -345,9 +345,9 @@ export const ROWS: readonly Requirement[] = [
 			EXPLAIN_RECORD
 		],
 		gap: {
-			why: "Every load stays under the explain run's 300 ms gate, but the project's own 150 ms target is missed by /progress overview at 'all' (median 192.0 ms); M7 still adds +33.5 ms to Train's load on CI (41.8 ms with the findings, 8.4 ms without, run 47504256339, one run on one client), over its +10 ms target; and nothing is timed on Neon, where M7's evaluation context still puts about 29 round trips on Train's path (docs/known-issues.md, 'M7 still adds CPU and round trips to Train's load').",
+			why: "Every load stays under the explain run's 300 ms gate, but the project's own 150 ms target is missed by /progress overview at 'all' (median 192.0 ms); M7 still adds +33.5 ms to Train's load on CI (41.8 ms with the findings, 8.4 ms without, run 47504256339, one run on one client), over its +10 ms target; and nothing is timed on Neon, where M7's evaluation context still puts about 29 round trips on Train's path (NIK-179).",
 			closes:
-				"Train timed on Neon and the owner accepting M7's cost, or the evaluation context read in fewer statements (docs/known-issues.md); and /progress overview at 'all' with a median under 150 ms in `pnpm db:explain`, or the owner moving that target",
+				"Train timed on Neon and the owner accepting M7's cost, or the evaluation context read in fewer statements (Linear); and /progress overview at 'all' with a median under 150 ms in `pnpm db:explain`, or the owner moving that target",
 			who: 'agent'
 		}
 	},
@@ -745,7 +745,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: [PERF],
 		proof: [EXPLAIN_RECORD, BUDGETS_RECORD],
 		gap: {
-			why: 'docs/performance.md records real runs, each named, but many describe older code: the Lighthouse and main-thread tables, the M4 workout timings, the M1 targets table ("tightest: `/train` 55.5 / 60 KB") and the M2 server timings. docs/known-issues.md lists Progress\'s budgets after v2/06a, the new fonts\' CLS and chart chunk sizes as unmeasured. The explain artifacts the M6 and M7 query tables cite expire on 2026-12-07.',
+			why: 'docs/performance.md records real runs, each named, but many describe older code: the Lighthouse and main-thread tables, the M4 workout timings, the M1 targets table ("tightest: `/train` 55.5 / 60 KB") and the M2 server timings. Linear lists Progress\'s budgets after v2/06a, the new fonts\' CLS and chart chunk sizes as unmeasured. The explain artifacts the M6 and M7 query tables cite expire on 2026-12-07.',
 			closes:
 				'A performance pass on the current head that re-measures each stale table (or marks it with its head), records chart chunk sizes, and copies the cited explain tables before their artifacts expire',
 			who: 'agent'

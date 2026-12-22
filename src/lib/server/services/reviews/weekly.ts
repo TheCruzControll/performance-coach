@@ -276,7 +276,7 @@ async function weightOf(db: Executor, ownerId: string, monday: IsoDate) {
  * The facts of the weeks a review of `monday` reads, and their digest. `readsWeight` says whether
  * the review's stored brief has the body-weight finding: a review without it is judged by the
  * digest it was stored with, which has no body weight in it, so a weigh-in back-dated into its
- * window does not make it stale (docs/known-issues.md). The weight is read either way.
+ * window does not make it stale (NIK-182). The weight is read either way.
  */
 async function weekFacts(
 	db: Executor,

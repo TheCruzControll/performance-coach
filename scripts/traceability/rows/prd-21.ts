@@ -1,7 +1,7 @@
 /** PRD §21, the milestones: each one's state, the whole application, one PR per milestone. */
 import type { Context, Requirement } from '../types.ts';
 
-const MILESTONES = 'docs/milestones.md';
+const MILESTONES = 'docs/acceptance-criteria.md';
 
 /**
  * The criterion rows of milestone `n`, `M<n>.1` to `M<n>.<count>`. A milestone's status cell is a
@@ -18,10 +18,10 @@ export const ROWS: readonly Requirement[] = [
 		quote: '1. Foundation & infrastructure',
 		surface: 'process',
 		meets: [MILESTONES],
-		proof: [{ kind: 'record', file: MILESTONES, text: '**Done** (PR #1, merged 2026-11-05)' }],
+		proof: [{ kind: 'record', file: MILESTONES, text: 'Evidence: PR #1 (its CI run' }],
 		rests: criteria(1, 10),
 		gap: {
-			why: 'The Done cell is a self-report resting on PR #1’s run. Five of M1’s ten criteria rows carry a gap: M1.1 (no current record of the lint and type-check run), M1.5 (the “premium” judgement), M1.8 (the backup skip is in a run log only), M1.9 (the docs are checked for existence, not truth) and M1.10 (two commits are not conventional)',
+			why: 'PR #1 records the original run. Five of M1’s ten criteria rows carry a gap: M1.1 (no current record of the lint and type-check run), M1.5 (the “premium” judgement), M1.8 (the backup skip is in a run log only), M1.9 (the docs are checked for existence, not truth) and M1.10 (two commits are not conventional)',
 			closes:
 				'Rows M1.1, M1.5, M1.8, M1.9 and M1.10 closed: a guard for the quality job, the owner’s design call, a guard for the backup skip and for the docs, and the owner accepting the two commits',
 			who: 'agent'
@@ -32,14 +32,12 @@ export const ROWS: readonly Requirement[] = [
 		quote: '2. Auth & profile',
 		surface: 'process',
 		meets: [MILESTONES],
-		proof: [
-			{ kind: 'record', file: MILESTONES, text: '**Done**: auth, production (#50), onboarding' }
-		],
+		proof: [{ kind: 'record', file: MILESTONES, text: 'Production cutover shipped in PR #50' }],
 		rests: criteria(2, 8),
 		gap: {
-			why: 'The Done cell is a self-report: two of M2’s eight criteria rows carry gaps. M2.7 (the emailed sign-in link the criterion asks for was dropped by the owner on 2026-11-07 and removed on 2026-11-28) and M2.8 (the desktop specs run on Chromium only, and the desktop real-device item last passed on 2026-11-06). M2.5 proves the empty, loading and error states on two Profile screens only',
+			why: 'The original sign-off left verification gaps. M2.7 (the emailed sign-in link the criterion asks for was dropped by the owner on 2026-11-07 and removed on 2026-11-28) and M2.8 (the desktop specs run on Chromium only, and the desktop real-device item last passed on 2026-11-06). M2.5 proves the empty, loading and error states on two Profile screens only',
 			closes:
-				'Rows M2.5, M2.7 and M2.8 closed: the owner confirms the email-link and desktop-WebKit drops and docs/milestones.md follows, the real-device item is rerun, and the states of every M2 screen are specced',
+				'Rows M2.5, M2.7 and M2.8 closed: the owner confirms the email-link and desktop-WebKit drops and the original criteria are annotated, the real-device item is rerun, and the states of every M2 screen are specced',
 			who: 'decision'
 		}
 	},
@@ -49,7 +47,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'process',
 		meets: [MILESTONES],
 		proof: [
-			{ kind: 'record', file: MILESTONES, text: '**Done**: 49 slice PRs, #41 to #233' },
+			{ kind: 'record', file: MILESTONES, text: '49 changes from PR #41 to PR #233' },
 			{
 				kind: 'integration',
 				file: 'tests/integration/training/program-versioning.test.ts',
@@ -73,14 +71,14 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: '**In progress**: the workout app merged, #87 to #410'
+				text: 'The workout implementation spans PR #87 through PR #410'
 			}
 		],
 		rests: criteria(4, 4),
 		gap: {
 			why: 'M4 is in progress: the owner has not reviewed the strength journey’s screenshots or run the workout item of the real-device checklist (plan/queue.md, m4-signoff). Rows M4.1, M4.3 and M4.4 carry gaps too: no desktop spec swaps an exercise or opens a finished workout in History; the < 100 ms and INP figures come from one perf run on an older head, and the perf project does not run in CI',
 			closes:
-				'The owner’s screenshot review and device check recorded under M4 in docs/milestones.md, a desktop spec for the swap and History (row M4.1), and a second perf run on the current head recorded in docs/performance.md (rows M4.3, M4.4)',
+				'The owner’s screenshot review and device check recorded under M4 in Linear, a desktop spec for the swap and History (row M4.1), and a second perf run on the current head recorded in docs/performance.md (rows M4.3, M4.4)',
 			who: 'owner'
 		}
 	},
@@ -89,13 +87,11 @@ export const ROWS: readonly Requirement[] = [
 		quote: '5. AI performance coach',
 		surface: 'process',
 		meets: [MILESTONES],
-		proof: [
-			{ kind: 'record', file: MILESTONES, text: '**In progress**: every slice built, #101 to #463' }
-		],
+		proof: [{ kind: 'record', file: MILESTONES, text: 'PR #449 launched the coach' }],
 		rests: criteria(5, 5),
 		gap: {
 			why: 'M5 is in progress: the coach screenshot review (#405) is unrecorded and the live suite has never run against the real model, so every M5 criterion is proven with the mock provider only',
-			closes: 'Both recorded under M5 in docs/milestones.md',
+			closes: 'Both recorded under M5 in Linear',
 			who: 'owner'
 		}
 	},
@@ -108,14 +104,14 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: '**In progress**: 61 slice PRs merged, #119 to #482'
+				text: '61 changes from PR #119 to PR #482'
 			}
 		],
 		rests: criteria(6, 3),
 		gap: {
 			why: 'M6 is in progress: its performance slice was closed unmerged, its criteria were verified only at merge, not on the current head, and row M6.3 carries a gap (main-thread and Lighthouse budgets for Progress were never measured on main; the /progress overview at "all" is 192.0 ms against a 150 ms target)',
 			closes:
-				'M6’s criteria run on the current head, row M6.3 closed, and the milestone marked done in docs/milestones.md',
+				'M6’s criteria run on the current head, row M6.3 closed, and the milestone marked done in Linear',
 			who: 'agent'
 		}
 	},
@@ -128,14 +124,14 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: '**In progress**: 67 slice PRs merged, #259 to #634'
+				text: '67 changes from PR #259 to PR #634'
 			}
 		],
 		rests: criteria(7, 2),
 		gap: {
-			why: 'M7 is in progress, and both its criteria rows carry gaps: M7.1, no MockProvider turn for the S3 and S4 conflicts; M7.2, the season (e2e/season-story.ts) runs the multiple-concurrent-disciplines journey but has passed on one weekday only, and never on WebKit. The M7 items of the real-device checklist have not been run',
+			why: 'M7 is in progress, and both its criteria rows carry gaps: M7.1, no MockProvider turn for the S3 and S4 conflicts; M7.2, the season (e2e/season-story.ts) runs the multiple-concurrent-disciplines journey with Saturday and Sunday passes recorded but no full week of evidence. The M7 items of the real-device checklist have not been run',
 			closes:
-				'Rows M7.1 and M7.2 closed, the real-device checklist’s M7 items run, and M7 marked done in docs/milestones.md',
+				'Rows M7.1 and M7.2 closed, the real-device checklist’s M7 items run, and M7 marked done in Linear',
 			who: 'agent'
 		}
 	},
@@ -148,12 +144,12 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: '| M8  | Performance & design refinement | Planned'
+				text: 'The owner removed the council rounds on 2026-11-22'
 			}
 		],
 		rests: criteria(8, 2),
 		gap: {
-			why: 'On 2026-11-22 the owner removed the M8 councils from the plan (plan/queue.md); M8 still reads Planned and nothing of it has been done (rows M8.1 and M8.2)',
+			why: 'On 2026-11-22 the owner removed the M8 councils from the plan (plan/queue.md); original council reports and real-user p75 evidence remain absent (rows M8.1 and M8.2)',
 			closes:
 				'The owner restores M8 or records its removal as a change to the PRD’s milestones in docs/decisions.md',
 			who: 'decision'
@@ -168,14 +164,14 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: '| M9  | Final QA & production release   | Planned'
+				text: 'Production is live. The [restore procedure](deployment.md)'
 			}
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47514807490 on e3f7b74d, 2026-12-05), but WebKit runs only the journeys and the season’s iPhone file there (row M9.1). Production serves main’s head (the post-deploy smoke passed on e3f7b74d on 2026-12-05, run 47514757910), but the restore drill has not been run and the owner has not signed off',
+			why: 'M9 has shipped work but lacks release sign-off evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47514807490 on e3f7b74d, 2026-12-05), but WebKit runs only the journeys and the season’s iPhone file there (row M9.1). Production serves main’s head (the post-deploy smoke passed on e3f7b74d on 2026-12-05, run 47514757910), but the restore drill has not been run and the owner has not signed off',
 			closes:
-				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
+				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in Linear',
 			who: 'owner'
 		}
 	},
@@ -200,13 +196,13 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: MILESTONES,
-				text: 'Each milestone ships as its own PR to `main` with evidence (PRD §20).'
+				text: 'Evidence: PR #1 (its CI run'
 			}
 		],
 		gap: {
-			why: 'Only M1 shipped as one PR (#1). M2 to M7 shipped as dozens of slice PRs each, merged in trains (M3: 49, M6: 61, M7: 67), so no milestone after M1 has a PR of its own; documented verification per criterion exists for M1 to M7 but not M8 or M9. docs/milestones.md still says each milestone ships as its own PR',
+			why: 'Only M1 shipped as one PR (#1). M2 to M7 shipped as dozens of slice PRs each, merged in trains (M3: 49, M6: 61, M7: 67), so no milestone after M1 has a PR of its own; documented verification per criterion exists for M1 to M7 but not M8 or M9',
 			closes:
-				'The owner records slice PRs as the accepted form of §21’s "own PR" in docs/decisions.md, and milestones.md is reworded to match',
+				'The owner records slice PRs as the accepted form of §21’s "own PR" in docs/decisions.md',
 			who: 'decision'
 		}
 	}

@@ -4,7 +4,7 @@
  * chunk and Done's:
  * - the kept time: the run's stopwatch less what is logged, so a segment's time needs no timer of
  *   its own (no new state; the correction of a logged time moves the difference into the segment
- *   at hand, known-issues)
+ *   at hand, NIK-81)
  * - the segment screen's label, dashes, big number, pace and hint (segmentScreen)
  * - the recovery screen's label, hint, Last and Next rows and its button (recoveryWords)
  * - the entry sheet's pace line and its Use button, What happened?'s skip words, and Segments' rows

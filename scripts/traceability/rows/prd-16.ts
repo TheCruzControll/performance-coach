@@ -14,7 +14,7 @@ const DESIGN_DOC = 'docs/design-system.md';
 /** A judgement only the owner can make, at `ui-signoff`. */
 function signoff(what: string): RowGap {
 	return {
-		why: `${what} is a judgement no test can make. The Instrument v2 redesign is still in progress (plan/queue.md v2/ rows; docs/known-issues.md lists screens still on v1 parts), and the owner has not reviewed it.`,
+		why: `${what} is a judgement no test can make. The Instrument v2 redesign is still in progress (plan/queue.md v2/ rows; Linear lists screens still on v1 parts), and the owner has not reviewed it.`,
 		closes:
 			"The owner's `ui-signoff` review (plan/queue.md) of every screen against the Paper file, on the iPhone and on desktop, in dark and light, recorded in docs/reports/design-report.md",
 		who: 'owner'
@@ -102,7 +102,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The v2 tokens are in place, but screens still pin pre-v2 values until their v2 rows: cards, stat tiles, chips and segmented controls remain (docs/known-issues.md). No guard fails a raw colour or size outside tokens.css.',
+			why: 'The v2 tokens are in place, but screens still pin pre-v2 values until their v2 rows: cards, stat tiles, chips and segmented controls remain (Linear). No guard fails a raw colour or size outside tokens.css.',
 			closes:
 				'v2/10 and the other v2 screen rows remove the pins (and the known issues), and a guard in scripts/layout-rules.ts refuses raw colours in component styles',
 			who: 'agent'
@@ -181,7 +181,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Three EmptyStates still offer two actions (docs/known-issues.md).',
+			why: 'Check remaining two-action EmptyStates against the single-action design.',
 			closes: 'The three EmptyStates are fixed by their v2 rows',
 			who: 'agent'
 		}
@@ -199,9 +199,8 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'docs/known-issues.md lists components the screens still use inconsistently: eleven files style their own underlined links instead of `.text-link`, ListRow, EmptyState and Notice still take icon and tone props they no longer draw, a ListRow with no action renders a focusable no-op button, and the workout rest is still the v1 pill.',
-			closes:
-				'The v2 screen rows adopt `.text-link`, drop the dead props and the v1 pill, and close those known issues',
+			why: 'The remaining link styles and deprecated component props need a current audit (NIK-93 and NIK-99).',
+			closes: 'All applicable links use the shared style and unused props are removed',
 			who: 'agent'
 		}
 	},

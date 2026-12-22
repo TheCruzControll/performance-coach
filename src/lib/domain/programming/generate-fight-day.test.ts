@@ -140,7 +140,7 @@ function outrankedDrops(
 
 /**
  * A fight on the first day of its week leaves its Muay Thai no day before it, whatever else the
- * week holds (docs/known-issues.md): that drop is the plan's before this rule, and not counted.
+ * week holds (NIK-176): that drop is the plan's before this rule, and not counted.
  */
 const NO_DAY_BEFORE = (reason: string) => reason === 'no day before the fight is left this week';
 

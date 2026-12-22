@@ -1,40 +1,12 @@
 # Progress
 
-What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
-[milestones.md](milestones.md). Update this file in the change that moves a line.
+[Performance Coach in Linear](https://linear.app/niko-cruz/project/performance-coach-5ab897bf0400) tracks issues, decisions awaiting review and milestone status.
+The [migration review](https://linear.app/niko-cruz/document/repository-migration-and-stale-item-review-0dcadd00665c) explains which notes were retired.
+The [acceptance criteria](acceptance-criteria.md) and [traceability matrix](traceability.md)
+keep verification reproducible from a checkout.
 
-Last updated: 2026-12-21, from `main` at the merge of #918.
-
-## Milestones
-
-"Recorded status" is what [milestones.md](milestones.md) says. "Merged slices" counts the
-distinct slice branches (`m4/57`, `m5/46`, and so on) named in the git history, so it shows where
-work has landed even though the milestone has not been signed off.
-
-| #   | Milestone                       | Recorded status                                                         | Merged slices       |
-| --- | ------------------------------- | ----------------------------------------------------------------------- | ------------------- |
-| M1  | Foundation & infrastructure     | Done                                                                    | one PR              |
-| M2  | Auth & profile                  | Done                                                                    | 34, plus 17 desktop |
-| M3  | Training data model & programs  | Done                                                                    | 42 named in history |
-| M4  | Workout application             | In progress: owner screenshot review pending                            | 55                  |
-| M5  | AI performance coach            | In progress: launched; screenshot review and first live-suite run open  | 55                  |
-| M6  | Analytics & reviews             | In progress: 61 slice PRs merged; the performance slice closed unmerged | 61                  |
-| M7  | Advanced coaching               | In progress: 67 slice PRs merged; the journey and real-device pass open | 67                  |
-| M8  | Performance & design refinement | Planned                                                                 | none                |
-| M9  | Final QA & production release   | Planned                                                                 | 19                  |
-
-M4 has evidence recorded per criterion and waits only on the owner's screenshot review and the
-real-device checklist's workout item. M5 has evidence recorded per criterion; its screenshot review
-and first live-suite run are open. M6 has evidence recorded per criterion, with its numbers in
-docs/performance.md; it is in progress because its performance slice was closed unmerged and one
-page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
-the history undercount. M7 has evidence recorded per criterion, with its numbers in
-docs/performance.md: the PRD §5 examples are tested as domain rules, and all three through the
-coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
-on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
-67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
-against its acceptance criteria. Treat it as built and unverified until someone runs the criteria
-and updates milestones.md.
+The entries below record implementation history. Dates, measurements and pending work
+describe the revision discussed in each entry.
 
 ## Recently merged
 
@@ -70,7 +42,7 @@ and updates milestones.md.
   double tap on Stop. e2e written, CI's to run: the new `workout-note.serial`,
   `workout-pain.serial`, `workout-finish.serial` (the note sheet's title). `precacheKb` and
   `precacheFiles` are not changed. CI measured 290 files and 1,091.1 KB (+1.8 KB, 0.3 KB over the
-  row's +1.5 KB), and no route moved (`docs/performance.md`, `docs/known-issues.md`).
+  row's +1.5 KB), and no route moved (`docs/performance.md`, Linear).
 - **A run's Before you start says what each part asks and how long it is (`v2/13h`), from
   `v2/13g`'s review.** The line under the title gives minutes only when every part, recoveries
   included, has a time, so an effort-only or part-paced plan no longer reads short (the distance alone, or
@@ -337,7 +309,7 @@ and updates milestones.md.
   its weeks at its end, the coach's road and the weekly review read its weeks in one block, and its
   cycle review covers it from its first Monday. A chosen block, a taper, or a season that starts
   another phase still starts a new block. Each part of a carried block is judged by the input that
-  planned it. A program re-planned before this keeps its split (docs/known-issues.md).
+  planned it. A program re-planned before this keeps its split (Linear).
 - The plan generator takes half the time on the M7 scenarios (multiGoal 1.2 s to 0.6 s) and gives
   the same plans, byte for byte: the schedule stage no longer recomputes each system's typical hard
   session for every day, and a week it leaves alone is evaluated once. Numbers in
@@ -622,7 +594,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   card's ticks and the write-up's last view are kept for the visit (`picks.ts`,
   `write-up-client.ts`): a change left out stays out and the words are not asked for again. A part
   whose code failed to load puts the focus on its way back. The reviews route reads 60.5 KB of
-  initial JS in CI, 0.5 KB over the sub-row target (`docs/known-issues.md`). The e2e specs and the
+  initial JS in CI, 0.5 KB over the sub-row target (Linear). The e2e specs and the
   axe runs are CI's to prove.
 - **Instrument v2 next week's changes as rows, one sheet each and one Change (`v2/17e`), the fifth of
   eight for `v2/17`.** A weekly review that asks for changes says 'For next week' over a row for
@@ -720,7 +692,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   JavaScript; a load that fails is the statement 'Your usage didn’t load' with Try again, and
   History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
   Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
-  `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
+  Linear. The e2e run, the budgets and the explain timings are CI's to prove.
   Review fixes: a lookup's row says 'No model call' alone; a `before` that is no run of the
   owner's opens the first page; Show older says what it loaded and, on the last page, hands focus
   to the first new row; Try again, once it loads, focuses the page's heading, and says its
@@ -739,7 +711,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   known yet is a statement with Goals and Equipment rows; a load that fails is the statement
   'What the coach knows didn’t load' with Try again. `knowsView` moved to `src/lib/ui/coach` and
   returns items; `GET /api/coach/memory` answers `{ asOf, items }`. Forget comes in `v2/20c`. Q1,
-  Q3, Q4 and Q11 are the defaults in `docs/known-issues.md`. Carried from `v2/20a`'s review: Every
+  Q3, Q4 and Q11 are the defaults in Linear. Carried from `v2/20a`'s review: Every
   answer's last page moves focus only if the owner has not moved it, the Show older test no longer
   asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
   run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
@@ -754,7 +726,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   the memory snapshot and the coach's pain list leave it out (after their limits, so it frees no
   slot), `MEMORY_PROFILE_QUERIES` is 10, and the actions `forget` and `remember` on `/profile/coach`
   are owner-only, Origin-checked and rate-limited (`coach.action`). The backup catalogue takes the
-  table with no edit. Q2 is the default in `docs/known-issues.md`. Review's fixes: the id is checked
+  table with no edit. Q2 is the default in Linear. Review's fixes: the id is checked
   by kind (`isForgettableId`: a program decision's is a number, the rest uuids), the sheet keeps the
   item it sent, Undo is per line and named by its line, and `$app/forms` comes with the lazy
   sheet. A pain report's source named its workout by the row id, so 'See the workout' (v2/20b) opened
@@ -811,7 +783,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   of CSS; the brand strokes are left out of `precacheList`. About 22 KB and 3
   files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
   the measured one). The form validators and web-vitals stay precached, the owner's to decide
-  (known-issues). The budgets job and the offline e2e specs are CI's to prove.
+  (the former issue register). The budgets job and the offline e2e specs are CI's to prove.
 - **Instrument v2 a run's and a class's words, the kept time, and effort 1 to 10 (`v2/13a`), the
   first of seven for `v2/13`.** Nothing draws a run screen yet. `run-screen.ts` (new, in
   `src/routes/workout/run`) says what the segment screen, the recovery screen, the entry sheet's
@@ -833,7 +805,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   and sounds, which opens over it. `stopwatchTap` (`timers.ts`) is the one rule for what a
   stopwatch tap writes. The × menu keeps Come back to it later, Finish and Discard until
   `v2/11b`; the run and class pages' clock and More menu are unchanged. `/design` does not show
-  the sheet yet (known-issues). CI measured the precache at 286 files and 1,080.1 KB (run
+  the sheet yet (the former issue register). CI measured the precache at 286 files and 1,080.1 KB (run
   47652827525), +3.3 KB over main's 1,076.8 KB: over the row's +1.5 KB per sub-row, and `v2/11`'s
   net +3 KB now leans on the later deletions (`v2/11d`, `v2/11f`, `v2/11h`, `v2/11i`);
   `/workout`'s initial JS is 57.5 KB (+0.1) and its route CSS and HTML are unchanged. Its first
@@ -912,7 +884,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   placement), with Use the new plan and Keep this one. New e2e: both answers (`workout-start`),
   the desk dialog (`workout-strength.desktop`). The unit run, the e2e run and the budgets are CI's
   to prove; the estimate is a few hundred bytes more in the start flow's chunk, the Shell's CSS smaller,
-  and one file fewer (`StartConflictSheet`). Q1, Q2 and Q6 are in known-issues. Fix round 1: the
+  and one file fewer (`StartConflictSheet`). Q1, Q2 and Q6 are in the former issue register. Fix round 1: the
   Shell loads `ReplannedSheet` (it never did, so the sheet never showed), the statement pages' rules
   no longer match the empty page's heading, the strength page has one h1 on A4, the sheet gives the
   focus to that h1 when it closes and says so when the new plan could not be started. Fix round 2:
@@ -975,7 +947,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   was skipped; a segment of your own, or one with nothing to log, opens the sheet instead. The
   run's own guard (`settled`, `SETTLE_MS`, `performance.now`) is gone: a screen a tap swaps in
   holds the pointer for 500 ms through `createSettle` (a third parameter, D9), which closes the
-  double tap on Log segment recorded in `docs/known-issues.md`. `SegmentRow` is deleted. Focus
+  double tap on Log segment recorded in Linear. `SegmentRow` is deleted. Focus
   mode's layout (`/workout`'s page CSS) moves into the Shell, shared by the two pages; the Shell
   mounts the clock's sheet for a run (no list rows, no Reset) so its clock does something; the
   sheet's Escape in the heart-rate sheet no longer closes it; the focus lands on the new screen's
@@ -1008,7 +980,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   Fix round 2 (the last): a held key is held back only on the controls that move the screen (Done,
   Start, Finish, the effort radios; `held-key.ts`), so a stepper's - and + repeat again; the entry
   sheet's Use text and the desk test's narrow column are measured as drawn (the Shell's readable
-  column below 1024 px; an owner question in known-issues); the double tap's test proves no effort
+  column below 1024 px; an owner question in the former issue register); the double tap's test proves no effort
   was picked.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
@@ -1028,7 +1000,7 @@ open the log` above Log with Try again; without JavaScript Log says it needs it.
   (462.3 KB gzip, run 47669904078) against main 80c43cd2's 294 files and 1,089.5 KB (run
   47666949116): +1.9 KB and no new file, against the spec's 1 KB share, so this row is 0.9 KB
   over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
-  Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
+  Known issue: the three open questions (Linear). The unit run, the e2e run and
   the budgets are CI's to prove.
 - **Instrument v2 the sync sheet's words (`v2/12b`), the second of four for `v2/12`.** Nothing
   draws them yet: `v2/12c` wires them into the one sheet. `changeRow` and `problemSentence`
@@ -1056,7 +1028,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   workout. `/design` → Workout has a Sync sheet section: four buttons open the sheet over an
   in-memory outbox. The Fix editors keep today's `Not synced · …` and `Save` until `v2/12d`. Sync
   itself is untouched (no file under `src/lib/client/workout` or the server changed;
-  `verification/workout-sync/check.sh` is not needed). Known issue: Q2, Q3 and Q4 (`docs/known-issues.md`).
+  `verification/workout-sync/check.sh` is not needed). Known issue: Q2, Q3 and Q4 (Linear).
   The review's first round: the sheet's rows take no touch for 400 ms after a tap draws new ones
   (`createSettle` and `followsTap`, `src/routes/workout/settle.ts`, as the set's screens do), so
   the second tap of a double tap on Discard it never reaches the red row drawn in its place, with
@@ -1105,7 +1077,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   set button presses only its own specimen's row. Precache, measured by CI's budgets on the first
   head (run 47772556842): **292 files and 1,054.8 KB decoded**, +1.0 KB over the merge base's
   1,053.8 KB and over this row's 0.5 KB; the second round's helpers add a little more, which CI's
-  budgets measure. The overrun is in `docs/known-issues.md`; the unit run, the e2e run and the
+  budgets measure. The overrun is in Linear; the unit run, the e2e run and the
   budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
@@ -1138,7 +1110,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   401 purge, the `vouch` order and the one write are unchanged), and the start kit gains an
   optional `estMinutes`. Carried from v2/10g's re-review: a finished workout whose write is
   refused no longer leaves Finished waiting. The extra tap on every planned strength start is
-  Q1's default and the owner's to keep or drop (known-issues). The first head's precache was 1.3 KB
+  Q1's default and the owner's to keep or drop (the former issue register). The first head's precache was 1.3 KB
   over its limit, because `StartFlow`'s stylesheet was inlined into `/workout`'s page as well as
   precached; the review's fix keeps the import out of the server build. CI measured 1,099.6 KB,
   0.4 KB under, and the e2e run, the nightly specs and the budgets are CI's to prove.
@@ -1231,7 +1203,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   no network or a refusal the editor stays with one red line. `SetEditSheet` gains `deletable`,
   `saveError` and `saving` (optional; the workout and the sync sheet pass none and are unchanged).
   The offline outbox and the sync files are not touched. This device's copy of a workout it
-  finished keeps the old numbers (`docs/known-issues.md`). Fix round 1 (the review of PR 822): only
+  finished keeps the old numbers (Linear). Fix round 1 (the review of PR 822): only
   a `success` is saved (`fix-outcome.ts`; the guard's redirect, when the session has ended, goes to
   sign-in with no toast and the editor stays), a save of the same values closes without a toast,
   focus moves to the sheet when 'Which set?' replaces the first step, a refusal that arrives after
@@ -1434,7 +1406,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   sparring cap, conditioning rounds and fight week. m7r/03b too: the schedule stage is a fixed point,
   so a second run changes no session. m7/58 too: every programming rule, its values and its why, in
   `docs/programming-rules.md`, generated from the registry. m7/59 records where M7 stands
-  (docs/milestones.md, M7) and accepts ADRs 0018 and 0019. Every re-slice row has merged; the 24 old
+  (docs/acceptance-criteria.md, M7) and accepts ADRs 0018 and 0019. Every re-slice row has merged; the 24 old
   M7 pull requests, PR 416 to PR 499, are still open.
 - **Instrument v2 tokens (`v2/01a`).** The colours, surfaces, borders, spacing, radii and the theme
   colour follow Instrument v2 in `src/lib/ui/styles/tokens.css`, in dark and
@@ -1451,7 +1423,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   primary with 16 px corners; `secondary` and `danger` are quiet surface-2 buttons, `ghost` a text
   button and the new `link` an underlined text action. IconButton is round, with `filled` on
   surface-3. `.text-link` (`src/lib/ui/styles/base.css`) styles links in running text. The workout
-  logger and the set edit sheet keep their 56 px controls until `v2/10` (known-issues). The
+  logger and the set edit sheet keep their 56 px controls until `v2/10` (the former issue register). The
   `/design` Buttons tab and `docs/design-system.md` show them; PR 586's ghost-hover specs are carried
   over. Phone layouts and the axe run are CI's to prove.
 - **Instrument v2 fields, steppers and choice lists (`v2/02b`).** A field is 56 px on surface-2 with
@@ -1460,13 +1432,13 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   the picked row in 600 with a check, `hintPlacement` for a short hint at the row's end), and its
   pills take the inverse fill. DayPicker and Toggle drop amber for the inverse fill. The `/design`
   Inputs tab and `docs/design-system.md` show them. The logger and the set edit sheet keep their
-  pre-v2 stepper text and 56 px controls until `v2/10` (known-issues). Phone layouts and the axe run
+  pre-v2 stepper text and 56 px controls until `v2/10` (the former issue register). Phone layouts and the axe run
   are CI's to prove.
 - **A number left untouched keeps its value.** `NumberStepper` stores nothing when focus leaves it
   and the owner typed nothing since focus, so a value stored off its step (a 72.5 % load on a 1 %
   step, a 5:47 pace on a 5 s step) is no longer rounded by a focus that passes through
   (`src/lib/ui/components/number-stepper.ts`). What it shows, what −/+, the keys and a hold do,
-  and what anything typed stores are as before (known-issues). The e2e run is CI's to prove.
+  and what anything typed stores are as before (the former issue register). The e2e run is CI's to prove.
 - **Instrument v2 rows, sheets and toasts (`v2/02c`).** `ListRow` is the v2 list row: 60 px, a
   hairline under each row but a list's last, an optional trailing `value`, a `danger` title, and
   no icon tile (its `icon` and `tone` are accepted and not drawn). Sheets have a 36 × 4 handle, a
@@ -1735,7 +1707,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   a back link. This week (`WeekSoFar`), the overview's files and the v1 Progress trends are
   deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
   (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
-  and Body weight, whose read is not wired (`docs/known-issues.md`).
+  and Body weight, whose read is not wired (Linear).
 - **Instrument v2 Progress period, one line and a sheet (`v2/14d`).** On the home and every view
   the period is one quiet line at the top (`PeriodLine`: "Last 12 weeks", on a view after the way
   back), which opens `PeriodSheet` ("Look back over", five links, the one shown checked),
@@ -1744,7 +1716,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   Offline the line says what is still shown; without JavaScript the five links sit under it. The
   chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
   rows by position, so a repeated month label no longer stops a page mounting. Body weight is
-  still owed (`docs/known-issues.md`). Its e2e run and the budgets passed in the full run
+  still owed (Linear). Its e2e run and the budgets passed in the full run
   47590411521 on `main`.
 - **Instrument v2 Progress Strength and Running, in the home's shape (`v2/14e`).** `?view=strength`
   and `?view=running` are `ProgressScreen`s built on the server (`screens/strength.ts`,
@@ -2005,7 +1977,7 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   48 px in, with no bar. The set this device kept is painted in the same column before the app
   starts, so the app replaces it in place at every desk width. The rules are `/workout`'s page CSS
   and `TopLine`'s, so the run and class pages are unchanged. Centred, Done sits 27 px lower on an
-  exercise's first set than on its next (known-issues). The precache cap notes are closed: with the
+  exercise's first set than on its next (the former issue register). The precache cap notes are closed: with the
   latin-ext fonts out it has 32.6 KB of room. Carried from v2/10d: `e2e/workout-start.serial.e2e.ts`
   seeds with the owner's session whatever test runs first, and `e2e/workout-rest.e2e.ts` opens its
   exercise where the device keeps the place. Its e2e run, the nightly desktop specs and the
@@ -2091,15 +2063,3 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   `plan/trace-evals/plan.md`, written 738 commits ago, so its file pointers need re-checking
   against `main` before anyone builds from it. The owner must provide three secrets before the
   later PRs, listed in `plan/trace-evals/README.md`.
-
-## Next
-
-- Close the gaps in [traceability.md](traceability.md): it lists every requirement of the PRD and
-  every milestone criterion with its proof, and who can close each one that is not proven.
-- Finish M4: the owner's screenshot review and the real-device workout check.
-- Finish M5: the owner's screenshot review (#405), the first live-suite run, an inbox Lighthouse
-  number, and the owner's run of the coach items on the real-device checklist (docs/testing.md,
-  items 9 to 13).
-- Verify M6 against its acceptance criteria and record the evidence in milestones.md.
-- M8: the performance and design councils, which fill the skeletons in `docs/reports/`.
-- M9: security review, the restore drill, and owner sign-off on the deployed app.

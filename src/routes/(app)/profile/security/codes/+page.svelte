@@ -272,7 +272,7 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* One code per row, two lines each, one column at every width (docs/known-issues.md): no box,
+	/* One code per row, two lines each, one column at every width (NIK-116): no box,
 	   no hairlines, no index. */
 	.codes {
 		display: grid;

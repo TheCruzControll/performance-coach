@@ -212,7 +212,7 @@ A "COROS" row on Profile shows Connect or Disconnect, the last sync time and sta
 - The Profile page row.
 - Docs: a new ADR `docs/adr/0022-coros-via-mcp.md` and its row in `docs/adr/README.md`,
   `docs/decisions.md`, `docs/security.md` (a third-party token at rest), `docs/environment.md`,
-  `docs/progress.md`, `docs/known-issues.md` (text parsing, Runna's plan unreachable).
+  `docs/progress.md`, Linear (text parsing, Runna's plan unreachable).
 
 ## Reuse
 

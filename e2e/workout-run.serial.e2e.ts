@@ -765,7 +765,7 @@ test.describe('on a desktop window', () => {
 		}
 		// Below 1024 px the Shell draws its readable column (40 rem), centred; the segment fills that
 		// column and Done sits 28 px inside its sides. (Spec 19.2 item 8 says "fills the width": an
-		// owner question in known-issues.) The column is measured as drawn, not against the window.
+		// owner question in NIK-80.) The column is measured as drawn, not against the window.
 		const col = await boxOf(entry(page));
 		const narrow = await boxOf(entry(page).getByTestId('log-segment'));
 		expect(

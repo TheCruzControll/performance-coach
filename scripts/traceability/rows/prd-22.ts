@@ -90,8 +90,8 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'record',
-				file: 'docs/known-issues.md',
-				text: 'Open problems, stale docs and claims nobody has verified.'
+				file: 'docs/progress.md',
+				text: 'keep verification reproducible from a checkout.'
 			},
 			{
 				kind: 'record',
@@ -109,13 +109,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '22.5',
 		quote: 'If blocked, build everything possible and state clearly what remains blocked.',
 		surface: 'process',
-		meets: ['plan/queue.md', 'docs/known-issues.md'],
+		meets: ['plan/queue.md', 'docs/progress.md'],
 		proof: [
 			{ kind: 'record', file: 'plan/queue.md', text: '## Waiting on the owner' },
 			{
 				kind: 'record',
-				file: 'docs/milestones.md',
-				text: 'The live suite (`pnpm test:live`) has never run against the real model'
+				file: 'docs/acceptance-criteria.md',
+				text: 'Production use is separate from a recorded evaluation with `pnpm test:live`.'
 			}
 		]
 	}

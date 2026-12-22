@@ -61,7 +61,7 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'measured',
-				file: 'docs/milestones.md',
+				file: 'docs/acceptance-criteria.md',
 				text: '`curl -sI https://coach.nikocruz.com` answered `HTTP/2 200`'
 			}
 		]

@@ -68,7 +68,7 @@
 		}
 
 		/* A section's Save bar: 60 px of Save and 12 px either side. Until v2/22 sets --toast-lift
-		   in SectionScreen.svelte itself (docs/known-issues.md). */
+		   in SectionScreen.svelte itself (NIK-112). */
 		:global(:root:has(#main [data-testid='save-bar'])) {
 			--toast-lift: calc(3.75rem + 2 * var(--space-3));
 		}
