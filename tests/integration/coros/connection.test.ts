@@ -34,9 +34,13 @@ function runtime(overrides: Partial<CorosRuntime['gateway']> = {}): CorosRuntime
 
 /** Connect, then read the authorize URL's code and state as COROS would send them back. */
 async function begin(db: Executor, owner: string, rt: CorosRuntime) {
-	const target = new URL(
-		await startCorosConnect(owner, ORIGIN, { db, runtime: rt, now: () => NOW })
-	);
+	const { location, allowedOrigin } = await startCorosConnect(owner, ORIGIN, {
+		db,
+		runtime: rt,
+		now: () => NOW
+	});
+	expect(allowedOrigin).toBe(ORIGIN);
+	const target = new URL(location);
 	expect(target.origin + target.pathname).toBe(`${ORIGIN}/api/coros/callback`);
 	return {
 		code: target.searchParams.get('code'),
